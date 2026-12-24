@@ -15,6 +15,7 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 
+	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/rs/zerolog/log"
@@ -211,6 +212,9 @@ type UploadFilesMeta struct {
 	// TaskService *task.WorkerPool
 	// TaskSubber  TaskSubscriber
 	ChunkStream chan FileChunk
+
+	// FileIDs holds every file added to the upload. Use it only inside Task.Manipulate.
+	FileIDs set.Set[string]
 
 	User         *user_model.User
 	Share        *share_model.FileShare
