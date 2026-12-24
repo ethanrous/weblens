@@ -23,7 +23,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // BaseContextKey is the context key for accessing the base context.
@@ -47,13 +46,6 @@ type RequestContext struct {
 
 	Share *share_model.FileShare
 	File  *file_model.WeblensFileImpl
-
-	mongoSession mongo.SessionContext
-}
-
-// GetMongoSession retrieves the MongoDB session context for this request.
-func (c RequestContext) GetMongoSession() mongo.SessionContext {
-	return c.mongoSession
 }
 
 // AppCtx returns the underlying AppContext from the RequestContext.
