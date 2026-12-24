@@ -13,6 +13,7 @@ import (
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/gorilla/websocket"
@@ -70,10 +71,18 @@ func TestGetFileShare(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
+	for _, username := range []string{"accessor", "stranger"} {
+		_, err = client.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
+			Username: username, Password: "TestPass123", FullName: username, AutoActivate: openapi.PtrBool(true),
+		}).Execute()
+		require.NoError(t, err)
+	}
+
 	// Create a share
 	createdShare, _, err := client.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
 		FileID: openapi.PtrString(folder.GetId()),
 		Public: openapi.PtrBool(true),
+		Users:  []string{"accessor"},
 	}).Execute()
 	require.NoError(t, err)
 
@@ -89,6 +98,26 @@ func TestGetFileShare(t *testing.T) {
 	_, resp, err = client.ShareAPI.GetFileShare(t.Context(), "non-existent-share").Execute()
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	// Only the owner sees who else has the share. Others see the permissions that they have themselves
+	assert.Equal(t, userInfo.GetUsername(), shareInfo.GetOwner())
+	assert.Len(t, shareInfo.GetAccessors(), 1)
+	assert.Len(t, shareInfo.GetPermissions(), 2)
+
+	for _, viewer := range []struct {
+		client      *openapi.APIClient
+		permissions string
+	}{
+		{getAPIClientFromConfig(coreSetup.cnf, ""), user_model.PublicUserName},
+		{signIn(t, coreSetup.cnf, "stranger", "TestPass123"), user_model.PublicUserName},
+		{signIn(t, coreSetup.cnf, "accessor", "TestPass123"), "accessor"},
+	} {
+		view, _, err := viewer.client.ShareAPI.GetFileShare(t.Context(), createdShare.GetShareID()).Execute()
+		require.NoError(t, err)
+		assert.Empty(t, view.GetOwner())
+		assert.Empty(t, view.GetAccessors())
+		assert.Equal(t, map[string]openapi.PermissionsInfo{viewer.permissions: shareInfo.GetPermissions()[viewer.permissions]}, view.GetPermissions())
+	}
 }
 
 func TestSetSharePublic(t *testing.T) {

@@ -175,6 +175,7 @@ No authorization required
 # **getFileShare**
 > ShareInfo getFileShare()
 
+Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
 
 ### Example
 

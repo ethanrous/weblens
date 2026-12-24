@@ -1316,6 +1316,9 @@ paths:
       tags:
       - Share
     get:
+      description: "Only the share owner receives the owner, the accessors and all\
+        \ permissions. Other viewers receive only the permissions entry that applies\
+        \ to them"
       operationId: GetFileShare
       parameters:
       - description: Share ID
