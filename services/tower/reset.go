@@ -3,14 +3,20 @@ package tower
 import (
 	"context"
 
+	session_model "github.com/ethanrous/weblens/models/session"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-// ResetTower resets the local tower to its initial state.
+// ResetTower resets the local tower to its initial state and ends all sessions.
 func ResetTower(ctx context.Context) error {
-	_, err := tower_model.ResetLocal(ctx)
+	err := session_model.DeleteAll(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = tower_model.ResetLocal(ctx)
 	if err != nil {
 		return err
 	}

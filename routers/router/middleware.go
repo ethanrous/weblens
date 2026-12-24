@@ -302,7 +302,7 @@ func WeblensAuth(next Handler) Handler {
 		if !ctx.IsLoggedIn {
 			sessionCookie, err := ctx.GetCookie(SessionTokenCookie)
 			if err == nil {
-				usr, err := auth_service.GetUserFromJWT(ctx, sessionCookie)
+				usr, sessionID, err := auth_service.GetUserFromJWT(ctx, sessionCookie)
 				if err != nil {
 					ctx.ExpireCookie()
 					ctx.Error(http.StatusUnauthorized, wlerrors.WrapStatus(http.StatusUnauthorized, wlerrors.Wrap(err, "failed to validate sesion token")))
@@ -313,6 +313,7 @@ func WeblensAuth(next Handler) Handler {
 				ctx.Log().Trace().Msgf("Authenticated user via session token: %s", usr.Username)
 
 				ctx = ctx.WithRequester(usr)
+				ctx.SessionID = sessionID
 			}
 		}
 

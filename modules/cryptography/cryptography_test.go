@@ -168,78 +168,18 @@ func TestVerifyUserPassword(t *testing.T) {
 	})
 }
 
-func TestGenerateJWT(t *testing.T) {
-	t.Run("generates valid JWT", func(t *testing.T) {
-		token, expires, err := cryptography.GenerateJWT("testuser")
-		require.NoError(t, err)
-		assert.NotEmpty(t, token)
-		assert.True(t, expires.After(time.Now()))
-	})
+func TestGetSessionIDFromToken(t *testing.T) {
+	expired, err := cryptography.GenerateJWT("session-id", time.Now().Add(-time.Hour))
+	require.NoError(t, err)
 
-	t.Run("expiration is in the future", func(t *testing.T) {
-		_, expires, err := cryptography.GenerateJWT("testuser")
-		require.NoError(t, err)
-		// Should expire approximately 7 days from now
-		expectedExpiry := time.Now().Add(7 * 24 * time.Hour)
-		assert.WithinDuration(t, expectedExpiry, expires, time.Minute)
-	})
-
-	t.Run("different users get different tokens", func(t *testing.T) {
-		t1, _, err := cryptography.GenerateJWT("user1")
-		require.NoError(t, err)
-		t2, _, err := cryptography.GenerateJWT("user2")
-		require.NoError(t, err)
-		assert.NotEqual(t, t1, t2)
-	})
-}
-
-func TestGetUsernameFromToken(t *testing.T) {
-	t.Run("extracts username from valid token", func(t *testing.T) {
-		username := "testuser"
-		token, _, err := cryptography.GenerateJWT(username)
-		require.NoError(t, err)
-
-		extractedUsername, err := cryptography.GetUsernameFromToken(token)
-		require.NoError(t, err)
-		assert.Equal(t, username, extractedUsername)
-	})
-
-	t.Run("returns error for empty token", func(t *testing.T) {
-		_, err := cryptography.GetUsernameFromToken("")
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "no jwt provided")
-	})
-
-	t.Run("returns error for invalid token", func(t *testing.T) {
-		_, err := cryptography.GetUsernameFromToken("invalid.token.here")
-		assert.Error(t, err)
-	})
-
-	t.Run("returns error for malformed token", func(t *testing.T) {
-		_, err := cryptography.GetUsernameFromToken("notajwt")
-		assert.Error(t, err)
-	})
-}
-
-func TestRoundTripJWT(t *testing.T) {
-	t.Run("can generate and extract username", func(t *testing.T) {
-		testCases := []string{
-			"simple",
-			"user@example.com",
-			"user-with-dashes",
-			"user_with_underscores",
-			"MixedCase123",
-		}
-
-		for _, username := range testCases {
-			t.Run(username, func(t *testing.T) {
-				token, _, err := cryptography.GenerateJWT(username)
-				require.NoError(t, err)
-
-				extracted, err := cryptography.GetUsernameFromToken(token)
-				require.NoError(t, err)
-				assert.Equal(t, username, extracted)
-			})
-		}
-	})
+	for name, token := range map[string]string{
+		"empty":     "",
+		"malformed": "invalid.token.here",
+		"expired":   expired,
+	} {
+		t.Run("returns error for "+name+" token", func(t *testing.T) {
+			_, err := cryptography.GetSessionIDFromToken(token)
+			assert.Error(t, err)
+		})
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"go.mongodb.org/mongo-driver/bson"
@@ -190,7 +191,7 @@ func (u *User) UpdateTrashID(ctx context.Context, newTrashID string) (err error)
 	return
 }
 
-// UpdateActivationStatus updates the user's account activation status in the database.
+// UpdateActivationStatus updates the user's account activation status in the database. Deactivating ends their sessions.
 func (u *User) UpdateActivationStatus(ctx context.Context, active bool) (err error) {
 	col, err := db.GetCollection[any](ctx, UserCollectionKey)
 	if err != nil {
@@ -202,6 +203,10 @@ func (u *User) UpdateActivationStatus(ctx context.Context, active bool) (err err
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"activated": active}})
 	if err != nil {
 		return wlerrors.WithStack(err)
+	}
+
+	if !active {
+		return session.DeleteByOwner(ctx, u.Username)
 	}
 
 	return
@@ -226,8 +231,13 @@ func (u *User) UpdateDisplayName(ctx context.Context, newName string) (err error
 	return
 }
 
-// Delete removes the user from the database.
+// Delete removes the user and their sessions from the database.
 func (u *User) Delete(ctx context.Context) (err error) {
+	err = session.DeleteByOwner(ctx, u.Username)
+	if err != nil {
+		return
+	}
+
 	col, err := db.GetCollection[any](ctx, UserCollectionKey)
 	if err != nil {
 		return

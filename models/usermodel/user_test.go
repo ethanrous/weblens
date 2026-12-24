@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/stretchr/testify/assert"
@@ -376,12 +377,25 @@ func TestUser_Delete(t *testing.T) {
 		err := usermodel.SaveUser(ctx, usr)
 		require.NoError(t, err)
 
+		userSession, err := session.Create(ctx, usr.Username)
+		require.NoError(t, err)
+
+		otherSession, err := session.Create(ctx, "other")
+		require.NoError(t, err)
+
 		err = usr.Delete(ctx)
 		assert.NoError(t, err)
 
 		// Verify user was deleted
 		_, err = usermodel.GetUserByUsername(ctx, usr.Username)
 		assert.Error(t, err)
+
+		// Verify only the sessions of the deleted user have ended
+		_, err = session.GetByID(ctx, userSession.ID)
+		assert.ErrorIs(t, err, session.ErrSessionNotFound)
+
+		_, err = session.GetByID(ctx, otherSession.ID)
+		assert.NoError(t, err)
 	})
 
 	t.Run("DeleteAllUsers", func(t *testing.T) {

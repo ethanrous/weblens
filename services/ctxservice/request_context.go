@@ -44,6 +44,9 @@ type RequestContext struct {
 	Remote     tower_model.Instance
 	IsLoggedIn bool
 
+	// SessionID is empty unless the request authenticated with a session token.
+	SessionID string
+
 	Share *share_model.FileShare
 	File  *file_model.WeblensFileImpl
 }

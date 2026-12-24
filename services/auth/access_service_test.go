@@ -7,6 +7,7 @@ import (
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
+	session_model "github.com/ethanrous/weblens/models/session"
 	share_model "github.com/ethanrous/weblens/models/share"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
@@ -240,9 +241,9 @@ func TestCanUserModifyShare(t *testing.T) {
 
 func TestGenerateJWTCookie(t *testing.T) {
 	t.Run("generates valid cookie string with security flags", func(t *testing.T) {
-		user := &user_model.User{Username: "testuser"}
+		session := &session_model.Session{ID: "session-id", Expires: time.Now().Add(time.Hour)}
 
-		cookie, err := auth.GenerateJWTCookie(user, true)
+		cookie, err := auth.GenerateJWTCookie(session, true)
 		require.NoError(t, err)
 		assert.Contains(t, cookie, "weblens-session-token=")
 		assert.Contains(t, cookie, "Path=/")
