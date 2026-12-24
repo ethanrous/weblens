@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   test-server:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version-file: go.mod
 
       - uses: pnpm/action-setup@v4
         with:
@@ -73,13 +73,13 @@ jobs:
           retention-days: 7
 
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version-file: go.mod
 
       - uses: pnpm/action-setup@v4
         with:
@@ -101,7 +101,7 @@ jobs:
           exit $?
 
   test-frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -109,7 +109,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version-file: go.mod
 
       - uses: pnpm/action-setup@v4
         with:
@@ -144,7 +144,7 @@ jobs:
           retention-days: 7
 
   test-build-image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -180,7 +180,7 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
 
   test-build-embed-image:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
