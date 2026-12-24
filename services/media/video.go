@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
@@ -64,28 +64,32 @@ func generateVideoThumbnail(filepath string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// getVideoDurationMs never returns 0 without an error, because a duration of 0 marks a still image.
 func getVideoDurationMs(filepath string) (int, error) {
 	probeJSON, err := ffmpeg.Probe(filepath)
 	if err != nil {
-		return 0, err
+		return 0, wlerrors.WithStack(err)
 	}
 
-	probeResult := map[string]any{}
+	var probe struct {
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
 
-	err = json.Unmarshal([]byte(probeJSON), &probeResult)
+	err = json.Unmarshal([]byte(probeJSON), &probe)
 	if err != nil {
-		return 0, err
+		return 0, wlerrors.WithStack(err)
 	}
 
-	formatChunk, ok := probeResult["format"].(map[string]any)
-	if !ok {
-		return 0, wlerrors.Errorf("invalid movie format")
-	}
-
-	duration, err := strconv.ParseFloat(formatChunk["duration"].(string), 32)
+	duration, err := time.ParseDuration(probe.Format.Duration + "s")
 	if err != nil {
-		return 0, err
+		return 0, wlerrors.Errorf("ffprobe reported no usable duration: %w", err)
 	}
 
-	return int(duration) * 1000, nil
+	if duration < time.Millisecond {
+		return 0, wlerrors.Errorf("ffprobe reported no usable duration: %s", duration)
+	}
+
+	return int(duration.Milliseconds()), nil
 }
