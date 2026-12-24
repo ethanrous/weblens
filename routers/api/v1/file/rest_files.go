@@ -1308,6 +1308,30 @@ func NewFileUpload(ctx context_service.RequestContext) {
 	ctx.JSON(http.StatusCreated, newInfo)
 }
 
+// readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
+func readChunk(req *http.Request) ([]byte, error) {
+	var body io.Reader = req.Body
+
+	form, err := req.MultipartReader()
+	if err == nil {
+		body, err = form.NextPart()
+	}
+
+	if err != nil && !wlerrors.Is(err, http.ErrNotMultipart) {
+		return nil, wlerrors.Errorf("failed to read multipart chunk: %w", err)
+	}
+
+	// ReadFrom does not reallocate while it has MinRead bytes free.
+	var chunk bytes.Buffer
+	chunk.Grow(int(req.ContentLength) + bytes.MinRead)
+
+	if _, err = chunk.ReadFrom(body); err != nil {
+		return nil, wlerrors.Errorf("failed to read chunk: %w", err)
+	}
+
+	return chunk.Bytes(), nil
+}
+
 // HandleUploadChunk godoc
 //
 //	@ID	UploadFileChunk
@@ -1323,6 +1347,7 @@ func NewFileUpload(ctx context_service.RequestContext) {
 //	@Param		Content-Range	header		string	true	"Content range of the chunk"
 //	@Param		chunk			formData	file	true	"File chunk"
 //	@Success	200
+//	@Failure	400
 //	@Failure	401
 //	@Failure	404
 //	@Failure	416
@@ -1365,29 +1390,23 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 	// so we can safely clear the timeout, which the task will re-enable if needed.
 	t.ClearTimeout()
 
-	chunk := make([]byte, ctx.Req.ContentLength)
-
-	readBs, err := io.ReadAtLeast(ctx.Req.Body, chunk, int(ctx.Req.ContentLength))
+	chunk, err := readChunk(ctx.Req)
 	if err != nil {
-		err = fmt.Errorf("expected to read exactly %d bytes, but read %d: %w", ctx.Req.ContentLength, readBs, err)
-		ctx.Log().Error().Stack().Err(err).Msgf("")
 		ctx.Error(http.StatusBadRequest, err)
 
 		return
 	}
 
-	ctHeader := ctx.Header("Content-Type")
-	if strings.HasPrefix(ctHeader, "multipart/form-data") {
-		boundary := strings.Split(ctHeader, "boundary=")[1]
-		chunk = bytes.TrimPrefix(chunk, []byte("--"+boundary+"\r\n"))
-		chunk = bytes.TrimSuffix(chunk, []byte("--"+boundary+"--\r\n"))
-
-		chunk = chunk[bytes.Index(chunk, []byte("\r\n\r\n"))+4:]
-	}
-
 	start, end, total, err := ctx.ContentRange()
 	if err != nil {
 		ctx.Error(http.StatusRequestedRangeNotSatisfiable, err)
+
+		return
+	}
+
+	// The end of the range is inclusive, except for an empty file, which has the range 0-0/0.
+	if want := min(end+1, total) - start; int64(len(chunk)) != want {
+		ctx.Error(http.StatusBadRequest, wlerrors.Errorf("chunk is %d bytes long, but its Content-Range has %d", len(chunk), want))
 
 		return
 	}
