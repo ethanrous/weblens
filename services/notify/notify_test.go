@@ -705,6 +705,10 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 			go func(cl *client.WsClient) {
 				defer unSubWg.Done()
 
+				for range 10 {
+					_ = m.GetSubscribers(appCtx, websocket_mod.FolderSubscribe, fileID)
+				}
+
 				_ = m.Unsubscribe(appCtx, cl, fileID, time.Now())
 			}(clients[i])
 		}
