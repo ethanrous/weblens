@@ -1,11 +1,13 @@
 package file
 
 import (
+	"io"
 	"os"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/google/uuid"
 )
 
 func isCacheFile(filepath wlfs.Filepath) bool {
@@ -54,6 +56,29 @@ func exists(filepath wlfs.Filepath) bool {
 	}
 
 	return true
+}
+
+// writeAtomic creates the file at filepath only once write has succeeded, replacing any existing file.
+func writeAtomic(filepath wlfs.Filepath, write func(dest io.Writer) error) error {
+	partial, err := os.Create(filepath.ToAbsolute() + "." + uuid.NewString())
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	defer os.Remove(partial.Name()) //nolint:errcheck
+	defer partial.Close()           //nolint:errcheck
+
+	err = write(partial)
+	if err != nil {
+		return err
+	}
+
+	err = partial.Close()
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	return wlerrors.WithStack(os.Rename(partial.Name(), filepath.ToAbsolute()))
 }
 
 func rename(oldPath, newPath wlfs.Filepath) error {

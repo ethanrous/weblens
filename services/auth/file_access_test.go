@@ -66,10 +66,6 @@ func (s *stubFileService) CreateUserHome(_ context.Context, _ *user_model.User) 
 	panic("not implemented")
 }
 
-func (s *stubFileService) NewBackupRestoreFile(_ context.Context, _, _ string) (*file_model.WeblensFileImpl, error) {
-	panic("not implemented")
-}
-
 func (s *stubFileService) InitBackupDirectory(_ context.Context, _ tower_model.Instance) (*file_model.WeblensFileImpl, error) {
 	panic("not implemented")
 }

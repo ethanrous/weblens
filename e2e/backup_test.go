@@ -1,6 +1,7 @@
 package e2e_test
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
 	return coreSetup, backupSetup
 }
 
-func launchBackupAndWait(t *testing.T, backupSetup setupResult) *task.Task {
+func launchBackup(t *testing.T, backupSetup setupResult) *task.Task {
 	for len(backupSetup.ctx.ClientService.GetAllClients()) == 0 {
 		wlog.GlobalLogger().Debug().Msg("Test is waiting for backup to connect to core...")
 		time.Sleep(10 * time.Millisecond)
@@ -34,11 +35,16 @@ func launchBackupAndWait(t *testing.T, backupSetup setupResult) *task.Task {
 
 	coreInstance := backupSetup.ctx.ClientService.GetAllClients()[0].GetInstance()
 	tsk, err := jobs.BackupOne(backupSetup.ctx, *coreInstance)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	tsk.Wait()
-	err = tsk.ReadError()
-	require.NoError(t, err)
+
+	return tsk
+}
+
+func launchBackupAndWait(t *testing.T, backupSetup setupResult) *task.Task {
+	tsk := launchBackup(t, backupSetup)
+	require.NoError(t, tsk.ReadError())
 
 	complete, result := tsk.Status()
 	require.True(t, complete)
@@ -55,20 +61,52 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, err)
 
 	fileContent := []byte("This is a test file.")
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, "test-file", fileContent)
-	require.NoError(t, err)
 
-	// Launch the backup task on the backup server
+	createCoreFile := func(filename string) *file.WeblensFileImpl {
+		coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, filename, fileContent)
+		require.NoError(t, err)
+
+		return coreFile
+	}
+
+	// A file that cannot be downloaded fails the backup and leaves no restore file
+	missingFile := createCoreFile("missing-file")
+	missingPath := missingFile.GetPortablePath().ToAbsolute()
+	require.NoError(t, os.Remove(missingPath))
+
+	require.Error(t, launchBackup(t, backupSetup).ReadError())
+
+	restoreDir := file.RestoreDirPath.Child(coreSetup.ctx.GetTowerID(), true)
+	restoreFiles, err := os.ReadDir(restoreDir.ToAbsolute())
+	require.NoError(t, err)
+	assert.Empty(t, restoreFiles)
+
+	// The content is available again, but the restore file is incomplete and must be replaced
+	require.NoError(t, os.WriteFile(missingPath, fileContent, 0o644))
+
+	restorePath := restoreDir.Child(missingFile.GetContentID(), false).ToAbsolute()
+	require.NoError(t, os.WriteFile(restorePath, fileContent[:len(fileContent)/2], 0o644))
+
+	createCoreFile("test-file")
 	launchBackupAndWait(t, backupSetup)
 
-	// Verify that the file was copied to the backup server
-	createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
-	if assert.NoError(t, err) {
-		assert.True(t, createdFile.Exists())
+	// An intact restore file is reused, so the content is not needed from the core
+	require.NoError(t, os.Remove(createCoreFile("same-content").GetPortablePath().ToAbsolute()))
 
-		copiedFileContent, err := createdFile.ReadAll()
-		assert.NoError(t, err)
-		assert.Equal(t, string(fileContent), string(copiedFileContent))
+	copyTasks := launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks()
+	require.Len(t, copyTasks, 1)
+	assert.EqualValues(t, len(fileContent), copyTasks[0].GetResult()["bytesCopied"])
+
+	// Verify that the files were copied to the backup server
+	for _, filename := range []string{"test-file", "same-content"} {
+		createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", filename).AsFile())
+		if assert.NoError(t, err) {
+			assert.True(t, createdFile.Exists())
+
+			copiedFileContent, err := createdFile.ReadAll()
+			assert.NoError(t, err)
+			assert.Equal(t, string(fileContent), string(copiedFileContent))
+		}
 	}
 }
 

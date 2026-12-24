@@ -38,9 +38,6 @@ type Service interface {
 	// CreateUserHome creates a home directory for a user
 	CreateUserHome(ctx context.Context, user *user_model.User) error
 
-	// NewBackupRestoreFile creates a new file for backup restoration from a remote tower
-	NewBackupRestoreFile(ctx context.Context, contentID, remoteTowerID string) (*WeblensFileImpl, error)
-
 	// InitBackupDirectory initializes the backup directory for a tower
 	InitBackupDirectory(ctx context.Context, tower tower_model.Instance) (*WeblensFileImpl, error)
 	// IsFileInTrash checks if a file is in the trash
