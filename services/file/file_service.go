@@ -513,55 +513,29 @@ func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensF
 		return wlerrors.Errorf("invalid filename: %w", err)
 	}
 
-	parent := file.GetParent()
-	if _, err := parent.GetChild(newName); err == nil {
-		return wlerrors.WithStack(file_model.ErrFileAlreadyExists)
-	}
-
-	oldPath := file.GetPortablePath()
-	newPath := oldPath.Dir().Child(newName, file.GetPortablePath().IsDir())
-
-	err := rename(file.GetPortablePath(), newPath)
-	if err != nil {
-		return err
-	}
-
-	err = file.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
-		// Update the file's path to the new path
-		newFilePath, err := wfi.GetPortablePath().ReplacePrefix(oldPath, newPath)
-		if err != nil {
-			return err
-		}
-
-		wfi.SetPortablePath(newFilePath)
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	err = parent.RemoveChild(oldPath.Filename())
-	if err != nil {
-		return err
-	}
-
-	err = parent.AddChild(file)
-	if err != nil {
-		return err
-	}
-
 	appCtx, ok := context_service.FromContext(ctx)
 	if !ok {
 		return wlerrors.WithStack(context_service.ErrNoContext)
 	}
 
-	appCtx.Log().Debug().Msgf("Renaming file [%s] to [%s]", file.GetPortablePath(), newPath)
-
+	// Database lookups come first, so their errors leave the file unchanged.
 	fInfo, err := reshape.WeblensFileToFileInfo(ctx, file)
 	if err != nil {
 		return err
 	}
+
+	appCtx.Log().Debug().Msgf("Renaming file [%s] to [%s]", file.GetPortablePath(), newName)
+
+	parent := file.GetParent()
+
+	err = parent.RenameChild(file, newName)
+	if err != nil {
+		return err
+	}
+
+	parent.SetModifiedTime(time.Now())
+
+	fInfo.PortablePath = file.GetPortablePath().String()
 
 	notif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileUpdatedEvent)
 	appCtx.Notify(ctx, notif...)

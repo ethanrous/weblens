@@ -363,7 +363,24 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 
 		folder := createTestFolder(t, ctx, fs, userHome, "oldfolder")
 		subfolder := createTestFolder(t, ctx, fs, folder, "sub")
-		_ = createTestFile(t, ctx, fs, subfolder, "file.txt", []byte("content"))
+		file := createTestFile(t, ctx, fs, subfolder, "file.txt", []byte("content"))
+		oldFilePath := file.GetPortablePath()
+
+		// Renames that fail in the database or on disk leave the folder and its children in place
+		canceledCtx, cancel := context.WithCancel(ctx)
+		cancel()
+		require.Error(t, fs.RenameFile(canceledCtx, folder, "newfolder"))
+
+		_, err = mkdir(userHome.GetPortablePath().Child("on-disk-only", true))
+		require.NoError(t, err)
+		require.Error(t, fs.RenameFile(ctx, folder, "on-disk-only"))
+
+		assert.Equal(t, oldFilePath, file.GetPortablePath())
+		assertFileExistsOnDisk(t, oldFilePath)
+
+		treeFile, err := fs.GetFileByFilepath(ctx, oldFilePath)
+		require.NoError(t, err)
+		assert.Same(t, file, treeFile)
 
 		err = fs.RenameFile(ctx, folder, "newfolder")
 		require.NoError(t, err)
@@ -384,9 +401,10 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		_, err = fs.GetFileByFilepath(ctx, newFilePath)
 		assert.NoError(t, err)
 		assertFileExistsOnDisk(t, newFilePath)
+		assert.Equal(t, newFilePath, file.GetPortablePath())
 	})
 
-	t.Run("fails when name already exists", func(t *testing.T) {
+	t.Run("gives a name to one file when several want it", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
@@ -396,17 +414,41 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		file1 := createTestFile(t, ctx, fs, userHome, "file1.txt", []byte("content1"))
-		_ = createTestFile(t, ctx, fs, userHome, "file2.txt", []byte("content2"))
+		names := []string{"file1.txt", "file2.txt", "file3.txt", "file4.txt", "file5.txt"}
+		files := make([]*file_model.WeblensFileImpl, len(names))
+		errs := make(chan error, len(names))
 
-		// Try to rename file1 to file2 (should fail)
-		err = fs.RenameFile(ctx, file1, "file2.txt")
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file_model.ErrFileAlreadyExists)
+		for i, name := range names {
+			files[i] = createTestFile(t, ctx, fs, userHome, name, []byte(name))
+		}
 
-		// Verify: no changes
-		originalPath := file_model.UsersRootPath.Child("testuser/file1.txt", false)
-		assertFileExistsOnDisk(t, originalPath)
+		for _, file := range files {
+			go func() { errs <- fs.RenameFile(ctx, file, "taken.txt") }()
+		}
+
+		renamed := 0
+
+		for range files {
+			err := <-errs
+			if err == nil {
+				renamed++
+			} else {
+				assert.ErrorIs(t, err, file_model.ErrFileAlreadyExists)
+			}
+		}
+
+		assert.Equal(t, 1, renamed)
+
+		// Verify: every file is in the tree with its own content
+		for i, file := range files {
+			child, err := userHome.GetChild(file.GetPortablePath().Filename())
+			assert.NoError(t, err)
+			assert.Same(t, file, child)
+
+			content, err := file.ReadAll()
+			assert.NoError(t, err)
+			assert.Equal(t, names[i], string(content))
+		}
 	})
 }
 
