@@ -681,7 +681,7 @@ func CreateTakeout(ctx context_service.RequestContext) {
 	// Give the task a chance to make progress before we report status:
 	//   - <-done    : task ran to completion (cached-zip path returns sync)
 	//   - <-result  : task fired its first SetResult, which the zip job does
-	//                 after it has written the takeout DB record
+	//                 when the archive starts
 	//   - timeout   : safety net so we never block indefinitely
 	done := make(chan struct{})
 
@@ -693,10 +693,10 @@ func CreateTakeout(ctx context_service.RequestContext) {
 	case <-time.After(10 * time.Second):
 	}
 
-	completed, status := t.Status()
-	if completed && status == task.TaskSuccess {
-		result := t.GetResult()
-		res := wlstructs.TakeoutInfo{TakeoutID: result["takeoutID"].(string), TaskID: t.ID(), Single: false, Filename: result["filename"].(string)}
+	// The zip job sets the takeout ID once the zip is complete, before it marks the task as successful.
+	result := t.GetResult()
+	if takeoutID, ok := result["takeoutID"].(string); ok {
+		res := wlstructs.TakeoutInfo{TakeoutID: takeoutID, TaskID: t.ID(), Single: false, Filename: result["filename"].(string)}
 		ctx.JSON(http.StatusOK, res)
 	} else {
 		ctx.JSON(http.StatusAccepted, wlstructs.TakeoutInfo{TaskID: t.ID()})

@@ -71,7 +71,7 @@ type Service interface {
 	NewCacheFile(mediaID string, quality string, pageNum int) (*WeblensFileImpl, error)
 
 	// DeleteCacheFile deletes a cache file
-	DeleteCacheFile(file *WeblensFileImpl) error
+	DeleteCacheFile(ctx context.Context, file *WeblensFileImpl) error
 
 	// GetFolderCover gets the cover for a folder
 	// GetFolderCover(folder *WeblensFileImpl) (string, error)

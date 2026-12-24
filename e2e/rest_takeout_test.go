@@ -1,13 +1,17 @@
 package e2e_test
 
 import (
+	"archive/zip"
 	"encoding/base64"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/stretchr/testify/assert"
@@ -42,7 +46,7 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "a.txt", "alpha")
+	sourceID := uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "a.txt", "alpha")
 	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "b.txt", "beta")
 
 	share, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
@@ -57,33 +61,51 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	// Poll until the zip task completes: 202 means still pending, 200 means cached and ready.
-	var takeoutID string
+	createTakeout := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(openapi.FilesListParams{
+		FileIDs: []string{folder.GetId()},
+	})
 
+	// runTakeout requests the takeout and waits for its zip task to end.
+	runTakeout := func() task.ExitStatus {
+		info, _, err := createTakeout.Execute()
+		require.NoError(t, err)
+
+		tsk := coreSetup.ctx.TaskService.GetTask(info.GetTaskID())
+		tsk.Wait()
+
+		_, status := tsk.Status()
+
+		return status
+	}
+
+	source, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, sourceID)
+	require.NoError(t, err)
+
+	sourcePath := source.GetPortablePath().ToAbsolute()
+	require.NoError(t, os.Chmod(sourcePath, 0))
+	require.Equal(t, task.TaskError, runTakeout())
 	require.Eventually(t, func() bool {
-		info, _, err := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(openapi.FilesListParams{
-			FileIDs: []string{folder.GetId()},
-		}).Execute()
-		if err != nil {
-			return false
-		}
+		_, err := coreSetup.ctx.FileService.GetZip(coreSetup.ctx, "zip-cascade-folder.zip")
 
-		id := info.GetTakeoutID()
-		if id != "" {
-			takeoutID = id
+		return err != nil
+	}, 5*time.Second, 10*time.Millisecond, "a zip that failed must not stay available")
 
-			return true
-		}
+	require.NoError(t, os.Chmod(sourcePath, 0o600))
+	require.Equal(t, task.TaskSuccess, runTakeout())
 
-		return false
-	}, 30*time.Second, 500*time.Millisecond, "zip task should complete and return a TakeoutID")
+	info, resp, err := createTakeout.Execute()
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, "a finished zip must be returned right away")
 
-	require.NotEmpty(t, takeoutID, "TakeoutID must be set after zip task completes")
+	takeoutID := info.GetTakeoutID()
 
 	// Zipper can download the cached zip while download permission is granted.
-	_, resp, err := zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
+	content, resp, err := zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	_, err = zip.NewReader(strings.NewReader(content), int64(len(content)))
+	assert.NoError(t, err, "the downloaded zip must be complete")
 
 	// Revoke download permission; view remains so the user can still see the share.
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "zipper").Request(openapi.PermissionsParams{

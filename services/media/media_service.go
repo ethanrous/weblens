@@ -137,7 +137,7 @@ func PurgeCache(ctx context_service.AppContext, m *media_model.Media) error {
 	}
 
 	for _, f := range cacheFiles {
-		if err := ctx.FileService.DeleteCacheFile(f); err != nil {
+		if err := ctx.FileService.DeleteCacheFile(ctx, f); err != nil {
 			return err
 		}
 	}
