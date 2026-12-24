@@ -14,6 +14,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -106,6 +107,81 @@ func TestGetMediaBatch_PublicShare_Unauthenticated(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, int32(0), mediaBatch.GetTotalMediaCount())
+}
+
+func TestGetMediaBatch_Unauthenticated_Denied(t *testing.T) {
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err)
+
+	adminClient := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+	unauthClient := getAPIClientFromConfig(coreSetup.cnf, "")
+
+	adminUser, _, err := adminClient.UsersAPI.GetUser(t.Context()).Execute()
+	require.NoError(t, err)
+
+	createSharedFolder := func(name string, public bool) (folderID, shareID string) {
+		folder, _, err := adminClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+			ParentFolderID: adminUser.GetHomeID(),
+			NewFolderName:  name,
+		}).Execute()
+		require.NoError(t, err)
+
+		share, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
+			FileID: openapi.PtrString(folder.GetId()),
+			Public: openapi.PtrBool(public),
+		}).Execute()
+		require.NoError(t, err)
+
+		return folder.GetId(), share.GetShareID()
+	}
+
+	publicFolderID, publicShareID := createSharedFolder("public-folder", true)
+	privateFolderID, privateShareID := createSharedFolder("private-folder", false)
+
+	privateFileID, privateContentID := uploadTestImage(t, coreSetup, adminClient, privateFolderID)
+
+	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
+		ContentID:  privateContentID,
+		Owner:      "admin",
+		MimeType:   "image/jpeg",
+		FileIDs:    []string{privateFileID},
+		PageCount:  1,
+		CreateDate: time.Unix(1000, 0),
+		Enabled:    true,
+	})
+	require.NoError(t, err)
+
+	tests := []struct {
+		name       string
+		shareID    string
+		folderIDs  []string
+		mediaIDs   []string
+		wantStatus int
+	}{
+		{name: "no share or IDs", wantStatus: http.StatusUnauthorized},
+		{name: "public share without IDs", shareID: publicShareID, wantStatus: http.StatusUnauthorized},
+		{name: "folder without share", folderIDs: []string{privateFolderID}, wantStatus: http.StatusForbidden},
+		{name: "media without share", mediaIDs: []string{privateContentID}, wantStatus: http.StatusForbidden},
+		{name: "cache folder without share", folderIDs: []string{file_model.CachesTreeKey}, wantStatus: http.StatusForbidden},
+		{name: "folder in private share", shareID: privateShareID, folderIDs: []string{privateFolderID}, wantStatus: http.StatusForbidden},
+		{name: "media in private share", shareID: privateShareID, mediaIDs: []string{privateContentID}, wantStatus: http.StatusForbidden},
+		{name: "folder outside public share", shareID: publicShareID, folderIDs: []string{publicFolderID, privateFolderID}, wantStatus: http.StatusForbidden},
+		{name: "media outside public share", shareID: publicShareID, mediaIDs: []string{privateContentID}, wantStatus: http.StatusForbidden},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, resp, err := unauthClient.MediaAPI.GetMedia(t.Context()).
+				ShareID(tt.shareID).
+				FolderIDs(tt.folderIDs).
+				MediaIDs(tt.mediaIDs).
+				Page(0).
+				Limit(10).
+				Execute()
+			require.Error(t, err)
+			assert.Equal(t, tt.wantStatus, resp.StatusCode)
+		})
+	}
 }
 
 // TestGetMediaBatch_SharedFolder_WithSyntheticMedia verifies that a share recipient
