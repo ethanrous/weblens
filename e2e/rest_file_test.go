@@ -112,6 +112,15 @@ func TestGetFile(t *testing.T) {
 	_, resp, err = client.FilesAPI.GetFile(t.Context(), "non-existent-id").Execute()
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	// Only .txt files can be read as text
+	for filename, wantStatus := range map[string]int{"notes.txt": http.StatusOK, "Makefile": http.StatusBadRequest} {
+		fileID := uploadTextFile(t, coreSetup, client, homeID, filename, "some text")
+
+		_, resp, _ = client.FilesAPI.GetFileText(t.Context(), fileID).Execute()
+		require.NotNil(t, resp)
+		assert.Equal(t, wantStatus, resp.StatusCode, filename)
+	}
 }
 
 func TestSearchFiles(t *testing.T) {
@@ -208,6 +217,18 @@ func TestSearchFiles(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Equal(t, 2, len(results))
+	})
+
+	t.Run("autocomplete finds matching children", func(t *testing.T) {
+		folderInfo, _, err := client.FilesAPI.AutocompletePath(t.Context()).SearchPath("USERS:admin/searchable").Execute()
+		require.NoError(t, err)
+		assert.Len(t, folderInfo.GetChildren(), 2)
+	})
+
+	t.Run("autocomplete without a slash returns 400", func(t *testing.T) {
+		_, resp, err := client.FilesAPI.AutocompletePath(t.Context()).SearchPath("USERS:admin").Execute()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
 
 	// --- Create tags and assign files ---

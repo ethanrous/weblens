@@ -90,18 +90,15 @@ func GetFile(ctx context_service.RequestContext) {
 //	@Failure	400
 //	@Router		/files/{fileID}/text [get]
 func GetFileText(ctx context_service.RequestContext) {
-	file := ctx.File
+	path := ctx.File.GetPortablePath()
 
-	filename := file.GetPortablePath().Filename()
-
-	dotIndex := strings.LastIndex(filename, ".")
-	if filename[dotIndex:] != ".txt" {
+	if path.Ext() != ".txt" {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("file is not a text file"))
 
 		return
 	}
 
-	http.ServeFile(ctx.W, ctx.Req, file.GetPortablePath().ToAbsolute())
+	http.ServeFile(ctx.W, ctx.Req, path.ToAbsolute())
 }
 
 // GetFileStats godoc
@@ -740,6 +737,7 @@ func ClearZipCache(ctx context_service.RequestContext) {
 //	@Tags		Files
 //	@Param		searchPath	query		string							true	"Search path"
 //	@Success	200			{object}	wlstructs.FolderInfoResponse	"Path info"
+//	@Failure	400
 //	@Failure	500
 //	@Router		/files/autocomplete [get]
 func AutocompletePath(ctx context_service.RequestContext) {
@@ -750,11 +748,10 @@ func AutocompletePath(ctx context_service.RequestContext) {
 		return
 	}
 
-	lastSlashI := strings.LastIndex(searchPath, "/")
-	childName := searchPath[lastSlashI+1:]
-	searchPath = searchPath[:lastSlashI] + "/"
+	nameIndex := strings.LastIndex(searchPath, "/") + 1
+	parentPath, childName := searchPath[:nameIndex], searchPath[nameIndex:]
 
-	filepath, err := wlfs.ParsePortable(searchPath)
+	filepath, err := wlfs.ParsePortable(parentPath)
 	if err != nil {
 		ctx.Error(http.StatusBadRequest, err)
 
