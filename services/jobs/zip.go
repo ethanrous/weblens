@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"archive/zip"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -104,6 +105,13 @@ func CreateZip(tsk *task.Task) {
 		return
 	}
 
+	// An incomplete zip left in the file tree is served as the finished takeout on the next request.
+	tsk.SetErrorCleanup(func(_ *task.Task) {
+		if err := ctx.FileService.DeleteCacheFile(ctx, zipFile); err != nil {
+			ctx.Log().Error().Stack().Err(err).Msgf("Failed to delete incomplete zip [%s]", zipFile.GetPortablePath())
+		}
+	})
+
 	notif := notify.NewTaskNotification(tsk, websocket.TaskCreatedEvent, task.Result{"totalFiles": len(filesInfoMap)})
 	ctx.Notify(ctx, notif)
 
@@ -128,27 +136,12 @@ func CreateZip(tsk *task.Task) {
 		return
 	}
 
-	defer a.Close() //nolint:errcheck
-
-	var archiveErr *error
+	archiveErr := make(chan error, 1)
 
 	// Shove archive to child thread so we can send updates with main thread
 	go func() {
-		err := a.Archive(tsk.Ctx, filesInfoMap)
-		if err != nil {
-			archiveErr = &err
-		}
+		archiveErr <- errors.Join(a.Archive(tsk.Ctx, filesInfoMap), a.Close())
 	}()
-
-	// Take this time to write the zip to the database while the zip
-	// is being executed in the other goroutine
-	zipObj := takeout_model.NewZip(topLevelFileIDs, zipFile.ID())
-
-	err = takeout_model.SaveZip(ctx, zipObj)
-	if err != nil {
-		// Fail the task
-		tsk.Fail(err)
-	}
 
 	bytesTotal := slices_mod.Reduce(
 		zipMeta.Files, func(file *file_model.WeblensFileImpl, acc int64) int64 {
@@ -159,15 +152,16 @@ func CreateZip(tsk *task.Task) {
 	)
 
 	var (
-		entries     int64
-		bytes       int64
 		prevBytes   int64 = -1
 		sinceUpdate int64
 	)
 
 	totalFiles := len(filesInfoMap)
 
-	const updateInterval = 500 * int64(time.Millisecond)
+	const updateInterval = 500 * time.Millisecond
+
+	ticker := time.NewTicker(updateInterval)
+	defer ticker.Stop()
 
 	tsk.OnResult(func(result task.Result) {
 		notif := notify.NewTaskNotification(tsk, websocket.ZipProgressEvent, result)
@@ -175,17 +169,13 @@ func CreateZip(tsk *task.Task) {
 	})
 
 	// Update client over websocket until entire archive has been written, or an error is thrown
-	for int64(totalFiles) > entries {
-		if archiveErr != nil {
-			break
-		}
-
+	for archiving := true; archiving; {
 		sinceUpdate++
 
-		bytes, entries = a.Written()
+		bytes, entries := a.Written()
 		if bytes != prevBytes {
 			byteDiff := bytes - prevBytes
-			timeNs := updateInterval * sinceUpdate
+			timeNs := int64(updateInterval) * sinceUpdate
 
 			tsk.SetResult(task.Result{
 				"completedFiles": int(entries), "totalFiles": totalFiles,
@@ -198,14 +188,19 @@ func CreateZip(tsk *task.Task) {
 			sinceUpdate = 0
 		}
 
-		time.Sleep(time.Duration(updateInterval))
+		select {
+		case err := <-archiveErr:
+			tsk.ReqNoErr(err)
+
+			// Clients subscribe after the first update, so completion waits for the next tick.
+			<-ticker.C
+
+			archiving = false
+		case <-ticker.C:
+		}
 	}
 
-	if archiveErr != nil {
-		tsk.Fail(*archiveErr)
-
-		return
-	}
+	tsk.ReqNoErr(takeout_model.SaveZip(ctx, takeout_model.NewZip(topLevelFileIDs, zipFile.ID())))
 
 	tsk.ClearOnResult()
 

@@ -32,13 +32,28 @@ func (fs *ServiceImpl) NewCacheFile(mediaID string, quality string, pageNum int)
 	return touch(childPath)
 }
 
-// DeleteCacheFile removes a cache file from the filesystem.
-func (fs *ServiceImpl) DeleteCacheFile(f *file_model.WeblensFileImpl) error {
+// DeleteCacheFile removes a cache file from the filesystem, and from the file tree if it has a parent there.
+func (fs *ServiceImpl) DeleteCacheFile(ctx context.Context, f *file_model.WeblensFileImpl) error {
 	if !isCacheFile(f.GetPortablePath()) {
 		return wlerrors.New("trying to delete non-cache file")
 	}
 
-	return remove(f.GetPortablePath())
+	err := remove(f.GetPortablePath())
+	if err != nil {
+		return err
+	}
+
+	parent := f.GetParent()
+	if parent == nil {
+		return nil
+	}
+
+	err = parent.RemoveChild(f.GetPortablePath().Filename())
+	if err != nil {
+		return err
+	}
+
+	return fs.removeFileByID(ctx, f.ID())
 }
 
 // RemoveCacheFilesWithFilter removes cache files that match the provided content ID filter.

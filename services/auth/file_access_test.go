@@ -106,7 +106,7 @@ func (s *stubFileService) NewCacheFile(_ string, _ string, _ int) (*file_model.W
 	panic("not implemented")
 }
 
-func (s *stubFileService) DeleteCacheFile(_ *file_model.WeblensFileImpl) error {
+func (s *stubFileService) DeleteCacheFile(_ context.Context, _ *file_model.WeblensFileImpl) error {
 	panic("not implemented")
 }
 
