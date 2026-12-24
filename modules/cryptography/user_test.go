@@ -3,8 +3,10 @@ package cryptography_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ethanrous/weblens/modules/cryptography"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,6 +49,26 @@ func TestJWTKeyFromEnv(t *testing.T) {
 
 		_, err = cryptography.GetUsernameFromToken(token1)
 		assert.Error(t, err, "token signed with different key should be rejected")
+	})
+
+	t.Run("rejects correctly signed tokens the server never issues", func(t *testing.T) {
+		const secret = "test-secret-key-that-is-long-enough-32chars!"
+
+		t.Setenv("WEBLENS_JWT_SECRET", secret)
+		cryptography.ReloadJWTKey()
+
+		expires := jwt.NewNumericDate(time.Now().Add(time.Hour))
+
+		for name, token := range map[string]*jwt.Token{
+			"other signing method": jwt.NewWithClaims(jwt.SigningMethodHS384, jwt.RegisteredClaims{ExpiresAt: expires}),
+			"no expiry":            jwt.New(jwt.SigningMethodHS256),
+		} {
+			signed, err := token.SignedString([]byte(secret))
+			require.NoError(t, err)
+
+			_, err = cryptography.GetUsernameFromToken(signed)
+			assert.Error(t, err, name)
+		}
 	})
 }
 
