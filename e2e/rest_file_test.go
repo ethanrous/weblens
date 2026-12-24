@@ -12,6 +12,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlfs"
@@ -768,4 +769,52 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 	}
 
 	assert.NotContains(t, childNames, "evil.txt", "no file should have been created in admin home")
+
+	t.Run("chunks for foreign or finished files do not end the upload", func(t *testing.T) {
+		newFile := func(name string) openapi.NewFileParams {
+			return openapi.NewFileParams{
+				NewFileName:    openapi.PtrString(name),
+				ParentFolderID: openapi.PtrString(attackerHomeID),
+				FileSize:       openapi.PtrInt32(10),
+			}
+		}
+
+		filesInfo, _, err := attackerClient.FilesAPI.AddFilesToUpload(t.Context(), uploadID).
+			Request(openapi.NewFilesParams{NewFiles: []openapi.NewFileParams{newFile("first.txt"), newFile("second.txt")}}).
+			Execute()
+		require.NoError(t, err)
+
+		fileIDs := filesInfo.GetFileIDs()
+		require.Len(t, fileIDs, 2)
+
+		chunkPath := filepath.Join(t.TempDir(), "chunk")
+		require.NoError(t, os.WriteFile(chunkPath, []byte("0123456789"), 0o600))
+
+		for _, c := range []struct {
+			fileID     string
+			wantStatus int
+		}{
+			{adminHomeID, http.StatusNotFound},
+			{fileIDs[0], http.StatusOK},
+			{fileIDs[0], http.StatusOK},
+			{fileIDs[1], http.StatusOK},
+		} {
+			// The generated client closes the chunk file.
+			chunk, err := os.Open(chunkPath)
+			require.NoError(t, err)
+
+			resp, _ := attackerClient.FilesAPI.UploadFileChunk(t.Context(), uploadID, c.fileID).
+				Chunk(chunk).
+				ContentRange("bytes=0-9/10").
+				Execute()
+			require.NotNil(t, resp)
+			assert.Equal(t, c.wantStatus, resp.StatusCode)
+		}
+
+		_, err = attackerClient.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
+		require.NoError(t, err)
+
+		_, exitStatus := coreSetup.ctx.TaskService.GetTask(uploadID).Status()
+		assert.Equal(t, task.TaskSuccess, exitStatus)
+	})
 }

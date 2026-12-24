@@ -178,8 +178,9 @@ func HandleFileUploads(tsk *task.Task) {
 		return
 	}
 
+	// Run until at least one file was added, every file is finished, and no chunks are waiting.
 WriterLoop:
-	for {
+	for len(topLevels) == 0 || len(fileMap) != 0 || len(meta.ChunkStream) != 0 {
 		timeoutTicker.Reset(time.Minute)
 
 		select {
@@ -232,7 +233,13 @@ WriterLoop:
 				continue
 			}
 
-			uploadInfo := fileMap[chunk.FileID]
+			// The route only queues chunks for files in the upload, so a missing entry is a finished file.
+			uploadInfo, ok := fileMap[chunk.FileID]
+			if !ok {
+				tsk.Log().Warn().Msgf("Ignoring chunk for finished file [%s]", chunk.FileID)
+
+				continue WriterLoop
+			}
 
 			if uploadInfo.FileSizeTotal != total {
 				tsk.Fail(wlerrors.Errorf("upload size mismatch for file [%s / %s] (%d != %d)", uploadInfo.File.GetPortablePath(), uploadInfo.File.ID(), uploadInfo.FileSizeTotal, total))
@@ -306,14 +313,6 @@ WriterLoop:
 					e.Msgf("%s has not finished uploading yet %d of %d", uploadInfo.File.GetPortablePath(), uploadInfo.BytesWritten, uploadInfo.FileSizeTotal)
 				}
 			})
-
-			// When we have no files being worked on, and there are no more
-			// chunks to write, we are finished.
-			if len(fileMap) == 0 && len(meta.ChunkStream) == 0 {
-				break WriterLoop
-			}
-
-			continue WriterLoop
 		}
 	}
 

@@ -1185,6 +1185,7 @@ func NewUploadTask(ctx context_service.RequestContext) {
 
 	meta := job.UploadFilesMeta{
 		ChunkStream:  make(chan job.FileChunk, chunkChanSize),
+		FileIDs:      set.New[string](),
 		RootFolderID: upInfo.RootFolderID,
 		ChunkSize:    upInfo.ChunkSize,
 		User:         ctx.Requester, // The user who is starting the upload
@@ -1286,6 +1287,8 @@ func NewFileUpload(ctx context_service.RequestContext) {
 						return err
 					}
 
+					uploadMeta.FileIDs.Add(newF.ID())
+
 					uploadMeta.ChunkStream <- job.FileChunk{NewFile: newF, Total: newFInfo.FileSize}
 				}
 
@@ -1343,6 +1346,19 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 	//
 
 	fileID := ctx.Path("fileID")
+
+	err := t.Manipulate(func(meta task.Metadata) error {
+		if !meta.(job.UploadFilesMeta).FileIDs.Has(fileID) {
+			return wlerrors.Errorf("file [%s] is not part of upload [%s]", fileID, uploadID)
+		}
+
+		return nil
+	})
+	if err != nil {
+		ctx.Error(http.StatusNotFound, err)
+
+		return
+	}
 
 	// We are about to read from the clientConn, which could take a while.
 	// Since we actually got this request, we know the clientConn is not abandoning us,
