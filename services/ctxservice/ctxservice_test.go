@@ -2,6 +2,8 @@ package ctxservice_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -251,4 +253,33 @@ func TestNewZeroLogger(t *testing.T) {
 		logger := wlog.NewZeroLogger()
 		assert.IsType(t, &zerolog.Logger{}, logger)
 	})
+}
+
+func TestRequestContext_ContentRange(t *testing.T) {
+	tests := []struct {
+		name, header string
+		want         []int64 // start, end and total, or nil if the header is invalid
+	}{
+		{"last chunk", "bytes=3-9/10", []int64{3, 9, 10}},
+		{"empty file", "bytes=0-0/0", []int64{0, 0, 0}},
+		{"missing header", "", nil},
+		{"start after end", "bytes=9-0/10", nil},
+		{"end equal to total", "bytes=0-10/10", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPut, "/", http.NoBody)
+			req.Header.Set("Content-Range", tt.header)
+
+			start, end, total, err := ctxservice.RequestContext{Req: req}.ContentRange()
+			if tt.want == nil {
+				assert.Error(t, err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, []int64{start, end, total})
+		})
+	}
 }

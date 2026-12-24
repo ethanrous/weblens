@@ -197,9 +197,11 @@ func (m MoveMeta) Verify() error {
 
 // FileChunk represents a chunk of file data during upload.
 type FileChunk struct {
-	NewFile      *file_model.WeblensFileImpl
-	FileID       string
-	ContentRange string
+	NewFile *file_model.WeblensFileImpl
+	FileID  string
+
+	// Start and End are the inclusive byte offsets of Chunk in a file of Total bytes.
+	Start, End, Total int64
 
 	Chunk []byte
 }

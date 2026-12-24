@@ -196,8 +196,7 @@ WriterLoop:
 
 			return
 		case chunk := <-meta.ChunkStream:
-			bottom, top, total, err := parseRangeHeader(chunk.ContentRange)
-			tsk.ReqNoErr(err)
+			bottom, top, total := chunk.Start, chunk.End, chunk.Total
 
 			if chunk.NewFile != nil {
 				tmpFile := chunk.NewFile
@@ -225,8 +224,8 @@ WriterLoop:
 				continue WriterLoop
 			}
 
-			// We use `0-0/-1` as a fake "range header" to indicate that the upload for
-			// the specific file has had an error or been canceled, and should be removed.
+			// A total of -1 indicates that the upload for the specific file has had
+			// an error or been canceled, and should be removed.
 			if total == -1 {
 				delete(fileMap, chunk.FileID)
 
