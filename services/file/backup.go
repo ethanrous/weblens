@@ -2,6 +2,7 @@ package file
 
 import (
 	"context"
+	"io"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
@@ -12,30 +13,29 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-// NewBackupRestoreFile creates a new restore file in the backup restore tree for a specific content and tower.
-func (fs *ServiceImpl) NewBackupRestoreFile(ctx context.Context, contentID, remoteTowerID string) (*file_model.WeblensFileImpl, error) {
-	restoreRoot, err := fs.GetFileByID(ctx, file_model.RestoreTreeKey)
-	if err != nil {
-		return nil, err
+// EnsureBackupRestoreFile returns the restore file holding contentID for a tower, calling download to write it if there is no intact copy.
+func EnsureBackupRestoreFile(ctx context.Context, contentID, remoteTowerID string, download func(dest io.Writer) error) (*file_model.WeblensFileImpl, error) {
+	restorePath := file_model.RestoreDirPath.Child(remoteTowerID, true).Child(contentID, false)
+
+	if !hasContent(ctx, restorePath, contentID) {
+		err := writeAtomic(restorePath, download)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	restorePath := restoreRoot.GetPortablePath().Child(remoteTowerID, true).Child(contentID, false)
+	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: restorePath, ContentID: contentID}), nil
+}
 
-	if exists(restorePath) {
-		f := file_model.NewWeblensFile(file_model.NewFileOptions{
-			ContentID: contentID,
-			Path:      restorePath,
-		})
-
-		return f, wlerrors.Errorf("not creating restore file at [%s]: %w", restorePath, file_model.ErrFileAlreadyExists)
+// hasContent reports whether the file at the given path exists and its content matches contentID.
+func hasContent(ctx context.Context, filepath file_system.Filepath, contentID string) bool {
+	if !exists(filepath) {
+		return false
 	}
 
-	f, err := touch(restorePath)
-	if err != nil {
-		return nil, err
-	}
+	actualID, err := file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath}))
 
-	return f, nil
+	return err == nil && actualID == contentID
 }
 
 // IsBackupTowerRoot checks if the given path is a backup tower root directory.

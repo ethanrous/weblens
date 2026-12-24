@@ -8,23 +8,20 @@ import (
 )
 
 // DownloadFileFromCore downloads a file from a core server and writes it to the destination.
-func DownloadFileFromCore(ctx context.Context, core tower_model.Instance, fileID string, dest io.Writer) (int64, error) {
+func DownloadFileFromCore(ctx context.Context, core tower_model.Instance, fileID string, dest io.Writer) error {
 	client, err := getAPIClient(ctx, core, clientOpts{})
 	if err != nil {
-		return -1, err
+		return err
 	}
 
 	_, req, err := client.FilesAPI.DownloadFile(ctx, fileID).Execute()
 	if err != nil {
-		return -1, err
+		return err
 	}
 
 	defer req.Body.Close() //nolint:errcheck
 
-	bsCopied, err := io.Copy(dest, req.Body)
-	if err != nil {
-		return -1, err
-	}
+	_, err = io.Copy(dest, req.Body)
 
-	return bsCopied, nil
+	return err
 }

@@ -514,7 +514,8 @@ func handleFileAction(ctx context_service.AppContext, a history_model.FileAction
 	})
 
 	tsk.SetCleanup(func(tsk *task.Task) {
-		copyTaskResult := tsk.GetResult()
+		// Zero if the copy failed
+		bytesCopied, _ := tsk.GetResult()["bytesCopied"].(int64)
 
 		// Extend the timeout of the main backup task every time a file copy finishes to make sure it doesn't timeout while waiting for large files to copy
 		callingTask.SetTimeout(time.Now().Add(time.Minute))
@@ -529,7 +530,7 @@ func handleFileAction(ctx context_service.AppContext, a history_model.FileAction
 				currentBytesCopied = currentBytesCopiedI.(int64)
 			}
 
-			currentResult["totalBytesCopied"] = currentBytesCopied + copyTaskResult["bytesCopied"].(int64)
+			currentResult["totalBytesCopied"] = currentBytesCopied + bytesCopied
 
 			return currentResult
 		})

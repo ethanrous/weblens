@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"io"
 	"os"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/rs/zerolog"
@@ -57,35 +59,13 @@ func CopyFileFromCore(tsk *task.Task) {
 
 	tsk.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Copying file from core [%s]", meta.File.GetPortablePath().Filename()) })
 
-	restoreFile, err := ctx.FileService.NewBackupRestoreFile(ctx, meta.File.GetContentID(), meta.Core.TowerID)
-	exists := wlerrors.Is(err, file_model.ErrFileAlreadyExists)
-
-	if err != nil && !exists {
+	restoreFile, err := file_service.EnsureBackupRestoreFile(ctx, meta.File.GetContentID(), meta.Core.TowerID, func(dest io.Writer) error {
+		return tower_service.DownloadFileFromCore(ctx, meta.Core, meta.CoreFileID, dest)
+	})
+	if err != nil {
 		tsk.Fail(err)
 
 		return
-	}
-
-	var bytesCopied int64
-
-	if err != nil {
-		ctx.Log().Trace().Msgf("Restore file already exists at [%s], not copying", restoreFile.GetPortablePath().ToAbsolute())
-	} else {
-		writeFile, err := restoreFile.Writer()
-		if err != nil {
-			tsk.Fail(err)
-
-			return
-		}
-
-		defer writeFile.Close() //nolint:errcheck
-
-		bytesCopied, err = tower_service.DownloadFileFromCore(ctx, meta.Core, meta.CoreFileID, writeFile)
-		if err != nil {
-			tsk.Fail(err)
-
-			return
-		}
 	}
 
 	tsk.Log().Trace().Func(func(e *zerolog.Event) {
@@ -99,17 +79,15 @@ func CopyFileFromCore(tsk *task.Task) {
 		return
 	}
 
-	if !exists {
-		err = ctx.FileService.AddFile(tsk.Ctx, meta.File)
-		if err != nil {
-			tsk.Fail(err)
+	err = ctx.FileService.AddFile(tsk.Ctx, meta.File)
+	if err != nil {
+		tsk.Fail(err)
 
-			return
-		}
+		return
 	}
 
 	tsk.SetResult(task.Result{
-		"bytesCopied": bytesCopied,
+		"bytesCopied": restoreFile.Size(),
 	})
 	tsk.Success()
 }
