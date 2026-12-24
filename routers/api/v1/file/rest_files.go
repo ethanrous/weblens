@@ -1289,9 +1289,7 @@ func NewFileUpload(ctx context_service.RequestContext) {
 						return err
 					}
 
-					uploadMeta.ChunkStream <- job.FileChunk{
-						NewFile: newF, ContentRange: "0-0/" + strconv.FormatInt(newFInfo.FileSize, 10),
-					}
+					uploadMeta.ChunkStream <- job.FileChunk{NewFile: newF, Total: newFInfo.FileSize}
 				}
 
 				ids = append(ids, newF.ID())
@@ -1327,6 +1325,7 @@ func NewFileUpload(ctx context_service.RequestContext) {
 //	@Success	200
 //	@Failure	401
 //	@Failure	404
+//	@Failure	416
 //	@Failure	500
 //	@Router		/upload/{uploadID}/file/{fileID} [put]
 func HandleUploadChunk(ctx context_service.RequestContext) {
@@ -1373,7 +1372,7 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 		chunk = chunk[bytes.Index(chunk, []byte("\r\n\r\n"))+4:]
 	}
 
-	_, _, _, err = ctx.ContentRange()
+	start, end, total, err := ctx.ContentRange()
 	if err != nil {
 		ctx.Error(http.StatusRequestedRangeNotSatisfiable, err)
 
@@ -1382,8 +1381,7 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 
 	err = t.Manipulate(
 		func(meta task.Metadata) error {
-			chunkData := job.FileChunk{FileID: fileID, Chunk: chunk, ContentRange: ctx.Header("Content-Range")}
-			meta.(job.UploadFilesMeta).ChunkStream <- chunkData
+			meta.(job.UploadFilesMeta).ChunkStream <- job.FileChunk{FileID: fileID, Chunk: chunk, Start: start, End: end, Total: total}
 
 			return nil
 		},

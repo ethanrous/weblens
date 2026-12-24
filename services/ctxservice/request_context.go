@@ -285,29 +285,21 @@ func (c RequestContext) Status(code int) {
 var rangeMatchR = regexp.MustCompile("^bytes=[0-9]+-[0-9]+/[0-9]+$")
 
 // ContentRange parses the Content-Range header and returns start, end, and total values.
-func (c RequestContext) ContentRange() (start, end, total int, err error) {
-	// Get the "Range" header from the request.
+func (c RequestContext) ContentRange() (start, end, total int64, err error) {
 	rangeHeader := c.Header("Content-Range")
 
-	// If the Range header is empty or not in the expected format, return an error.
-	if rangeHeader == "" {
-		err = wlerrors.New("Range header not provided")
-
-		return
-	}
-
 	if !rangeMatchR.MatchString(rangeHeader) {
-		err = wlerrors.New("Invalid Range header format, must match 'bytes=start-end/total'")
-
-		return
+		return 0, 0, 0, wlerrors.Errorf("invalid Content-Range header %q, must match 'bytes=start-end/total'", rangeHeader)
 	}
 
-	// Parse the range header to extract start, end, and total values.
 	_, err = fmt.Sscanf(rangeHeader, "bytes=%d-%d/%d", &start, &end, &total)
 	if err != nil {
-		err = wlerrors.WithStack(err)
+		return 0, 0, 0, wlerrors.WithStack(err)
+	}
 
-		return
+	// The range of an empty file is 0-0/0.
+	if start > end || end > max(total-1, 0) {
+		return 0, 0, 0, wlerrors.Errorf("invalid Content-Range header %q, must satisfy start <= end < total", rangeHeader)
 	}
 
 	return start, end, total, nil

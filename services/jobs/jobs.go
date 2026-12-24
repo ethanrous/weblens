@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"maps"
-	"strconv"
 	"strings"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -10,30 +9,6 @@ import (
 	job_model "github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 )
-
-func parseRangeHeader(contentRange string) (rangeMin, rangeMax, total int64, err error) {
-	contentRange = strings.TrimPrefix(contentRange, "bytes=")
-
-	rangeAndSize := strings.Split(contentRange, "/")
-	rangeParts := strings.Split(rangeAndSize[0], "-")
-
-	rangeMin, err = strconv.ParseInt(rangeParts[0], 10, 64)
-	if err != nil {
-		return
-	}
-
-	rangeMax, err = strconv.ParseInt(rangeParts[1], 10, 64)
-	if err != nil {
-		return
-	}
-
-	total, err = strconv.ParseInt(rangeAndSize[1], 10, 64)
-	if err != nil {
-		return
-	}
-
-	return
-}
 
 type extSize struct {
 	Name  string `json:"name"`

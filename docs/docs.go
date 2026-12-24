@@ -3089,6 +3089,9 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found"
                     },
+                    "416": {
+                        "description": "Requested Range Not Satisfiable"
+                    },
                     "500": {
                         "description": "Internal Server Error"
                     }

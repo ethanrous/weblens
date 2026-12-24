@@ -5,8 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -554,37 +552,37 @@ func TestDownloadFile(t *testing.T) {
 	imgBytes, err := os.ReadFile(imgPath)
 	require.NoError(t, err)
 
-	// Upload the chunk via raw HTTP (the generated client doesn't set Content-Range)
-	var body bytes.Buffer
+	// Upload in two chunks. An out of bounds range is rejected and does not affect the upload.
+	size, half := len(imgBytes), len(imgBytes)/2
+	for _, c := range []struct{ start, end, wantStatus int }{
+		{0, size, http.StatusRequestedRangeNotSatisfiable},
+		{0, half - 1, http.StatusOK},
+		{half, size - 1, http.StatusOK},
+	} {
+		chunkPath := filepath.Join(t.TempDir(), "chunk")
+		require.NoError(t, os.WriteFile(chunkPath, imgBytes[c.start:min(c.end+1, size)], 0o600))
 
-	writer := multipart.NewWriter(&body)
+		// The generated client closes the chunk file.
+		chunk, err := os.Open(chunkPath)
+		require.NoError(t, err)
 
-	part, err := writer.CreateFormFile("chunk", "IMG_3973.JPG")
-	require.NoError(t, err)
-
-	_, err = io.Copy(part, bytes.NewReader(imgBytes))
-	require.NoError(t, err)
-
-	err = writer.Close()
-	require.NoError(t, err)
-
-	chunkURL := fmt.Sprintf("%s/api/v1/upload/%s/file/%s", coreSetup.address, uploadID, uploadedFileID)
-	chunkReq, err := http.NewRequestWithContext(t.Context(), http.MethodPut, chunkURL, &body)
-	require.NoError(t, err)
-
-	chunkReq.Header.Set("Authorization", "Bearer "+coreSetup.token)
-	chunkReq.Header.Set("Content-Type", writer.FormDataContentType())
-	chunkReq.Header.Set("Content-Range", fmt.Sprintf("bytes=0-%d/%d", len(imgBytes)-1, len(imgBytes)))
-
-	chunkResp, err := http.DefaultClient.Do(chunkReq)
-	require.NoError(t, err)
-
-	defer func() { _ = chunkResp.Body.Close() }()
-
-	require.Equal(t, http.StatusOK, chunkResp.StatusCode)
+		resp, _ := client.FilesAPI.UploadFileChunk(t.Context(), uploadID, uploadedFileID).
+			Chunk(chunk).
+			ContentRange(fmt.Sprintf("bytes=%d-%d/%d", c.start, c.end, size)).
+			Execute()
+		require.NotNil(t, resp)
+		require.Equal(t, c.wantStatus, resp.StatusCode)
+	}
 
 	_, err = client.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
 	require.NoError(t, err)
+
+	uploadedFile, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, uploadedFileID)
+	require.NoError(t, err)
+
+	written, err := os.ReadFile(uploadedFile.GetPortablePath().ToAbsolute())
+	require.NoError(t, err)
+	assert.True(t, bytes.HasPrefix(written, imgBytes), "chunks should be written at their offsets")
 
 	// Table-driven subtests for the generated client
 	tests := []struct {
