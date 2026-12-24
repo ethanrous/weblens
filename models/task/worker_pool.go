@@ -246,17 +246,6 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 
 	taskID := makeTaskID(meta, job.opts.Unique)
 
-	t := wp.GetTask(taskID)
-
-	if t != nil {
-		exited, _ := t.Status()
-		if !exited {
-			t.Log().Warn().Msgf("Task [%s] already exists and is running (%s), not re-queuing", taskID, t.QueueState())
-
-			return t, nil
-		}
-	}
-
 	// If we are queuing a task in a global pool, we want to use the worker pool's context instead of the caller's context.
 	// This is to prevent tasks from being canceled if the caller's context is canceled, since global tasks are meant to be
 	// long-running or background tasks, and not tied to their callers.
@@ -283,7 +272,7 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 
 	ctx, cancel := context.WithCancelCause(ctx)
 
-	t = &Task{
+	t := &Task{
 		taskID:   taskID,
 		jobName:  jobName,
 		metadata: meta,
@@ -349,9 +338,7 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 		return nil, wlerrors.Errorf("attempting to add task [%s] to closed task queue [pool created by %s]", t.JobName(), pool.ID())
 	}
 
-	wp.queueTask(t, pool)
-
-	return t, nil
+	return wp.queueTask(t, pool), nil
 }
 
 // AddHit schedules a timeout check for the specified task at the given time.
@@ -403,24 +390,42 @@ func (wp *WorkerPool) GetTasks() []*Task {
 	return slices.Collect(maps.Values(wp.taskMap))
 }
 
-func (wp *WorkerPool) queueTask(t *Task, pool *Pool) {
+// registerTask adds t to the task map and returns it. If an unfinished task already has the same ID, that task is returned instead.
+func (wp *WorkerPool) registerTask(t *Task) *Task {
 	wp.taskMu.Lock()
+	defer wp.taskMu.Unlock()
+
+	if existing := wp.taskMap[t.ID()]; existing != nil {
+		if exited, _ := existing.Status(); !exited {
+			return existing
+		}
+	}
+
 	wp.taskMap[t.ID()] = t
-	wp.taskMu.Unlock()
+
+	return t
+}
+
+// queueTask queues t in the pool and returns it. If an unfinished task already has the same ID, t is discarded and that task is returned instead.
+func (wp *WorkerPool) queueTask(t *Task, pool *Pool) *Task {
+	// Once registered, the task is visible to other goroutines, so its queue fields must be set first.
+	t.setTaskPoolInternal(pool)
+	t.QueueTime.Set(time.Now())
+	t.queueState.Set(InQueue)
+
+	if existing := wp.registerTask(t); existing != t {
+		existing.Log().Warn().Msgf("Task [%s] already exists and is running (%s), not re-queuing", existing.ID(), existing.QueueState())
+
+		t.releaseShutdownLink()
+		t.cancelFunc(nil)
+
+		return existing
+	}
 
 	// Inc the task count for the pool and all parent pools.
 	pool.IncTaskCount(1)
 
-	// Set the tasks queue
-	t.setTaskPoolInternal(pool)
-
 	wp.lifetimeQueuedCount.Add(1)
-
-	// Put the task in the queue
-	t.queueState.Set(InQueue)
-
-	// Set the queue time before the task becomes visible to the scheduler; it is used for status reporting and timeout checks
-	t.QueueTime.Set(time.Now())
 
 	// Add task to queue in sorted order by priority (higher priority tasks should be closer to the front of the queue).
 	// Upper-bound insert: after all tasks with priority >= ours, so equal-priority tasks keep FIFO order.
@@ -439,6 +444,8 @@ func (wp *WorkerPool) queueTask(t *Task, pool *Pool) {
 	case wp.schedulerNotifier <- struct{}{}:
 	default:
 	}
+
+	return t
 }
 
 // execWorker is the "main" function for a worker. It spawns a worker and loops over the task channel
