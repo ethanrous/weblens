@@ -211,17 +211,6 @@ func TestAppContext_WithContext(t *testing.T) {
 	})
 }
 
-func TestAppContext_GetMongoSession(t *testing.T) {
-	t.Run("returns nil session when not set", func(t *testing.T) {
-		logger := wlog.NewZeroLogger()
-		basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-		appCtx := ctxservice.NewAppContext(basicCtx)
-
-		session := appCtx.GetMongoSession()
-		assert.Nil(t, session)
-	})
-}
-
 func TestAppContext_LoggerIntegration(t *testing.T) {
 	t.Run("logger can be used for logging", func(t *testing.T) {
 		logger := wlog.NewZeroLogger()

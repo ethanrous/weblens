@@ -138,12 +138,6 @@ func (c AppContext) Value(key any) any {
 	return c.BasicContext.Value(key)
 }
 
-// WithMongoSession associates a MongoDB session context with the AppContext.
-func (c AppContext) WithMongoSession(_ mongo.SessionContext) {}
-
-// GetMongoSession retrieves the MongoDB session context associated with the AppContext.
-func (c AppContext) GetMongoSession() mongo.SessionContext { return nil }
-
 // Notify sends websocket notifications to connected clients.
 func (c AppContext) Notify(ctx context.Context, data ...websocket.WsResponseInfo) {
 	c.ClientService.Notify(ctx, data...)
