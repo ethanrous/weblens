@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from typing import BinaryIO, Iterator
 
 
 class ExtractionError(Exception):
@@ -52,63 +54,71 @@ def _read_plaintext(path: str) -> str:
         return fh.read()
 
 
+@contextmanager
+def _open_document(path: str) -> Iterator[BinaryIO]:
+    """Open a document for parsing; errors in the body become ExtractionError, errors opening the file do not."""
+    with open(path, "rb") as fh:
+        try:
+            yield fh
+        except Exception as e:
+            raise ExtractionError(f"could not read document: {e}") from e
+
+
 def _extract_pdf(path: str) -> list[Page]:
     import pypdf
 
-    try:
-        reader = pypdf.PdfReader(path)
-    except Exception as e:
-        raise ExtractionError(f"pdf parse failed: {e}") from e
-
-    if reader.is_encrypted:
-        raise ExtractionError("pdf is encrypted")
-
     pages: list[Page] = []
-    for page_index, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
-        if not text:
-            try:
-                pil_img = page.to_image() if hasattr(page, "to_image") else None
-            except Exception:
-                pil_img = None
-            if pil_img is not None:
-                text = _ocr(pil_img)
-        if text:
-            pages.append((page_index, text))
+    with _open_document(path) as fh:
+        reader = pypdf.PdfReader(fh)
+        if reader.is_encrypted:
+            raise ExtractionError("pdf is encrypted")
+
+        for page_index, page in enumerate(reader.pages, start=1):
+            text = (page.extract_text() or "").strip()
+            if not text:
+                try:
+                    pil_img = page.to_image() if hasattr(page, "to_image") else None
+                except Exception:
+                    pil_img = None
+                if pil_img is not None:
+                    text = _ocr(pil_img)
+            if text:
+                pages.append((page_index, text))
     return pages
 
 
 def _extract_docx(path: str) -> str:
     from docx import Document as DocxDocument
-    doc = DocxDocument(path)
-    return "\n".join(p.text for p in doc.paragraphs if p.text)
+    with _open_document(path) as fh:
+        return "\n".join(p.text for p in DocxDocument(fh).paragraphs if p.text)
 
 
 def _extract_xlsx(path: str) -> list[Page]:
     from openpyxl import load_workbook
-    wb = load_workbook(filename=path, read_only=True, data_only=True)
     pages: list[Page] = []
-    for sheet_index, sheet in enumerate(wb.worksheets, start=1):
-        rows = (
-            " ".join(str(c) for c in row if c is not None)
-            for row in sheet.iter_rows(values_only=True)
-        )
-        text = "\n".join(r for r in rows if r)
-        if text:
-            pages.append((sheet_index, text))
+    with _open_document(path) as fh:
+        wb = load_workbook(filename=fh, read_only=True, data_only=True)
+        for sheet_index, sheet in enumerate(wb.worksheets, start=1):
+            rows = (
+                " ".join(str(c) for c in row if c is not None)
+                for row in sheet.iter_rows(values_only=True)
+            )
+            text = "\n".join(r for r in rows if r)
+            if text:
+                pages.append((sheet_index, text))
     return pages
 
 
 def _extract_pptx(path: str) -> list[Page]:
     from pptx import Presentation
-    prs = Presentation(path)
     pages: list[Page] = []
-    for slide_index, slide in enumerate(prs.slides, start=1):
-        parts = [shape.text for shape in slide.shapes
-                 if hasattr(shape, "text") and shape.text]
-        text = "\n".join(parts)
-        if text:
-            pages.append((slide_index, text))
+    with _open_document(path) as fh:
+        for slide_index, slide in enumerate(Presentation(fh).slides, start=1):
+            parts = [shape.text for shape in slide.shapes
+                     if hasattr(shape, "text") and shape.text]
+            text = "\n".join(parts)
+            if text:
+                pages.append((slide_index, text))
     return pages
 
 
@@ -142,4 +152,7 @@ def _ocr_image(path: str) -> str:
         import pytesseract  # ensure a clear error before opening the image
     except ImportError as e:
         raise ExtractionError(f"OCR unavailable: {e}") from e
-    return _ocr(Image.open(path))
+    with _open_document(path) as fh:
+        img = Image.open(fh)
+        img.load()
+    return _ocr(img)

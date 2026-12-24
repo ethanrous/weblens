@@ -73,6 +73,21 @@ def test_extract_pptx():
     assert all(p >= 1 for p, _ in pages)
 
 
+@pytest.mark.parametrize("ext", ["pdf", "docx", "xlsx", "pptx", "png"])
+def test_extract_missing_or_corrupt_document_raises(tmp_path, ext):
+    p = tmp_path / f"doc.{ext}"
+    with pytest.raises(FileNotFoundError):
+        extract_text(str(p))
+
+    with open(os.path.join(FIXTURES, f"sample.{ext}"), "rb") as fh:
+        content = bytearray(fh.read())
+    third = len(content) // 3
+    content[third:2 * third] = bytes(third)
+    p.write_bytes(content)
+    with pytest.raises(ExtractionError):
+        extract_text(str(p))
+
+
 def _fake_ocr_image(tmp_path, monkeypatch, words, confs):
     """Write a tiny image and stub pytesseract to return the given words/confidences."""
     pytesseract = pytest.importorskip("pytesseract")
@@ -106,6 +121,13 @@ def test_ocr_drops_confident_but_illegible_text(tmp_path, monkeypatch):
     path = _fake_ocr_image(tmp_path, monkeypatch,
                            ["t", "a", ")", "_", "e"], [95, 95, 95, 95, 95])
     assert _joined(extract_text(path, "image/png")).strip() == ""
+
+
+def test_ocr_missing_tesseract_is_not_a_document_error(monkeypatch):
+    pytesseract = pytest.importorskip("pytesseract")
+    monkeypatch.setattr(pytesseract.pytesseract, "tesseract_cmd", "no-such-tesseract")
+    with pytest.raises(pytesseract.TesseractNotFoundError):
+        extract_text(os.path.join(FIXTURES, "sample.png"), "image/png")
 
 
 @pytest.mark.skipif(not _has_fixture("sample.png"), reason="fixture missing; run test_fixtures/_generate.py")
