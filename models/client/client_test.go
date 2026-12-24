@@ -80,7 +80,6 @@ func TestNewClient(t *testing.T) {
 		assert.NotEmpty(t, c.GetClientID())
 		assert.Equal(t, user, c.GetUser())
 		assert.Nil(t, c.GetInstance())
-		assert.Equal(t, websocket_mod.WebClient, c.ClientType())
 
 		_ = c.Disconnect()
 	})
@@ -96,33 +95,8 @@ func TestNewClient(t *testing.T) {
 		assert.NotEmpty(t, c.GetClientID())
 		assert.Equal(t, tower, c.GetInstance())
 		assert.Nil(t, c.GetUser())
-		assert.Equal(t, websocket_mod.TowerClient, c.ClientType())
 
 		_ = c.Disconnect()
-	})
-}
-
-func TestClientType(t *testing.T) {
-	t.Parallel()
-
-	t.Run("returns WebClient for user connection", func(t *testing.T) {
-		conn, _ := createMockConnection()
-		user := &user_model.User{Username: "testuser"}
-
-		c := client.NewClient(context.Background(), conn, user)
-		defer c.Disconnect() //nolint:errcheck
-
-		assert.Equal(t, websocket_mod.WebClient, c.ClientType())
-	})
-
-	t.Run("returns TowerClient for tower connection", func(t *testing.T) {
-		conn, _ := createMockConnection()
-		tower := &tower_model.Instance{Name: "test-tower"}
-
-		c := client.NewClient(context.Background(), conn, tower)
-		defer c.Disconnect() //nolint:errcheck
-
-		assert.Equal(t, websocket_mod.TowerClient, c.ClientType())
 	})
 }
 

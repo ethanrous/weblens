@@ -462,22 +462,6 @@ func (cm *ClientManager) Send(ctx context.Context, msg websocket_mod.WsResponseI
 		}
 	}
 
-	// Don't relay messages to the client that sent them
-	if msg.RelaySource != "" {
-		i := slices.IndexFunc(clients, func(c *websocket_model.WsClient) bool {
-			if c.ClientType() == websocket_mod.TowerClient {
-				return c.GetInstance().TowerID == msg.RelaySource
-			} else if c.ClientType() == websocket_mod.WebClient {
-				return c.GetUser().GetUsername() == msg.RelaySource
-			}
-
-			return false
-		})
-		if i != -1 {
-			clients = slices.Delete(clients, i, i+1)
-		}
-	}
-
 	if len(clients) != 0 {
 		wlog.FromContext(ctx).Trace().Str("websocket_event", string(msg.EventTag)).Msgf("Sending [%s] websocket message to %d client(s)", msg.EventTag, len(clients))
 
@@ -494,11 +478,6 @@ func (cm *ClientManager) Send(ctx context.Context, msg websocket_mod.WsResponseI
 
 		return
 	}
-}
-
-// Relay forwards a websocket message to connected remote instances.
-func (cm *ClientManager) Relay(_ websocket_mod.WsResponseInfo) {
-	panic("not implemented")
 }
 
 // ListenForTowerUpdate returns a notification channel for the specified tower to signal when an immediate update is needed.
