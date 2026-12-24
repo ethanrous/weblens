@@ -65,6 +65,8 @@ type Provider struct {
 	// Tower auto-initialization config options //
 	// If set, the server will attempt to initialize itself with the specified role on first startup.
 	InitRole string
+	// AllowPublicConnectionSetup permits initializing the server over a connection from outside a private network.
+	AllowPublicConnectionSetup bool
 	// The address of the Core tower to connect to when initializing as a Backup tower.
 	CoreAddress string
 	// The API token to use when connecting to the Core tower during initialization as a Backup tower.
@@ -162,6 +164,7 @@ func (c Provider) Merge(o Provider) Provider {
 	c.GenerateAdminAPIToken = o.GenerateAdminAPIToken
 	c.DoFileDiscovery = o.DoFileDiscovery
 	c.DoAutomaticBackup = o.DoAutomaticBackup
+	c.AllowPublicConnectionSetup = o.AllowPublicConnectionSetup
 
 	return c
 }
@@ -306,6 +309,11 @@ func getEnvOverride(config *Provider) {
 	if initRole := os.Getenv("WEBLENS_INIT_ROLE"); initRole != "" {
 		log.Trace().Msgf("Overriding InitRole with WEBLENS_INIT_ROLE: %s", initRole)
 		config.InitRole = initRole
+	}
+
+	if allowPublicSetup, ok := envBool("WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP"); ok {
+		log.Trace().Msgf("Overriding AllowPublicConnectionSetup with WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP: %v", allowPublicSetup)
+		config.AllowPublicConnectionSetup = allowPublicSetup
 	}
 
 	if dataPath := os.Getenv("WEBLENS_DATA_PATH"); dataPath != "" {

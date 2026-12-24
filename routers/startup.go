@@ -222,7 +222,7 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 	)
 
 	// Install routes
-	r.Mount("/api/v1/", router.Recoverer, v1.Routes(appCtx))
+	r.Mount("/api/v1/", router.Recoverer, v1.Routes(cnf))
 
 	r.Use(router.Recoverer)
 	r.Mount("/docs", v1.Docs())

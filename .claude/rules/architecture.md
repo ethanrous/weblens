@@ -48,7 +48,7 @@ If a new query is needed, add the helper to the model package and use it from th
 
 **Portable paths**: Files use alias-based paths (`root:relative/path`) via `modules/wlfs/Filepath` for cross-system backup/restore.
 
-**Route guards**: `RequireSignIn`, `RequireAdmin`, `RequireOwner`, `RequireCoreTower` in `routers/api/v1/api.go`.
+**Route guards**: `RequireSignIn`, `RequireAdmin`, `RequireOwner`, `RequireCoreTower`, `RequirePrivateSetup` in `routers/api/v1/api.go`.
 
 ## Embedding pipeline
 
@@ -104,4 +104,4 @@ When making changes to API routes, update Swagger annotations in `routers/api/v1
 
 ## Configuration
 
-All env vars with `WEBLENS_` prefix (optional `.env`). Key: `WEBLENS_MONGODB_URI`, `WEBLENS_DATA_PATH`, `WEBLENS_CACHE_PATH`, `WEBLENS_PORT`, `WEBLENS_LOG_LEVEL`, `WEBLENS_INIT_ROLE`, `WEBLENS_EMBED_URI` (embed sidecar base URL, default `http://weblens-embed:5500`), `WEBLENS_EMBED_MAX_FILE_SIZE` (bytes; files larger are skipped by `ExtractAndEmbedTask`, default 50 MiB). `WEBLENS_HDIR_URI` is honored as a deprecated alias for `WEBLENS_EMBED_URI` for one release.
+All env vars with `WEBLENS_` prefix (optional `.env`). Key: `WEBLENS_MONGODB_URI`, `WEBLENS_DATA_PATH`, `WEBLENS_CACHE_PATH`, `WEBLENS_PORT`, `WEBLENS_LOG_LEVEL`, `WEBLENS_INIT_ROLE`, `WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP` (`true` allows first-time setup from a public address, default `false`), `WEBLENS_EMBED_URI` (embed sidecar base URL, default `http://weblens-embed:5500`), `WEBLENS_EMBED_MAX_FILE_SIZE` (bytes; files larger are skipped by `ExtractAndEmbedTask`, default 50 MiB). `WEBLENS_HDIR_URI` is honored as a deprecated alias for `WEBLENS_EMBED_URI` for one release.

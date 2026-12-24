@@ -44,6 +44,8 @@ DATABASE_HOST_PATH=/path/to/your/db     # Where MongoDB stores its data
 
 On first launch, Weblens will prompt you to configure the server. You can set it up as a **core** server or a **backup** server.
 
+Setup is only accepted from a private network (loopback, LAN, or link-local addresses). If you use a reverse proxy, it must send `X-Forwarded-For`, or public clients will look like the proxy itself. To run setup from a public address, set `WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP=true`, and remove it once setup is done.
+
 ### Core server
 
 A core server is the primary instance you use day-to-day. Configure it with an owner account, a server name, and optionally a public address if it's behind a reverse proxy.

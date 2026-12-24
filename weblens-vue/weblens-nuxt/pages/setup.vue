@@ -64,6 +64,12 @@
                 auto-complete="owner-password"
                 @keydown:enter="setUpServer"
             />
+            <span
+                v-if="formError"
+                class="text-center text-red-500"
+            >
+                {{ formError }}
+            </span>
         </form>
 
         <div
@@ -140,12 +146,6 @@
                     auto-complete="api-key"
                     @keydown:enter="setUpServer"
                 />
-                <span
-                    v-if="formError"
-                    class="text-center text-red-500"
-                >
-                    {{ formError }}
-                </span>
                 <WeblensButton
                     :label="loading ? 'Setting up...' : 'Set up Backup Server'"
                     fill-width
@@ -180,6 +180,8 @@ import WeblensButton from '~/components/atom/WeblensButton.vue'
 import { IconArrowRight, IconChevronDown, IconChevronRight } from '@tabler/icons-vue'
 import { useWeblensAPI } from '~/api/AllApi'
 import useLocationStore from '~/stores/location'
+import { WLError } from '~/types/wlError'
+import type { AxiosError } from 'axios'
 
 const towerStore = useTowerStore()
 const backupDropdownOpen = ref(false)
@@ -259,6 +261,9 @@ function setUpServer(towerTypeSelection: TowerRole) {
         })
         .then(() => {
             return towerStore.refreshTowerInfo()
+        })
+        .catch((err: AxiosError) => {
+            formError.value = new WLError(err).message ?? 'Failed to set up the server.'
         })
         .finally(() => {
             loading.value = false

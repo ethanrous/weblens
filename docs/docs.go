@@ -2649,6 +2649,12 @@ const docTemplate = `{
                             }
                         }
                     },
+                    "403": {
+                        "description": "Setup is only allowed from a private network",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
                     "404": {
                         "description": "Not Found"
                     },

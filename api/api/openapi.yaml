@@ -1895,6 +1895,12 @@ paths:
                   $ref: "#/components/schemas/TowerInfo"
                 type: array
           description: New server info
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: Setup is only allowed from a private network
         "404":
           content: {}
           description: Not Found
