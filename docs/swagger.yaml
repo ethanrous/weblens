@@ -1343,6 +1343,7 @@ paths:
         name: shareID
         type: string
       - description: Past timestamp to view the folder at, in ms since epoch
+        format: int64
         in: query
         name: timestamp
         type: integer

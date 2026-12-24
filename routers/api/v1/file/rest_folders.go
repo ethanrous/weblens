@@ -12,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/modules/option"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/auth"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
@@ -275,25 +276,19 @@ func formatRespondPastFolderInfo(ctx context_service.RequestContext, folder *fil
 		childrenInfos = append(childrenInfos, childInfo)
 	}
 
-	medias := []*media_model.Media{}
+	// Media drops the ID of a deleted file, so past children are matched by content ID.
+	contentIDs := wlslices.Map(children, (*file_model.WeblensFileImpl).GetContentID)
 
-	for _, child := range children {
-		m, err := media_model.GetMediaByContentID(ctx, child.GetContentID())
-		if err == nil {
-			medias = append(medias, m)
-		}
-	}
-
-	mediaInfos := make([]wlstructs.MediaInfo, 0, len(medias))
-	for _, m := range medias {
-		mediaInfos = append(mediaInfos, reshape.MediaToMediaInfo(m))
+	medias, err := media_model.GetMediasByContentIDs(ctx, contentIDs...)
+	if err != nil {
+		return err
 	}
 
 	packagedInfo := wlstructs.FolderInfoResponse{
 		Self:     pastFileInfo,
 		Children: childrenInfos,
 		Parents:  parentsInfo,
-		Medias:   mediaInfos,
+		Medias:   wlslices.Map(medias, reshape.MediaToMediaInfo),
 	}
 	ctx.JSON(http.StatusOK, packagedInfo)
 

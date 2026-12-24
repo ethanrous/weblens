@@ -147,7 +147,7 @@ type ApiGetFolderRequest struct {
 	ApiService *FolderAPIService
 	folderID string
 	shareID *string
-	timestamp *int32
+	timestamp *int64
 	sortProp *string
 	sortOrder *string
 }
@@ -159,7 +159,7 @@ func (r ApiGetFolderRequest) ShareID(shareID string) ApiGetFolderRequest {
 }
 
 // Past timestamp to view the folder at, in ms since epoch
-func (r ApiGetFolderRequest) Timestamp(timestamp int32) ApiGetFolderRequest {
+func (r ApiGetFolderRequest) Timestamp(timestamp int64) ApiGetFolderRequest {
 	r.timestamp = &timestamp
 	return r
 }
