@@ -1,4 +1,5 @@
 import type { UserInfo } from '@ethanrous/weblens-api'
+import type { AxiosError } from 'axios'
 import { useWeblensAPI } from '~/api/AllApi'
 import User, { UNAUTHENTICATED_USER_NAME } from '~/types/user'
 
@@ -28,12 +29,16 @@ export const useUserStore = defineStore('user', () => {
 
     async function logout(): Promise<void> {
         if (loggedIn.value) {
-            await useWeblensAPI().UsersAPI.logoutUser()
+            await useWeblensAPI()
+                .UsersAPI.logoutUser()
+                .catch((err: AxiosError) => {
+                    // A 401 means the session has already ended.
+                    if (err.status !== 401) throw err
+                })
         }
 
-        setUser({} as UserInfo, false)
-
-        await navigateTo('/login')
+        // A full page load drops every store, data cache and the open websocket.
+        reloadNuxtApp({ path: '/login', force: true })
     }
 
     function getActiveUsername(): string {
