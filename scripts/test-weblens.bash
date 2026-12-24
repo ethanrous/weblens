@@ -23,7 +23,6 @@ run_native_tests() {
 
     # Set up environment variables for testing
     export WEBLENS_DO_CACHE=false
-    export WEBLENS_MONGODB_URI=${WEBLENS_MONGODB_URI:-"mongodb://127.0.0.1:27019/?directConnection=true"}
     export WEBLENS_LOG_LEVEL="${WEBLENS_LOG_LEVEL:-debug}"
     export WEBLENS_LOG_FORMAT="dev"
 
@@ -71,11 +70,18 @@ while [ "${1:-}" != "" ]; do
     shift
 done
 
-if [[ "$lazy" = true ]] && is_mongo_running --stack-name "test"; then
-    printf "Skipping mongo container re-deploy (lazy mode)...\n"
-else
-    show_as_subtask "Resetting mongo testing volumes" "green" -- cleanup_mongo --stack-name "test"
-    show_as_subtask "Launching mongo" "green" -- launch_mongo --stack-name "test" --mongo-port 27019
+if [[ -z "${WEBLENS_MONGODB_URI:-}" ]]; then
+    set_test_stack "test" 27019
+
+    if [[ "$lazy" = true ]] && is_mongo_running --stack-name "$stack_name"; then
+        printf "Skipping mongo container re-deploy (lazy mode)...\n"
+    else
+        show_as_subtask "Resetting mongo testing volumes" "green" -- cleanup_mongo --stack-name "$stack_name"
+        show_as_subtask "Launching mongo" "green" -- launch_mongo --stack-name "$stack_name" --mongo-port "$mongo_port"
+    fi
+
+    WEBLENS_MONGODB_URI="mongodb://127.0.0.1:$(get_mongo_port "$stack_name")/?directConnection=true"
+    export WEBLENS_MONGODB_URI
 fi
 
 setup_agno

@@ -17,15 +17,18 @@ while [ "${1:-}" != "" ]; do
     shift
 done
 
-mongo_stacks=$(docker compose ls | grep mongo | grep weblens | sed -E 's/weblens-([a-z\-]+)-mongo.*/\1/') || true
-
-for mongo_stack in $mongo_stacks; do
+while IFS=$'\t' read -r mongo_stack compose_file; do
+    # A stack whose compose file is gone belongs to a removed worktree
+    if [[ -e "$compose_file" ]] && [[ ! "$compose_file" -ef ./docker/mongo.compose.yaml ]]; then
+        echo "Skipping teardown of mongo stack: '$mongo_stack' (belongs to $compose_file)"
+        continue
+    fi
     if [[ "$mongo_stack" == "$ignore" ]]; then
         echo "Skipping teardown of mongo stack: '$mongo_stack' (ignored)"
         continue
     fi
     cleanup_mongo --stack-name "$mongo_stack"
-done
+done < <(docker compose ls --all --format json | jq -r '.[] | (.Name | capture("^weblens-(?<stack>.+)-mongo$").stack) + "\t" + .ConfigFiles')
 
 if is_embed_running; then
     stop_embed
