@@ -89,10 +89,6 @@ type Media struct {
 	// Slice of users who have liked this media
 	LikedBy []string `bson:"likedBy"`
 
-	// Ids for the files that are the cached WEBP of the fullres file. This is a slice
-	// because fullres images could be multi-page, and a cache file is created per page
-	highResCacheFiles []*file_model.WeblensFileImpl
-
 	// Full-res image dimensions
 	Width  int `bson:"width"`
 	Height int `bson:"height"`
@@ -561,30 +557,6 @@ func (m *Media) GetLowresCacheFile() *file_model.WeblensFileImpl {
 	defer m.updateMu.RUnlock()
 
 	return m.lowresCacheFile
-}
-
-// SetHighresCacheFiles sets the high-resolution cache file for a specific page.
-func (m *Media) SetHighresCacheFiles(highresFile *file_model.WeblensFileImpl, pageNum int) {
-	m.updateMu.Lock()
-	defer m.updateMu.Unlock()
-
-	if len(m.highResCacheFiles) < pageNum+1 {
-		m.highResCacheFiles = make([]*file_model.WeblensFileImpl, m.PageCount)
-	}
-
-	m.highResCacheFiles[pageNum] = highresFile
-}
-
-// GetHighresCacheFiles returns the high-resolution cache file for a specific page.
-func (m *Media) GetHighresCacheFiles(pageNum int) *file_model.WeblensFileImpl {
-	m.updateMu.RLock()
-	defer m.updateMu.RUnlock()
-
-	if len(m.highResCacheFiles) < pageNum+1 {
-		return nil
-	}
-
-	return m.highResCacheFiles[pageNum]
 }
 
 // IsSufficentlyProcessed returns true if the media has been sufficiently processed; requireEmbed gates on hasImageEmbedding.

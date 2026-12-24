@@ -190,8 +190,6 @@ func handleNewHighRes(ctx context_service.AppContext, m *media_model.Media, img 
 		if err != nil {
 			return img, err
 		}
-
-		m.SetHighresCacheFiles(highres, page)
 	}
 
 	return img, nil
