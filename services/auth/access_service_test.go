@@ -138,6 +138,17 @@ func TestCanUserAccessFile_PublicUser_PrivateShare(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestCanUserAccessFile_PublicUser_CacheFile(t *testing.T) {
+	cacheFile := file_model.NewWeblensFile(file_model.NewFileOptions{
+		Path:       file_model.ThumbsDirPath.Child("content-thumbnail.webp", false),
+		MemOnly:    true,
+		GenerateID: true,
+	})
+
+	_, err := auth.CanUserAccessFile(context.Background(), user_model.GetPublicUser(), cacheFile, nil)
+	assert.ErrorIs(t, err, auth.ErrFileAccessNotPermitted)
+}
+
 func TestCanUserAccessFile_PublicShare_NoPublicPerms_ReturnsNonNil(t *testing.T) {
 	ctx := context.Background()
 
