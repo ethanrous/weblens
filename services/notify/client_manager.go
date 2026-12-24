@@ -280,19 +280,19 @@ func (cm *ClientManager) GetConnectedAdmins() []*websocket_model.WsClient {
 	return admins
 }
 
-// GetSubscribers returns a slice of all clients subscribed to the specified subscription type and key.
+// GetSubscribers returns a copy of the list of clients subscribed to the specified subscription type and key.
 func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.SubscriptionType, key string) (clients []*websocket_model.WsClient) {
 	switch st {
 	case websocket_mod.FolderSubscribe:
 		{
 			cm.folderMu.Lock()
-			clients = cm.folderSubs[key]
+			clients = slices.Clone(cm.folderSubs[key])
 			cm.folderMu.Unlock()
 		}
 	case websocket_mod.TaskSubscribe:
 		{
 			cm.taskMu.Lock()
-			clients = cm.taskSubs[key]
+			clients = slices.Clone(cm.taskSubs[key])
 			cm.taskMu.Unlock()
 		}
 	case websocket_mod.UserSubscribe:
@@ -310,7 +310,7 @@ func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.Su
 	case websocket_mod.TaskTypeSubscribe:
 		{
 			cm.taskTypeMu.Lock()
-			clients = cm.taskTypeSubs[key]
+			clients = slices.Clone(cm.taskTypeSubs[key])
 			cm.taskTypeMu.Unlock()
 		}
 	default:
@@ -318,16 +318,7 @@ func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.Su
 		wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to get subscribers for key [%s]", key)
 	}
 
-	for c := range slices.Values(clients) {
-		if c != nil {
-			continue
-		}
-
-		wlog.FromContext(ctx).Error().Msgf("Client is nil!")
-	}
-
-	// Copy clients to not modify reference in the map
-	return slices.Clone(clients)
+	return clients
 }
 
 // SubscribeToFile subscribes a client to receive notifications for changes to a specific file.
