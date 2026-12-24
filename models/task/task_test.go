@@ -1711,6 +1711,10 @@ func TestWorkerPool_DispatchJob_FullFlow(t *testing.T) {
 		done, status := tsk.Status()
 		assert.True(t, done)
 		assert.Equal(t, task.TaskSuccess, status)
+
+		rerun, err := wp.DispatchJob(context.Background(), "full-flow-job", meta, nil)
+		assert.NoError(t, err)
+		assert.NotSame(t, tsk, rerun, "a finished task should not block a new dispatch")
 	})
 
 	t.Run("dispatches job to specific pool", func(t *testing.T) {
@@ -1737,35 +1741,37 @@ func TestWorkerPool_DispatchJob_FullFlow(t *testing.T) {
 		assert.True(t, done)
 	})
 
-	t.Run("returns existing task if already dispatched", func(t *testing.T) {
+	t.Run("concurrent dispatches of the same job return one task", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
 		wp.Run(task.NewTestContext())
 
-		started := make(chan struct{})
 		canFinish := make(chan struct{})
+		defer close(canFinish)
 
-		wp.RegisterJob("dup-job", func(tsk *task.Task) {
-			close(started)
-			<-canFinish
-			tsk.Success()
-			// Explicitly set Unique option here for readability.
-			// This test ensures that duplicate dispatches return the same task,
-			// therefore uniqueness is strictly disabled.
-		}, task.Options{Unique: false})
+		// Unique is set explicitly because only jobs without it are deduplicated.
+		wp.RegisterJob("dup-job", func(_ *task.Task) { <-canFinish }, task.Options{Unique: false})
 
-		meta := task.NewTestMetadata("dup-job")
-		tsk1, err := wp.DispatchJob(context.Background(), "dup-job", meta, nil)
-		assert.NoError(t, err)
+		for range 100 {
+			meta := newUniqueMeta("dup-job")
+			tasks := make([]*task.Task, 16)
 
-		<-started
+			var wg sync.WaitGroup
 
-		// Try to dispatch same job again
-		tsk2, err := wp.DispatchJob(context.Background(), "dup-job", meta, nil)
-		assert.NoError(t, err)
-		assert.Equal(t, tsk1.ID(), tsk2.ID())
+			for i := range tasks {
+				wg.Go(func() {
+					var err error
 
-		close(canFinish)
-		tsk1.Wait()
+					tasks[i], err = wp.DispatchJob(context.Background(), "dup-job", meta, nil)
+					assert.NoError(t, err)
+				})
+			}
+
+			wg.Wait()
+
+			for _, tsk := range tasks {
+				require.Same(t, tasks[0], tsk)
+			}
+		}
 	})
 }
 
