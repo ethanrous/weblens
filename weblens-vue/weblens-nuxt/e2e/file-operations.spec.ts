@@ -220,6 +220,9 @@ test.describe('File Operations', () => {
         // Folder should disappear
         await expect(folderCard).not.toBeVisible({ timeout: 15000 })
 
+        // The open context menu consumes the next click outside of it
+        await expect(page.locator('#file-context-menu')).toBeHidden()
+
         // Navigate to Trash
         await page.locator('#global-left-sidebar').getByRole('button', { name: 'Trash' }).click()
         await expect(page.getByText('Operations Folder B')).toBeVisible({ timeout: 15000 })

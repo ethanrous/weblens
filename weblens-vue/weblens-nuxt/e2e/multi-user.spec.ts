@@ -11,11 +11,11 @@ import { test, expect, login, createUser } from './fixtures'
  * - Login error edge cases
  */
 test.describe('Multi-User Scenarios', () => {
-    test.beforeEach(async ({ page, login: _login }) => {
-        await createUser(page, 'regular_user', 'regularpass123')
+    test.beforeEach(async ({ api }) => {
+        await createUser(api, 'regular_user', 'regularpass123')
     })
 
-    test('should login as regular user and see limited settings', async ({ page }) => {
+    test('should login as regular user and see limited settings', async ({ page, login: _login }) => {
         // Log out of admin session and log in as regular_user
         await page.goto('/settings')
         await page.getByRole('button', { name: 'Log Out' }).click()
@@ -39,10 +39,6 @@ test.describe('Multi-User Scenarios', () => {
     })
 
     test('should navigate regular user file browser and create folder', async ({ page }) => {
-        // Log out of admin session and log in as regular_user
-        await page.goto('/settings')
-        await page.getByRole('button', { name: 'Log Out' }).click()
-        await page.waitForURL('**/login')
         await login(page, 'regular_user', 'regularpass123')
 
         // Should see the sidebar and file browser
@@ -76,10 +72,6 @@ test.describe('Multi-User Scenarios', () => {
     })
 
     test('should validate password change form as regular user', async ({ page }) => {
-        // Log out of admin session and log in as regular_user
-        await page.goto('/settings')
-        await page.getByRole('button', { name: 'Log Out' }).click()
-        await page.waitForURL('**/login')
         await login(page, 'regular_user', 'regularpass123')
 
         // Go to account settings

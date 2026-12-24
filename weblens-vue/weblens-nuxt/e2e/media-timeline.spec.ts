@@ -104,15 +104,7 @@ test.describe('Media Timeline', () => {
         await page.locator('.tabler-icon-photo').last().click()
         await expect(page.getByPlaceholder('Search Media...')).toBeVisible({ timeout: 15000 })
 
-        // Check if "Return to Files" button is available (empty timeline)
-        const returnButton = page.getByRole('button', { name: 'Return to Files' })
-        if (await returnButton.isVisible()) {
-            await returnButton.click()
-        } else {
-            // Switch back using the folder toggle icon
-            const folderToggle = page.locator('.tabler-icon-folder')
-            await folderToggle.last().click()
-        }
+        await page.getByRole('button', { name: 'Return to Files' }).click()
 
         // Should be back in file mode
         await expect(page.getByPlaceholder('Search Files...')).toBeVisible({ timeout: 15000 })

@@ -150,6 +150,9 @@ test.describe('File Browser', () => {
         await page.locator('#filebrowser-container').getByRole('button', { name: 'Trash' }).click()
         await expect(folderCard).not.toBeVisible({ timeout: 15000 })
 
+        // The open context menu consumes the next click outside of it
+        await expect(page.locator('#file-context-menu')).toBeHidden()
+
         // Click Trash button in sidebar
         await page.locator('#global-left-sidebar').getByRole('button', { name: 'Trash' }).click()
 

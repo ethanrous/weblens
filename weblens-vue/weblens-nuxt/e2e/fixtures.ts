@@ -1,4 +1,6 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test'
+import { FilesApiFactory, FolderApiFactory, ShareApiFactory, UsersApiFactory } from '@ethanrous/weblens-api'
+import axios from 'axios'
 import { makeLogFile, showLogFile, startTestBackend, stopTestBackend, type TestBackend } from './backend-manager'
 import fs from 'fs'
 import path from 'path'
@@ -8,7 +10,10 @@ const NYC_OUTPUT_DIR = path.resolve(import.meta.dirname, '../../../_build/playwr
 const DEFAULT_ADMIN_USERNAME = 'admin'
 const DEFAULT_ADMIN_PASSWORD = 'adminadmin1'
 
+type AdminAPI = Awaited<ReturnType<typeof adminAPI>>
+
 type Fixtures = {
+    api: AdminAPI
     autoTestFixture: unknown
     testBackend: TestBackend
     login: unknown
@@ -18,7 +23,9 @@ type Fixtures = {
 const test = base.extend<Fixtures>({
     // eslint-disable-next-line no-empty-pattern
     testBackend: async ({}, use, testInfo) => {
-        const backend = await startTestBackend(testInfo.parallelIndex, testInfo.title.replace(/\s+/g, '_'))
+        // Each attempt gets its own database, so a retry does not see the data of the one before it.
+        const name = `${testInfo.retry}_${testInfo.title.replace(/\s+/g, '_')}`
+        const backend = await startTestBackend(testInfo.parallelIndex, name)
         // await initializeServer(backend.baseURL)
         await use(backend)
         await stopTestBackend(backend)
@@ -26,6 +33,10 @@ const test = base.extend<Fixtures>({
 
     baseURL: async ({ testBackend }, use) => {
         await use(testBackend.baseURL)
+    },
+
+    api: async ({ testBackend }, use) => {
+        await use(await adminAPI(`${testBackend.baseURL}/api/v1`))
     },
 
     login: [
@@ -43,17 +54,16 @@ const test = base.extend<Fixtures>({
             use: () => unknown,
             testInfo: TestInfo,
         ) => {
-            // Set up console log stream
             const logFilePath = makeLogFile(testInfo.parallelIndex, 'browser-console', testInfo.title)
-            const logStream = fs.createWriteStream(logFilePath, { flags: 'a' })
 
             page.on('console', (msg) => {
-                logStream.write(`[${new Date().toISOString()}] [Browser ${msg.type().toUpperCase()}] ${msg.text()}\n`)
+                fs.appendFileSync(
+                    logFilePath,
+                    `[${new Date().toISOString()}] [Browser ${msg.type().toUpperCase()}] ${msg.text()}\n`,
+                )
             })
 
             await use()
-
-            logStream.end()
 
             const coverage = await page.evaluate(() => (window as unknown as Record<string, unknown>).__coverage__)
             if (coverage) {
@@ -73,6 +83,23 @@ const test = base.extend<Fixtures>({
         { auto: true },
     ],
 })
+
+// Signs in as the admin user without the browser.
+async function adminAPI(basePath: string) {
+    const { data: user, headers } = await UsersApiFactory(undefined, basePath).loginUser({
+        username: DEFAULT_ADMIN_USERNAME,
+        password: DEFAULT_ADMIN_PASSWORD,
+    })
+    const session = axios.create({ headers: { Cookie: headers['set-cookie'] } })
+
+    return {
+        user,
+        files: FilesApiFactory(undefined, basePath, session),
+        folders: FolderApiFactory(undefined, basePath, session),
+        shares: ShareApiFactory(undefined, basePath, session),
+        users: UsersApiFactory(undefined, basePath, session),
+    }
+}
 
 async function login(
     page: import('@playwright/test').Page,
@@ -113,13 +140,34 @@ async function uploadTestFile(page: import('@playwright/test').Page, name: strin
     await expect(page.locator('[id^="file-card-"]').filter({ hasText: name })).toBeVisible()
 }
 
-async function createUser(page: import('@playwright/test').Page, username: string, password: string) {
-    await page.goto('/settings/users')
-    await page.waitForURL('**/settings/users')
-    await page.getByPlaceholder('Username').fill(username)
-    await page.getByPlaceholder('Password').fill(password)
-    await page.getByRole('button', { name: 'Create User' }).click()
-    await expect(page.getByText(username)).toBeVisible()
+async function createUser(api: AdminAPI, username: string, password: string) {
+    await api.users.createUser({ username, password, fullName: username, autoActivate: true })
 }
 
-export { test, expect, login, createFolder, uploadTestFile, createUser, DEFAULT_ADMIN_USERNAME, DEFAULT_ADMIN_PASSWORD }
+// Creates a home folder that holds one text file, and returns the folder ID.
+async function createFolderWithFile(api: AdminAPI, folderName: string, fileName: string) {
+    const { data: folder } = await api.folders.createFolder({
+        parentFolderID: api.user.homeID,
+        newFolderName: folderName,
+    })
+    const { data: upload } = await api.files.startUpload({ rootFolderID: folder.id, chunkSize: 1 })
+    const { data: added } = await api.files.addFilesToUpload(upload.uploadID!, {
+        newFiles: [{ parentFolderID: folder.id, newFileName: fileName, fileSize: 1 }],
+    })
+    await api.files.uploadFileChunk(upload.uploadID!, added.fileIDs![0], 'bytes=0-0/1', new File(['x'], fileName))
+    await api.files.getUploadResult(upload.uploadID!)
+
+    return folder.id!
+}
+
+export {
+    test,
+    expect,
+    login,
+    createFolder,
+    createFolderWithFile,
+    uploadTestFile,
+    createUser,
+    DEFAULT_ADMIN_USERNAME,
+    DEFAULT_ADMIN_PASSWORD,
+}

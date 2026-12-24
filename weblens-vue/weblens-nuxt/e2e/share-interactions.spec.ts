@@ -1,4 +1,4 @@
-import { test, expect, createFolder } from './fixtures'
+import { test, expect, createFolder, createUser } from './fixtures'
 
 /**
  * Tests for share modal interactions.
@@ -14,55 +14,32 @@ import { test, expect, createFolder } from './fixtures'
 test.describe('Share Modal Interactions', () => {
     test.beforeEach(async ({ page, login: _login }) => {
         await createFolder(page, 'ShareInteractionTest')
+
+        const folderCard = page.locator('[id^="file-card-"]').filter({ hasText: 'ShareInteractionTest' })
+        await folderCard.click({ button: 'right' })
+        await page.locator('#filebrowser-container').getByRole('button', { name: 'Share' }).click()
+        await expect(page.locator('.fullscreen-modal').locator('h4').filter({ hasText: 'Share' })).toBeVisible()
     })
 
     test('should open share modal and toggle public/private', async ({ page }) => {
-        const folderCard = page.locator('[id^="file-card-"]').filter({ hasText: 'ShareInteractionTest' })
-        await expect(folderCard).toBeVisible({ timeout: 15000 })
-        await folderCard.click({ button: 'right' })
-
-        await page.locator('#filebrowser-container').getByRole('button', { name: 'Share' }).click()
-
         const shareModal = page.locator('.fullscreen-modal')
-        await expect(shareModal.locator('h4').filter({ hasText: 'Share' })).toBeVisible({ timeout: 15000 })
 
-        // Toggle Public - creates a share on first toggle
-        const publicPrivateBtn = shareModal
-            .getByRole('button', { name: 'Private' })
-            .or(shareModal.getByRole('button', { name: 'Public' }))
-        await publicPrivateBtn.first().click()
-
-        // Wait for share to be created and UI to update
-
-        // The CopyBox should show a share link when public
-        const copyArea = shareModal.locator('.cursor-text')
-        if (await copyArea.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await expect(copyArea).toBeVisible()
-        }
+        // Toggle Public - creates a share on first toggle, so the CopyBox shows a share link
+        await shareModal.getByRole('button', { name: 'Private' }).click()
+        await expect(shareModal.getByText(/\/files\/share\//)).toBeVisible()
 
         // Toggle back to private
-        await publicPrivateBtn.first().click()
+        await shareModal.getByRole('button', { name: 'Public' }).click()
+        await expect(shareModal.getByRole('button', { name: 'Private' })).toBeVisible()
 
         await shareModal.getByRole('button', { name: 'Done' }).first().click()
     })
 
     test('should toggle timeline link mode in share modal', async ({ page }) => {
-        const folderCard = page.locator('[id^="file-card-"]').filter({ hasText: 'ShareInteractionTest' })
-        await expect(folderCard).toBeVisible({ timeout: 15000 })
-        await folderCard.click({ button: 'right' })
-
-        await page.locator('#filebrowser-container').getByRole('button', { name: 'Share' }).click()
-
         const shareModal = page.locator('.fullscreen-modal')
-        await expect(shareModal.locator('h4').filter({ hasText: 'Share' })).toBeVisible({ timeout: 15000 })
 
         // Make the share public so a link is generated and CopyBox is non-empty.
-        const publicBtn = shareModal
-            .getByRole('button', { name: 'Private' })
-            .or(shareModal.getByRole('button', { name: 'Public' }))
-        if (((await publicBtn.first().textContent()) ?? '').includes('Private')) {
-            await publicBtn.first().click()
-        }
+        await shareModal.getByRole('button', { name: 'Private' }).click()
 
         // The timeline toggle sits in an inline-flex row alongside the CopyBox
         // (ShareModal.vue:40-50). The button contains an IconFolder or IconPhoto svg.
@@ -95,48 +72,22 @@ test.describe('Share Modal Interactions', () => {
         await shareModal.getByRole('button', { name: 'Done' }).first().click()
     })
 
-    test('should search for users in share modal', async ({ page }) => {
-        const folderCard = page.locator('[id^="file-card-"]').filter({ hasText: 'ShareInteractionTest' })
-        await expect(folderCard).toBeVisible({ timeout: 15000 })
-        await folderCard.click({ button: 'right' })
-
-        await page.locator('#filebrowser-container').getByRole('button', { name: 'Share' }).click()
-
+    test('should search for users in share modal', async ({ page, api }) => {
+        await createUser(api, 'share_accessor', 'shareaccess1')
         const shareModal = page.locator('.fullscreen-modal')
-        await expect(shareModal.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 15000 })
 
-        // Search for a user in the UserSearch component.
-        // Use the textbox role for more specific targeting.
-        const userSearchInput = shareModal.getByRole('textbox', { name: 'Find people...' })
-        if (await userSearchInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await userSearchInput.fill('test')
+        await shareModal.getByRole('textbox', { name: 'Find people...' }).fill('share_accessor')
+        await shareModal.getByText('(share_accessor)').click()
 
-            // User search results contain <strong> with fullName inside the dropdown.
-            // Use <strong> to specifically target search results, not file cards.
-            const userResult = shareModal.locator('strong').filter({ hasText: /test/i })
-            if (
-                await userResult
-                    .first()
-                    .isVisible({ timeout: 5000 })
-                    .catch(() => false)
-            ) {
-                await userResult.first().click()
+        // Verify the accessor was added by checking for the table row
+        const accessorRow = shareModal.getByRole('row').filter({ hasText: 'share_accessor' })
+        await expect(accessorRow).toBeVisible()
 
-                // Verify the accessor was added by checking for the table row
-                const accessorRow = shareModal.locator('td').filter({ hasText: /test/i })
-                await expect(accessorRow.first()).toBeVisible({ timeout: 5000 })
-
-                // Toggle a permission checkbox if present (exercises updateAccessorPerms).
-                // WeblensCheckbox uses visibility:hidden on <input> - use force click.
-                const checkboxes = shareModal.locator('input[type="checkbox"]')
-                if ((await checkboxes.count()) > 0) {
-                    await checkboxes.first().click({ force: true })
-                    await checkboxes.first().click({ force: true })
-                }
-            }
-
-            await userSearchInput.clear()
-        }
+        // Toggle a permission checkbox (exercises updateAccessorPerms).
+        // WeblensCheckbox uses visibility:hidden on <input> - use force click.
+        const checkbox = accessorRow.locator('input[type="checkbox"]').first()
+        await checkbox.click({ force: true })
+        await checkbox.click({ force: true })
 
         await shareModal.getByRole('button', { name: 'Done' }).first().click()
     })

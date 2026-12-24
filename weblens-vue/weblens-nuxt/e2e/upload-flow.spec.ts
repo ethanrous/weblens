@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures'
+import { test, expect, uploadTestFile } from './fixtures'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -25,37 +25,12 @@ test.describe('Upload Flow', () => {
     test.beforeEach(async ({ login: _login }) => {})
 
     test('should upload a small text file and verify it appears', async ({ page }) => {
-        await expect(page.locator('h3').filter({ hasText: 'Home' })).toBeVisible({ timeout: 15000 })
-
-        const fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        const fileChooser = await fileChooserPromise
-
-        await fileChooser.setFiles({
-            name: 'upload-small.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from('Small file content for upload testing.'),
-        })
-
-        // Wait for the file to appear
-        await expect(page.getByText('upload-small.txt')).toBeVisible({ timeout: 15000 })
+        await uploadTestFile(page, 'upload-small.txt', 'Small file content for upload testing.')
     })
 
     test('should upload a medium-sized file to exercise chunking pipeline', async ({ page }) => {
-        const fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        const fileChooser = await fileChooserPromise
-
         // Create a 200KB file to exercise the upload pipeline more thoroughly
-        const content = 'X'.repeat(200 * 1024)
-        await fileChooser.setFiles({
-            name: 'upload-medium.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from(content),
-        })
-
-        // Wait for the file to appear in the file list
-        await expect(page.getByText('upload-medium.txt')).toBeVisible({ timeout: 15000 })
+        await uploadTestFile(page, 'upload-medium.txt', 'X'.repeat(200 * 1024))
 
         // Verify the file size is displayed (exercises humanBytes formatting)
         const fileCard = page.locator('[id^="file-card-"]').filter({ hasText: 'upload-medium.txt' })
@@ -63,53 +38,14 @@ test.describe('Upload Flow', () => {
     })
 
     test('should upload multiple files in sequence', async ({ page }) => {
-        // Upload first file
-        let fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        let fileChooser = await fileChooserPromise
-
-        await fileChooser.setFiles({
-            name: 'upload-seq-1.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from('Sequential upload file 1'),
-        })
-
-        // Scope to the file card to avoid matching the upload progress indicator text.
-        await expect(page.locator('[id^="file-card-"]').filter({ hasText: 'upload-seq-1.txt' })).toBeVisible({
-            timeout: 15000,
-        })
-
-        // Upload second file
-        fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        fileChooser = await fileChooserPromise
-
-        await fileChooser.setFiles({
-            name: 'upload-seq-2.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from('Sequential upload file 2'),
-        })
-
-        await expect(page.locator('[id^="file-card-"]').filter({ hasText: 'upload-seq-2.txt' })).toBeVisible({
-            timeout: 15000,
-        })
+        await uploadTestFile(page, 'upload-seq-1.txt', 'Sequential upload file 1')
+        await uploadTestFile(page, 'upload-seq-2.txt', 'Sequential upload file 2')
     })
 
     test('should show uploaded file sizes correctly formatted', async ({ page }) => {
-        // Upload a small file inline so this test is self-contained
-        const fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        const fileChooser = await fileChooserPromise
-
-        await fileChooser.setFiles({
-            name: 'upload-size-check.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from('Small file content for size check.'),
-        })
+        await uploadTestFile(page, 'upload-size-check.txt', 'Small file content for size check.')
 
         const smallFile = page.locator('[id^="file-card-"]').filter({ hasText: 'upload-size-check.txt' })
-        await expect(smallFile).toBeVisible({ timeout: 15000 })
-
         // Small file should show bytes (e.g., "34B")
         await expect(smallFile.getByText(/\d+\s*B/)).toBeVisible()
     })
@@ -175,31 +111,5 @@ test.describe('Upload Flow', () => {
         // Switch back to file browser mode
         await folderToggle.last().click()
         await expect(page.getByPlaceholder('Search Files...')).toBeVisible({ timeout: 15000 })
-    })
-
-    test('should clean up upload test files', async ({ page }) => {
-        const uploadedFiles = [
-            'upload-small.txt',
-            'upload-medium.txt',
-            'upload-seq-1.txt',
-            'upload-seq-2.txt',
-            'DSC08113.jpg',
-            'IMG_3973.JPG',
-        ]
-
-        for (const fileName of uploadedFiles) {
-            const fileCard = page.locator('[id^="file-card-"]').filter({ hasText: fileName })
-
-            if (await fileCard.isVisible({ timeout: 3000 }).catch(() => false)) {
-                await fileCard.click({ button: 'right' })
-                const trashBtn = page.locator('#filebrowser-container').getByRole('button', { name: 'Trash' })
-                if (await trashBtn.isEnabled({ timeout: 2000 }).catch(() => false)) {
-                    await trashBtn.click()
-                    await expect(fileCard).not.toBeVisible({ timeout: 15000 })
-                } else {
-                    await page.keyboard.press('Escape')
-                }
-            }
-        }
     })
 })

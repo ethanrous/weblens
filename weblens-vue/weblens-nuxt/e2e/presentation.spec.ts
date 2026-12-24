@@ -119,11 +119,6 @@ test.describe('Presentation Mode', () => {
         // Find a folder card (has folder icon)
         const folders = fileCards.filter({ has: page.locator('.tabler-icon-folder') })
 
-        if ((await folders.count()) === 0) {
-            test.skip()
-            return
-        }
-
         // Select folder and open presentation
         await folders.first().click()
         await page.keyboard.press('Space')
@@ -160,12 +155,9 @@ test.describe('Error Page', () => {
         await page.goto('/this-page-does-not-exist')
 
         // Click "Go Home" button
-        const goHomeBtn = page.getByRole('button', { name: 'Go Home' })
-        if (await goHomeBtn.isVisible().catch(() => false)) {
-            await goHomeBtn.click()
-            // Should navigate to the home page
-            await page.waitForURL('**/files/home')
-        }
+        await page.getByRole('button', { name: 'Go Home' }).click()
+        // Should navigate to the home page
+        await page.waitForURL('**/files/home')
     })
 })
 
@@ -193,16 +185,5 @@ test.describe('Upload Progress and File Size Formatting', () => {
         // Verify the file size is displayed in the file card (e.g., "102.4kB - Sun Feb 08 2026")
         // humanBytes formats sizes with lowercase k: "102.4kB"
         await expect(fileCard.getByText(/\d+(\.\d+)?kB/)).toBeVisible()
-
-        // Clean up: trash the uploaded file (guard against disabled Trash button)
-        await fileCard.click({ button: 'right' })
-        const trashBtn = page.locator('#filebrowser-container').getByRole('button', { name: 'Trash' })
-        if (await trashBtn.isEnabled({ timeout: 2000 }).catch(() => false)) {
-            await trashBtn.click()
-            await expect(fileCard).not.toBeVisible()
-        } else {
-            // Close context menu if Trash is disabled
-            await page.keyboard.press('Escape')
-        }
     })
 })

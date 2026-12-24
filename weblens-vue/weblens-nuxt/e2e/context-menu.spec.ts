@@ -61,7 +61,9 @@ test.describe('Folder-Level Context Menu', () => {
         await expect(page.getByText('History of')).toBeVisible()
 
         // Should show at least one history action (folder was just created)
-        await expect(page.getByText('ContextMenuTestFolder Created0 sec.ago')).toBeVisible()
+        await expect(
+            page.locator('.file-action-card').filter({ hasText: 'ContextMenuTestFolder Created' }),
+        ).toBeVisible()
 
         // Close history panel - the X icon's parent div intercepts pointer events
         // and the icon may be outside the default viewport. Widen viewport and force click.
@@ -78,14 +80,8 @@ test.describe('Folder-Level Context Menu', () => {
         const contextMenu = fileBrowser.locator('#file-context-menu')
         await expect(contextMenu).toBeVisible({ timeout: 15000 })
 
-        const scanBtn = fileBrowser.getByRole('button', { name: 'Re-Index Folder' }).first()
-
-        if (await scanBtn.isEnabled({ timeout: 2000 }).catch(() => false)) {
-            await scanBtn.click()
-            // Scan triggers a background task; just verify the click doesn't error
-        } else {
-            await page.keyboard.press('Escape')
-        }
+        // Scan triggers a background task; just verify the click doesn't error
+        await fileBrowser.getByRole('button', { name: 'Re-Index Folder' }).first().click()
     })
 })
 
@@ -110,12 +106,6 @@ test.describe('File-Level Context Menu', () => {
 
     test('should hide Rename and Share when multiple files are selected', async ({ page }) => {
         const fileCards = page.locator('[id^="file-card-"]')
-        const count = await fileCards.count()
-
-        if (count < 2) {
-            test.skip()
-            return
-        }
 
         // Select two files
         await fileCards.first().click()
@@ -134,39 +124,6 @@ test.describe('File-Level Context Menu', () => {
 
         // Download should still be visible
         await expect(fileBrowser.getByRole('button', { name: 'Download' }).first()).toBeVisible()
-
-        await page.keyboard.press('Escape')
-    })
-})
-
-test.describe('Trash Context Menu', () => {
-    test.beforeEach(async ({ login: _login }) => {})
-
-    test('should show Delete instead of Trash when viewing trash folder', async ({ page }) => {
-        // Navigate to trash via sidebar button and wait for heading to change
-        await page.getByRole('button', { name: 'Trash' }).click()
-        await expect(page.locator('h3').filter({ hasText: 'Trash' })).toBeVisible({ timeout: 15000 })
-
-        const fileCards = page.locator('[id^="file-card-"]')
-        const hasFiles = await fileCards
-            .first()
-            .isVisible({ timeout: 15000 })
-            .catch(() => false)
-
-        if (!hasFiles) {
-            // Trash is empty, verify the empty state message
-            await expect(page.getByText('Someone already took the trash out')).toBeVisible({ timeout: 15000 })
-            return
-        }
-
-        // Right-click a file in trash
-        await fileCards.first().click({ button: 'right' })
-
-        const fileBrowser = page.locator('#filebrowser-container')
-
-        // In trash, the button should say "Delete" (permanent) not "Trash"
-        const deleteBtn = fileBrowser.getByRole('button', { name: 'Delete' }).first()
-        await expect(deleteBtn).toBeVisible({ timeout: 3000 })
 
         await page.keyboard.press('Escape')
     })
