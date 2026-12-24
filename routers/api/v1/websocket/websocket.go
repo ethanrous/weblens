@@ -345,9 +345,8 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 				return wlerrors.Errorf("could not find task T[%s] to cancel", cancelInfo.TaskID)
 			}
 
-			notif := notify.NewTaskNotification(task, websocket_mod.TaskCanceledEvent, nil)
-			ctx.Notify(ctx, notif)
-			<-notif.Sent
+			// Queued before the cancel because a task may flush the queue and unsubscribe its clients as it exits.
+			ctx.Notify(ctx, notify.NewTaskNotification(task, websocket_mod.TaskCanceledEvent, nil))
 
 			task.Cancel()
 		}

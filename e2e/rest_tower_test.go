@@ -2,11 +2,17 @@ package e2e_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/services/notify"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -86,6 +92,36 @@ func TestGetRunningTasks(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.NotNil(t, allTasks)
 	assert.GreaterOrEqual(t, len(allTasks), len(tasks))
+
+	t.Run("canceling a task does not wait for stalled notifications", func(t *testing.T) {
+		header := http.Header{"Authorization": {"Bearer " + coreSetup.token}}
+		conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", header)
+		require.NoError(t, err)
+
+		defer conn.Close() //nolint:errcheck
+
+		ctx := coreSetup.ctx
+
+		require.Eventually(t, func() bool { return len(ctx.ClientService.GetAllClients()) == 1 }, 5*time.Second, time.Millisecond)
+
+		ctx.TaskService.RegisterJob("blocking-job", func(tsk *task.Task) { <-tsk.Ctx.Done() })
+
+		tsk, err := ctx.TaskService.DispatchJob(ctx, "blocking-job", task.NewTestMetadata("blocking-job"), nil)
+		require.NoError(t, err)
+
+		// The client never reads, and this message is too large for the socket buffers, so its delivery stalls.
+		ctx.Notify(ctx, notify.NewSystemNotification(websocket_mod.StartupProgressEvent, websocket_mod.WsData{"data": strings.Repeat("x", 32<<20)}))
+
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+			Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": tsk.ID()},
+		}))
+
+		assert.Eventually(t, func() bool {
+			exited, _ := tsk.Status()
+
+			return exited
+		}, 5*time.Second, 10*time.Millisecond)
+	})
 }
 
 func TestFlushCache(t *testing.T) {
