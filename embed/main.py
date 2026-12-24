@@ -80,8 +80,10 @@ def page_not_found(e):
 
 @app.route("/encode-text", methods=["POST"])
 def encodeText():
-    request_data = request.get_json()
-    search_text: str = request_data["text"]
+    data = request.get_json()
+    search_text = data.get("text") if isinstance(data, dict) else None
+    if not search_text or not isinstance(search_text, str):
+        return jsonify({"error": "text required"}), 400
 
     # Two query encodings: raw text_features for file_chunk matching, caption-prompted image_query_features for image matching.
     prompted = f"a photo of {search_text}"
