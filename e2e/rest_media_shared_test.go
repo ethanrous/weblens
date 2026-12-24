@@ -473,6 +473,29 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 		Execute()
 	require.NoError(t, err, "share recipient should be able to fetch media image with shareID")
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// Only the last page of the two page document is cached
+	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
+		ContentID: "two-page-document",
+		Owner:     "admin",
+		MimeType:  "application/pdf",
+		FileIDs:   []string{folderID},
+		PageCount: 2,
+	})
+	require.NoError(t, err)
+
+	err = os.WriteFile(filepath.Join(thumbsDir, "two-page-document-fullres_1.webp"), []byte("fake-webp-page"), 0644)
+	require.NoError(t, err)
+
+	for page, wantStatus := range map[int32]int{1: http.StatusOK, 2: http.StatusNotFound, -1: http.StatusNotFound} {
+		_, resp, _ := viewerClient.MediaAPI.GetMediaImage(t.Context(), "two-page-document", "webp").
+			Quality("fullres").
+			Page(page).
+			ShareID(shareID).
+			Execute()
+		require.NotNil(t, resp)
+		assert.Equal(t, wantStatus, resp.StatusCode, "page %d", page)
+	}
 }
 
 func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {

@@ -391,6 +391,8 @@ func GetMediaInfo(ctx ctxservice.RequestContext) {
 //	@Param		page		query		int		false	"Page number"
 //	@Param		shareID		query		string	false	"Share ID"
 //	@Success	200			{string}	binary	"image bytes"
+//	@Failure	400
+//	@Failure	404
 //	@Success	500
 //	@Router		/media/{mediaID}.{extension} [get]
 func GetMediaImage(ctx ctxservice.RequestContext) {
@@ -751,14 +753,19 @@ func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, for
 		return
 	}
 
-	var pageNum int
+	var pageNum int64
 
-	if q == media_model.HighRes && m.PageCount > 1 {
-		pageString := ctx.Query("page")
-
-		pageNum, err = strconv.Atoi(pageString)
+	if q == media_model.HighRes {
+		pageNum, err = ctx.QueryInt("page")
 		if err != nil {
 			ctx.Error(http.StatusBadRequest, err)
+
+			return
+		}
+
+		// Media without a recorded page count still has a first page.
+		if pageNum < 0 || pageNum >= int64(max(m.PageCount, 1)) {
+			ctx.Error(http.StatusNotFound, wlerrors.Errorf("page %d does not exist", pageNum))
 
 			return
 		}
@@ -802,7 +809,7 @@ func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, for
 		return
 	}
 
-	bs, err := media_service.FetchCacheImg(ctx.AppContext, m, q, pageNum)
+	bs, err := media_service.FetchCacheImg(ctx.AppContext, m, q, int(pageNum))
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 	}

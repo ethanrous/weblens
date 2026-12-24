@@ -1664,6 +1664,10 @@ paths:
           description: image bytes
           schema:
             type: string
+        "400":
+          description: Bad Request
+        "404":
+          description: Not Found
         "500":
           description: Internal Server Error
       summary: Get a media image bytes

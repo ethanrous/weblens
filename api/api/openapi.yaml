@@ -1074,6 +1074,12 @@ paths:
               schema:
                 type: string
           description: image bytes
+        "400":
+          content: {}
+          description: Bad Request
+        "404":
+          content: {}
+          description: Not Found
         "500":
           content: {}
           description: Internal Server Error
