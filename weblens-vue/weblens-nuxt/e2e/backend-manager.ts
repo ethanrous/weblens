@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'child_process'
 import fs from 'fs'
 import path from 'path'
-import http from 'http'
 import { fileURLToPath } from 'url'
+import { test } from '@playwright/test'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '../../..')
@@ -12,8 +12,7 @@ const LOG_DIR = path.join(BUILD_DIR, 'logs', 'playwright')
 
 const VERBOSE = Boolean(process.env.WEBLENS_VERBOSE)
 
-const WEBLENS_PORT_BASE = 10100
-const MONGO_PORT = 27020
+const MONGO_PORT = process.env.PW_MONGO_PORT || 27020
 
 export function showLogFile(logFile: string): string {
     return '_build' + logFile.split('_build')[1]
@@ -25,7 +24,7 @@ export function makeLogFile(
     name: string,
     opts?: { noCreate?: boolean },
 ): string {
-    const filename = `${logClass}-${name.replaceAll(/[^a-zA-Z0-9_-]/g, '_')}.log`
+    const filename = `${logClass}-${name.replaceAll(/[^a-zA-Z0-9_-]/g, '_')}-retry${test.info().retry}.log`
 
     const dateString = new Date(Number(process.env.WEBLENS_PLAYWRIGHT_TEST_START_TIME))
         .toISOString()
@@ -53,48 +52,20 @@ export interface TestBackend {
     logPath: string
 }
 
-function pollHealth(url: string, timeoutMs: number, logPath: string, childPid: number): Promise<void> {
+// The backend picks its own port, and logs it once it is ready for requests.
+async function waitForPort(logPath: string, pid: number, timeoutMs: number): Promise<number> {
     const start = Date.now()
-    return new Promise((resolve, reject) => {
-        const check = () => {
-            // Bail out immediately if the backend process died during startup
-            if (!isProcessRunning(childPid)) {
-                reject(
-                    new Error(
-                        `Backend process (PID ${childPid}) died during startup. Check logs at ${showLogFile(logPath)}`,
-                    ),
-                )
-                return
-            }
+    while (Date.now() - start < timeoutMs) {
+        const port = fs.readFileSync(logPath, 'utf8').match(/Starting Weblens router at \S+:(\d+)\D/)?.[1]
+        if (port) return Number(port)
 
-            const req = http.get(url, (res) => {
-                if (res.statusCode === 200) {
-                    resolve()
-                } else {
-                    retry()
-                }
-            })
-            req.on('error', retry)
-            req.setTimeout(2000, () => {
-                req.destroy()
-                retry()
-            })
+        if (!isProcessRunning(pid)) {
+            throw new Error(`Backend process (PID ${pid}) died during startup. Check logs at ${showLogFile(logPath)}`)
         }
+        await sleep(100)
+    }
 
-        const retry = () => {
-            if (Date.now() - start > timeoutMs) {
-                reject(
-                    new Error(
-                        `Backend did not become healthy within ${timeoutMs}ms. Check logs at ${showLogFile(logPath)}`,
-                    ),
-                )
-                return
-            }
-            setTimeout(check, 500)
-        }
-
-        check()
-    })
+    throw new Error(`Backend did not start within ${timeoutMs}ms. Check logs at ${showLogFile(logPath)}`)
 }
 
 function sleep(ms: number): Promise<void> {
@@ -111,9 +82,6 @@ function isProcessRunning(pid: number): boolean {
 }
 
 export async function startTestBackend(workerIndex: number, testName: string): Promise<TestBackend> {
-    // Use deterministic port per worker to avoid random port collisions with
-    // stale backends that haven't fully released their port yet.
-    const port = WEBLENS_PORT_BASE + workerIndex * 1000
     const dbName = `pw-${testName.replaceAll(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 63) // MongoDB database names have a max length of 64
 
     // Fresh filesystem per test
@@ -145,7 +113,7 @@ export async function startTestBackend(workerIndex: number, testName: string): P
         cwd: REPO_ROOT,
         env: {
             ...process.env,
-            WEBLENS_PORT: String(port),
+            WEBLENS_PORT: '0',
             WEBLENS_MONGODB_URI: mongoUri,
             WEBLENS_MONGODB_NAME: dbName,
             WEBLENS_DATA_PATH: path.join(fsDir, 'data'),
@@ -173,24 +141,14 @@ export async function startTestBackend(workerIndex: number, testName: string): P
     }
 
     const start = Date.now()
-    const baseURL = `http://localhost:${port}`
-    await pollHealth(`${baseURL}/health`, 25_000, logPath, child.pid)
-
-    // Double-check that the health response came from OUR process, not a stale
-    // backend that happened to be on the same port.
-    if (!isProcessRunning(child.pid)) {
-        throw new Error(
-            `[worker-${workerIndex}] Backend process (PID ${child.pid}) died after health check passed. ` +
-                `Health response likely came from a stale process. Check logs at ${showLogFile(logPath)}`,
-        )
-    }
+    const port = await waitForPort(logPath, child.pid, 25_000)
 
     if (VERBOSE)
         console.debug(
             `Backend for test ${testName} with PID ${child.pid} on port :${port} is healthy after ${Date.now() - start}ms - logs at ${logPath}`,
         )
 
-    return { baseURL, port, dbName, workerIndex, process: child, logPath }
+    return { baseURL: `http://localhost:${port}`, port, dbName, workerIndex, process: child, logPath }
 }
 
 export async function stopTestBackend(backend: TestBackend): Promise<void> {

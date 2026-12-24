@@ -322,7 +322,7 @@ Each Playwright worker gets its own:
 - `weblens_debug` binary (spawned from `backend-manager.ts`)
 - Unique MongoDB database (`pw-<test-name>`)
 - Fresh filesystem at `_build/playwright/fs/worker-<n>`
-- Unique port (`10100 + workerIndex * 1000 + random`)
+- Unique port (assigned by the OS)
 - Logs at `_build/logs/playwright/`
 
 On test failure, the fixture logs the paths to backend and browser console logs.

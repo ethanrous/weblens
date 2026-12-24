@@ -4,13 +4,13 @@ package e2e_test
 import (
 	"context"
 	"encoding/base64"
+	"net"
 	"net/http"
 
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -30,8 +30,6 @@ import (
 
 var logLevel = zerolog.DebugLevel
 
-var atomicPort = atomic.Int32{}
-
 type setupResult struct {
 	cnf     config.Provider
 	address string
@@ -50,7 +48,7 @@ func safeTestName(name string) string {
 	return name
 }
 
-// buildTestConfig creates a test configuration based on the provided test name and any optional overrides. It sets up unique data paths, log paths, and ports for each test to ensure isolation.
+// buildTestConfig creates a test configuration based on the provided test name and any optional overrides. It sets up unique data and log paths for each test to ensure isolation.
 func buildTestConfig(testName string, override ...config.Provider) config.Provider {
 	cnf := config.GetConfig()
 	for _, o := range override {
@@ -86,9 +84,6 @@ func buildTestConfig(testName string, override ...config.Provider) config.Provid
 	if err != nil {
 		panic(err)
 	}
-
-	port := atomicPort.Add(1) + 14000
-	cnf.Port = strconv.Itoa(int(port))
 
 	// Only use 2 workers for the worker pool in tests to lessen goroutine stack traces adding noise to the logs if tests fail.
 	cnf.WorkerCount = 2
@@ -135,6 +130,14 @@ func waitForHealthy(appCtx context_service.AppContext, cnf config.Provider, toke
 // setupTestServer starts a test server with the given configuration and waits for it to become healthy before returning.
 func setupTestServer(ctx context.Context, name string, settings ...config.Provider) (setupResult, error) {
 	cnf := buildTestConfig(name, settings...)
+
+	// The server takes over this open listener, so nothing else can bind the port first.
+	listener, err := net.Listen("tcp", net.JoinHostPort(cnf.Host, "0"))
+	if err != nil {
+		return setupResult{}, wlerrors.Wrap(err, "failed to listen on a free port")
+	}
+
+	cnf.Port = strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 
 	ctx, cancel := context.WithCancel(ctx)
 	startedChan := make(chan context_service.AppContext)
@@ -184,6 +187,7 @@ func setupTestServer(ctx context.Context, name string, settings ...config.Provid
 			Logger:     &logger,
 			CancelFunc: cancel,
 			Started:    startedChan,
+			Listener:   listener,
 		})
 		failedChan <- err
 	}()

@@ -25,7 +25,7 @@ Examples:
 ```
 
 What `test-weblens.bash` does:
-1. Ensures MongoDB test instance is running (port 27019, replica set)
+1. Ensures MongoDB test instance is running (port 27019, or a port assigned by Docker in a linked worktree)
 2. Builds `libagno.a` if needed (lazy mode skips if present)
 3. Runs `gotestsum` with `-race`, `-cover`, `-tags=test`, `-timeout=1m`
 4. Coverage output goes to `_build/cover/coverage.out`
@@ -38,7 +38,7 @@ What `test-weblens.bash` does:
 ### Environment
 
 Key env vars set by the script:
-- `WEBLENS_MONGODB_URI` — defaults to `mongodb://127.0.0.1:27019/?directConnection=true`
+- `WEBLENS_MONGODB_URI` — defaults to the test instance above. When set, the script does not start one
 - `WEBLENS_DO_CACHE=false`
 - `WEBLENS_LOG_LEVEL=debug`
 

@@ -3,6 +3,7 @@ package routers
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/pprof"
 	"os"
@@ -41,6 +42,9 @@ type StartupOpts struct {
 	CancelFunc context.CancelFunc
 
 	Started chan context_service.AppContext
+
+	// Listener serves the router when set, in place of a new listener on the Cnf host and port.
+	Listener net.Listener
 }
 
 func startupRecover() {
@@ -113,6 +117,12 @@ func Start(opts StartupOpts) error {
 	// Run startup hooks to initialize services and perform setup tasks.
 	// This essentially boots up the entire app.
 	appCtx, router, err := startServices(appCtx, cnf)
+
+	listener := opts.Listener
+	if err == nil && listener == nil {
+		listener, err = net.Listen("tcp", cnf.Host+":"+cnf.Port)
+	}
+
 	if err != nil {
 		// If we fail to start up, kill all the services that may have started, and exit.
 		logger.Error().Stack().Err(err).Msg("Failed to start services")
@@ -122,14 +132,14 @@ func Start(opts StartupOpts) error {
 		return wlerrors.Wrap(err, "Failed to start services")
 	}
 
-	logger.Info().Msgf("Starting Weblens router at %s:%s", cnf.Host, cnf.Port)
+	logger.Info().Msgf("Starting Weblens router at %s", listener.Addr())
 
 	if opts.Started != nil {
 		opts.Started <- appCtx
 	}
 
 	// Create HTTP server
-	server := &http.Server{Addr: cnf.Host + ":" + cnf.Port, Handler: router, ReadTimeout: time.Minute * 5}
+	server := &http.Server{Handler: router, ReadTimeout: time.Minute * 5}
 
 	// Ensure graceful shutdown of HTTP server on context cancellation.
 	context.AfterFunc(ctx, func() {
@@ -143,7 +153,7 @@ func Start(opts StartupOpts) error {
 
 	// Start HTTP server. In production, this handles *all* incoming requests. Both for
 	// API and web UI.
-	err = server.ListenAndServe()
+	err = server.Serve(listener)
 	if err != http.ErrServerClosed {
 		cancel()
 		logger.Error().Stack().Err(err).Msg("Router exited unexpectedly")

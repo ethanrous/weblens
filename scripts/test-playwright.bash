@@ -39,14 +39,19 @@ done
 
 setup_agno
 
-if ! is_mongo_running --stack-name "test-pw"; then
-    show_as_subtask "Launching mongo" "green" -- launch_mongo --stack-name "test-pw" --mongo-port 27020
+set_test_stack "test-pw" 27020
+
+if ! is_mongo_running --stack-name "$stack_name"; then
+    show_as_subtask "Launching mongo" "green" -- launch_mongo --stack-name "$stack_name" --mongo-port "$mongo_port"
 else
     printf "MongoDB container is already running...\n"
 fi
 
+PW_MONGO_PORT=$(get_mongo_port "$stack_name")
+export PW_MONGO_PORT
+
 # Clean up any existing test databases in mongo
-show_as_subtask "Dropping existing mongo DBs" "green" -- docker exec weblens-test-pw-mongo-mongo mongosh --eval 'db.adminCommand({"listDatabases": 1, filter: { "name": /^pw-/ }}).databases.forEach(d => db.getSiblingDB(d.name).dropDatabase())'
+show_as_subtask "Dropping existing mongo DBs" "green" -- docker exec "weblens-$stack_name-mongo-mongo" mongosh --eval 'db.adminCommand({"listDatabases": 1, filter: { "name": /^pw-/ }}).databases.forEach(d => db.getSiblingDB(d.name).dropDatabase())'
 
 export VITE_DEBUG_BUILD=true
 build_frontend "$lazy"

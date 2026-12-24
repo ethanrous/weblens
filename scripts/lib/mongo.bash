@@ -1,5 +1,27 @@
 #!/bin/bash
 
+# Sets stack_name and mongo_port. A linked worktree gets its own name, and a port picked by Docker (0).
+set_test_stack() {
+    stack_name="$1"
+    mongo_port="$2"
+
+    local git_dir common_dir
+    git_dir=$(git -C "$WEBLENS_ROOT" rev-parse --git-dir) || true
+    common_dir=$(git -C "$WEBLENS_ROOT" rev-parse --git-common-dir) || true
+
+    if [[ "$git_dir" != "$common_dir" ]]; then
+        stack_name+="-$(git hash-object --stdin <<<"$git_dir" | cut -c1-8)"
+        mongo_port=0
+    fi
+}
+export -f set_test_stack
+
+# Prints the host port of a running mongo stack
+get_mongo_port() {
+    dockerc port "weblens-$1-mongo-mongo" 27017/tcp | sed -n '1s/.*://p'
+}
+export -f get_mongo_port
+
 is_mongo_running() {
     local stack_name=""
     while [ "${1:-}" != "" ]; do
@@ -21,7 +43,7 @@ is_mongo_running() {
         return 1
     fi
 
-    if docker compose ls --filter "name=weblens-$stack_name" --format json 2>/dev/null | grep '"running(1)"' &>/dev/null; then
+    if docker compose ls --filter "name=^weblens-$stack_name\$" --format json 2>/dev/null | grep '"running(1)"' &>/dev/null; then
         return 0
     fi
 
