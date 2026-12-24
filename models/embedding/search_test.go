@@ -93,21 +93,31 @@ func TestSearch_FiltersBySource(t *testing.T) {
 	assert.Equal(t, "file-1", hits[0].SourceID)
 }
 
-func TestSearch_NoFilterReturnsAll(t *testing.T) {
+func TestSearch_ReturnsBestHitsInOrder(t *testing.T) {
 	ctx := newTestCtx(t)
 
+	// Similarity to the query vector falls as the second component grows.
 	seed(ctx, t, []embedding.Embedding{
-		{Kind: embedding.KindFileChunk, SourceID: "file-1", ChunkIndex: 0, Vector: ones(1024), Model: "test"},
-		{Kind: embedding.KindFileChunk, SourceID: "file-2", ChunkIndex: 0, Vector: ones(1024), Model: "test"},
-		{Kind: embedding.KindFileChunk, SourceID: "file-3", ChunkIndex: 0, Vector: ones(1024), Model: "test"},
+		{Kind: embedding.KindFileChunk, SourceID: "third", Vector: []float64{1, 2}, Model: "test"},
+		{Kind: embedding.KindFileChunk, SourceID: "fourth", Vector: []float64{1, 3}, Model: "test"},
+		{Kind: embedding.KindFileChunk, SourceID: "fifth", Vector: []float64{1, 4}, Model: "test"},
+		{Kind: embedding.KindFileChunk, SourceID: "first", Vector: []float64{1, 0}, Model: "test"},
+		{Kind: embedding.KindFileChunk, SourceID: "second", Vector: []float64{1, 1}, Model: "test"},
 	})
 
-	hits, err := embedding.Search(ctx, embedding.Query{
-		Vector: ones(1024),
-		Limit:  10,
-	})
-	require.NoError(t, err)
-	assert.Len(t, hits, 3)
+	ranked := []string{"first", "second", "third", "fourth", "fifth"}
+
+	for _, limit := range []int{2, 10} {
+		hits, err := embedding.Search(ctx, embedding.Query{Vector: []float64{1, 0}, Limit: limit})
+		require.NoError(t, err)
+
+		sources := make([]string, len(hits))
+		for i, hit := range hits {
+			sources[i] = hit.SourceID
+		}
+
+		assert.Equal(t, ranked[:min(limit, len(ranked))], sources)
+	}
 }
 
 func TestDeleteForSource_RemovesAllChunks(t *testing.T) {

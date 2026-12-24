@@ -1,9 +1,10 @@
 package embedding
 
 import (
+	"cmp"
 	"context"
 	"math"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -154,47 +155,45 @@ func bruteForceCosineSearch(ctx context.Context, q Query, filter bson.M, limit i
 		return nil, err
 	}
 
-	var docs []Embedding
-	if err := cursor.All(ctx, &docs); err != nil {
+	defer cursor.Close(ctx) //nolint:errcheck
+
+	var hits []Hit
+
+	for cursor.Next(ctx) {
+		var doc Embedding
+		if err := cursor.Decode(&doc); err != nil {
+			return nil, err
+		}
+
+		hits = append(hits, Hit{
+			Kind:       doc.Kind,
+			SourceID:   doc.SourceID,
+			ChunkIndex: doc.ChunkIndex,
+			Page:       doc.Page,
+			Snippet:    doc.Snippet,
+			Score:      cosine(q.Vector, doc.Vector),
+		})
+
+		// Trimming at twice the limit bounds memory and keeps the sort cost amortized.
+		if len(hits) >= 2*limit {
+			hits = topHits(hits, limit)
+		}
+	}
+
+	if err := cursor.Err(); err != nil {
 		return nil, err
 	}
 
-	type scored struct {
-		hit   Hit
-		score float64
-	}
+	return topHits(hits, limit), nil
+}
 
-	results := make([]scored, 0, len(docs))
-
-	for _, doc := range docs {
-		s := cosine(q.Vector, doc.Vector)
-		results = append(results, scored{
-			hit: Hit{
-				Kind:       doc.Kind,
-				SourceID:   doc.SourceID,
-				ChunkIndex: doc.ChunkIndex,
-				Page:       doc.Page,
-				Snippet:    doc.Snippet,
-				Score:      s,
-			},
-			score: s,
-		})
-	}
-
-	sort.Slice(results, func(i, j int) bool {
-		return results[i].score > results[j].score
+// topHits returns the limit best-scoring hits in descending order; equal scores keep their input order.
+func topHits(hits []Hit, limit int) []Hit {
+	slices.SortStableFunc(hits, func(a, b Hit) int {
+		return cmp.Compare(b.Score, a.Score)
 	})
 
-	if limit < len(results) {
-		results = results[:limit]
-	}
-
-	hits := make([]Hit, len(results))
-	for i, r := range results {
-		hits[i] = r.hit
-	}
-
-	return hits, nil
+	return hits[:min(limit, len(hits))]
 }
 
 func cosine(a, b []float64) float64 {
