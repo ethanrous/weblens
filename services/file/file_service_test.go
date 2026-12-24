@@ -2,6 +2,7 @@ package file //nolint:testpackage
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func newTestContext() context.Context {
@@ -466,7 +468,7 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		assertFileNotExistsOnDisk(t, folderPath)
 	})
 
-	t.Run("deletes multiple files", func(t *testing.T) {
+	t.Run("deletes multiple files, keeping those that fail", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
@@ -477,16 +479,64 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		require.NoError(t, err)
 
 		file1 := createTestFile(t, ctx, fs, userHome, "del1.txt", []byte("content1"))
-		file2 := createTestFile(t, ctx, fs, userHome, "del2.txt", []byte("content2"))
+		folder := createTestFolder(t, ctx, fs, userHome, "del2")
+		nested := createTestFile(t, ctx, fs, folder, "nested.txt", []byte("content2"))
 		file3 := createTestFile(t, ctx, fs, userHome, "del3.txt", []byte("content3"))
 
-		err = fs.DeleteFiles(ctx, file1, file2, file3)
+		assertKept := func(files ...*file_model.WeblensFileImpl) {
+			for _, file := range files {
+				assertFileExistsOnDisk(t, file.GetPortablePath())
+
+				byPath, err := fs.GetFileByFilepath(ctx, file.GetPortablePath())
+				assert.NoError(t, err)
+				assert.Same(t, file, byPath)
+
+				byID, err := fs.GetFileByID(ctx, file.ID())
+				assert.NoError(t, err)
+				assert.Same(t, file, byID)
+			}
+		}
+
+		setHistoryValidator := func(validator bson.M) {
+			err := appCtx.DB.RunCommand(ctx, bson.D{{Key: "collMod", Value: history.FileHistoryCollectionKey}, {Key: "validator", Value: validator}}).Err()
+			require.NoError(t, err)
+		}
+
+		// The database rejects the last file, so nothing is deleted
+		setHistoryValidator(bson.M{"$nor": bson.A{bson.M{"fileID": file3.ID(), "actionType": history.FileDelete}}})
+		require.Error(t, fs.DeleteFiles(ctx, file1, folder, file3))
+		assertKept(file1, folder, nested, file3)
+
+		deletes, err := history.GetActionsAtPathAfter(appCtx, userHome.GetPortablePath(), time.Time{}, history.GetActionsOptions{
+			IncludeChildren: true,
+			ActionTypes:     []history.FileActionType{history.FileDelete},
+		})
 		require.NoError(t, err)
+		assert.Empty(t, deletes)
+
+		setHistoryValidator(bson.M{})
+
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+
+		// The folder cannot be removed from disk, so only the folder is kept
+		folderPath := folder.GetPortablePath().ToAbsolute()
+
+		require.NoError(t, os.Chmod(folderPath, 0o555))
+		t.Cleanup(func() { _ = os.Chmod(folderPath, 0o755) })
+
+		require.ErrorIs(t, fs.DeleteFiles(ctx, file1, folder, file3), os.ErrPermission)
+		assertKept(folder, nested)
+
+		require.NoError(t, os.Chmod(folderPath, 0o755))
+		require.NoError(t, fs.DeleteFiles(ctx, folder))
 
 		// Verify: all files removed
-		assertFileNotInService(t, ctx, fs, file1.ID())
-		assertFileNotInService(t, ctx, fs, file2.ID())
-		assertFileNotInService(t, ctx, fs, file3.ID())
+		for _, file := range []*file_model.WeblensFileImpl{file1, folder, nested, file3} {
+			assertFileNotInService(t, ctx, fs, file.ID())
+			assertFileNotExistsOnDisk(t, file.GetPortablePath())
+		}
 	})
 
 	t.Run("prevents deleting user home directory", func(t *testing.T) {

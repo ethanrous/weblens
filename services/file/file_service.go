@@ -3,6 +3,7 @@ package file
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -333,14 +334,60 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		}
 	}
 
-	err := db.WithTransaction(ctx, func(ctx context.Context) error {
-		return fs.deleteFilesWithTransaction(ctx, files)
+	if len(files) == 0 {
+		return nil
+	}
+
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	if local.Role == tower_model.RoleBackup {
+		for _, file := range files {
+			err = remove(file.GetPortablePath())
+			if err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}
+
+	appCtx, ok := context_service.FromContext(ctx)
+	if !ok {
+		return wlerrors.New("failed to get app context from context")
+	}
+
+	var notifs [][]websocket_mod.WsResponseInfo
+
+	err = db.WithTransaction(ctx, func(ctx context.Context) (err error) {
+		notifs, err = deleteFilesWithTransaction(ctx, files)
+
+		return err
 	})
 	if err != nil {
 		return err
 	}
 
-	return nil
+	var errs []error
+
+	for i, file := range files {
+		err = fs.discardFile(ctx, file)
+		if err != nil {
+			errs = append(errs, err)
+
+			continue
+		}
+
+		appCtx.Notify(ctx, notifs[i]...)
+	}
+
+	// All files *should* share the same parent: the trash folder, so pulling
+	// just the first one to do the update on will work fine.
+	errs = append(errs, fs.notifyResized(ctx, appCtx, files[0].GetParent()))
+
+	return errors.Join(errs...)
 }
 
 // restorePair tracks a file to be restored along with its destination parent.
@@ -946,44 +993,15 @@ func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*fi
 	return nil
 }
 
-func (fs *ServiceImpl) deleteFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl) error {
-	if len(files) == 0 {
-		return nil
-	}
-
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	if local.Role == tower_model.RoleBackup {
-		for _, file := range files {
-			err = remove(file.GetPortablePath())
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}
-
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.New("failed to get app context from context")
-	}
-
-	// All files *should* share the same parent: the trash folder, so pulling
-	// just the first one to do the update on will work fine.
-	trash := files[0].GetParent()
-
+// deleteFilesWithTransaction records a delete and returns the notifications for each file. It may be retried, so it leaves disk and tree alone.
+func deleteFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl) ([][]websocket_mod.WsResponseInfo, error) {
 	actions := []history.FileAction{}
-	parents := make(map[string][]string)
-	notifs := []websocket_mod.WsResponseInfo{}
+	notifs := make([][]websocket_mod.WsResponseInfo, len(files))
 
-	for _, file := range files {
+	for i, file := range files {
 		err := file.RecursiveMap(
 			func(f *file_model.WeblensFileImpl) error {
-				err = rmFileMedia(ctx, f)
+				err := rmFileMedia(ctx, f)
 				if err != nil {
 					return err
 				}
@@ -1003,64 +1021,49 @@ func (fs *ServiceImpl) deleteFilesWithTransaction(ctx context.Context, files []*
 					return err
 				}
 
-				notifs = append(notifs, notify.NewFileNotification(ctx, fInfo, websocket_mod.FileDeletedEvent)...)
+				notifs[i] = append(notifs[i], notify.NewFileNotification(ctx, fInfo, websocket_mod.FileDeletedEvent)...)
 
 				return nil
 			},
 		)
 		if err != nil {
-			return err
-		}
-
-		parentID := file.GetParent().ID()
-		if _, ok := parents[parentID]; !ok {
-			parents[parentID] = []string{}
-		}
-
-		parents[parentID] = append(parents[parentID], file.ID())
-
-		err = file.GetParent().RemoveChild(file.GetPortablePath().Filename())
-		if err != nil {
-			return err
-		}
-
-		err = remove(file.GetPortablePath())
-		if err != nil {
-			return err
-		}
-
-		err = file.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
-			err = fs.removeFileByID(ctx, wfi.ID())
-			if err != nil {
-				return err
-			}
-
-			return nil
-		})
-		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 
-	appCtx.Notify(ctx, notifs...)
+	return notifs, history.SaveActions(ctx, actions)
+}
 
-	err = history.SaveActions(ctx, actions)
+// discardFile removes a file from disk, then drops it and its descendants from the tree.
+func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	err := remove(file.GetPortablePath())
 	if err != nil {
 		return err
 	}
 
-	err = fs.ResizeUp(ctx, trash)
+	err = file.GetParent().RemoveChild(file.GetPortablePath().Filename())
 	if err != nil {
 		return err
 	}
 
-	trashInfo, err := reshape.WeblensFileToFileInfo(ctx, trash)
+	return file.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
+		return fs.removeFileByID(ctx, wfi.ID())
+	})
+}
+
+// notifyResized recomputes the size of a folder and tells clients about it.
+func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service.AppContext, folder *file_model.WeblensFileImpl) error {
+	err := fs.ResizeUp(ctx, folder)
 	if err != nil {
 		return err
 	}
 
-	notif := notify.NewFileNotification(ctx, trashInfo, websocket_mod.FileUpdatedEvent)
-	appCtx.Notify(ctx, notif...)
+	folderInfo, err := reshape.WeblensFileToFileInfo(ctx, folder)
+	if err != nil {
+		return err
+	}
+
+	appCtx.Notify(ctx, notify.NewFileNotification(ctx, folderInfo, websocket_mod.FileUpdatedEvent)...)
 
 	return nil
 }
