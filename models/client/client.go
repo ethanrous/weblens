@@ -80,15 +80,6 @@ func (wsc *WsClient) GetClientID() ID {
 	return wsc.connID
 }
 
-// ClientType returns the type of this client (web or tower).
-func (wsc *WsClient) ClientType() websocket_mod.ClientType {
-	if wsc.tower != nil {
-		return websocket_mod.TowerClient
-	}
-
-	return websocket_mod.WebClient
-}
-
 // GetShortID returns a shortened version of the client ID for display purposes.
 func (wsc *WsClient) GetShortID() ID {
 	if wsc.connID == "" {

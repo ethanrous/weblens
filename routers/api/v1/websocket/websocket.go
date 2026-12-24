@@ -17,7 +17,6 @@ import (
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/websocket"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -29,9 +28,6 @@ import (
 	gorilla "github.com/gorilla/websocket"
 	"github.com/rs/zerolog"
 )
-
-// IsTowerQueryKey is the query parameter key to indicate a tower connection.
-const IsTowerQueryKey = "isTower"
 
 // WsAuthorize represents the authorization message for websocket connections.
 type WsAuthorize struct {
@@ -115,19 +111,11 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 	defer wsRecover(ctx, c)
 	defer ctx.ClientService.ClientDisconnect(ctx, c) //nolint:errcheck
 
-	var switchboard func(context_service.RequestContext, []byte, *client_model.WsClient) error
+	err := onWebConnect(ctx, c)
+	if err != nil {
+		ctx.Log().Err(err).Msg("Failed to handle web client connect")
 
-	if c.GetUser() != nil {
-		switchboard = wsWebClientSwitchboard
-
-		err := onWebConnect(ctx, c)
-		if err != nil {
-			ctx.Log().Err(err).Msg("Failed to handle web client connect")
-
-			return
-		}
-	} else {
-		switchboard = wsTowerClientSwitchboard
+		return
 	}
 
 	defer context.AfterFunc(ctx, func() {
@@ -146,7 +134,7 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 		go func() {
 			defer wsRecover(ctx, c)
 
-			err := switchboard(ctx, buf, c)
+			err := wsWebClientSwitchboard(ctx, buf, c)
 			if err != nil {
 				c.Error(err)
 			}
@@ -385,69 +373,6 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 			c.Error(fmt.Errorf("unknown websocket request type: %s", string(msg.Action)))
 		}
 	}
-
-	return nil
-}
-
-func wsTowerClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c *client_model.WsClient) error {
-	defer wsRecover(ctx, c)
-
-	var msg websocket.WsResponseInfo
-
-	err := json.Unmarshal(msgBuf, &msg)
-	if err != nil {
-		return err
-	}
-
-	if msg.SentTime == 0 {
-		err := wlerrors.Errorf("invalid sent time on relay message: [%s]", msg.EventTag)
-
-		return err
-	}
-
-	sentTime := time.UnixMilli(msg.SentTime)
-	relaySourceID := c.GetInstance().TowerID
-
-	switch msg.EventTag {
-	case websocket_mod.ServerGoingDownEvent:
-		err = c.Disconnect()
-		if err != nil {
-			return err
-		}
-
-		return nil
-	case websocket_mod.BackupCompleteEvent:
-		backupSize := int64(0)
-
-		ctx.Log().Trace().Msgf("Received backup complete event from server [%s]: %+v", relaySourceID, msg.Content)
-
-		// Log the backup time and size, but don't return so the
-		// message can be relayed to the web client
-		err = tower_model.SetLastBackup(ctx, relaySourceID, sentTime, backupSize)
-		if err != nil {
-			return err
-		}
-
-		local, err := tower_model.GetLocal(ctx)
-		if err != nil {
-			return err
-		}
-
-		if local.IsCore() {
-			// Also update the local core server's last backup time
-			err = tower_model.SetLastBackup(ctx, local.TowerID, sentTime, backupSize)
-			if err != nil {
-				return err
-			}
-		}
-	case websocket_mod.RemoteConnectionChangedEvent:
-		return nil
-	}
-
-	msg.RelaySource = relaySourceID
-	ctx.ClientService.Relay(msg)
-
-	ctx.Log().Debug().Msgf("Relaying message [%s] from server [%s]", msg.EventTag, relaySourceID)
 
 	return nil
 }
