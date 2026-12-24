@@ -815,6 +815,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
+                        "format": "int64",
                         "description": "Past timestamp to view the folder at, in ms since epoch",
                         "name": "timestamp",
                         "in": "query"

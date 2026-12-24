@@ -231,7 +231,7 @@ func DownloadFile(ctx context_service.RequestContext) {
 //	@Produce	json
 //	@Param		folderID	path		string							true	"Folder ID"
 //	@Param		shareID		query		string							false	"Share ID"
-//	@Param		timestamp	query		int								false	"Past timestamp to view the folder at, in ms since epoch"
+//	@Param		timestamp	query		int64							false	"Past timestamp to view the folder at, in ms since epoch"
 //	@Param		sortProp	query		string							false	"Property to sort by"	Enums(name, size, updatedAt)	default(name)
 //	@Param		sortOrder	query		string							false	"Sort order"			Enums(asc, desc)				default(asc)
 //	@Success	200			{object}	wlstructs.FolderInfoResponse	"Folder Info"

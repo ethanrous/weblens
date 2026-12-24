@@ -574,6 +574,7 @@ paths:
         in: query
         name: timestamp
         schema:
+          format: int64
           type: integer
       - description: Property to sort by
         in: query

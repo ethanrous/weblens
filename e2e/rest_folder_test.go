@@ -54,6 +54,41 @@ func TestGetFolderHistory(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	// History array should be non-nil (may have entries from folder creation)
 	assert.NotNil(t, history)
+
+	// Two files with the same content share one media
+	fileIDs := []string{
+		uploadTextFile(t, coreSetup, client, homeID, "original.txt", "shared content"),
+		uploadTextFile(t, coreSetup, client, homeID, "copy.txt", "shared content"),
+	}
+
+	file, _, err := client.FilesAPI.GetFile(t.Context(), fileIDs[0]).Execute()
+	require.NoError(t, err)
+
+	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
+		ContentID:  file.GetContentID(),
+		Owner:      "admin",
+		MimeType:   "image/jpeg",
+		FileIDs:    fileIDs,
+		CreateDate: time.Unix(1000, 0),
+	})
+	require.NoError(t, err)
+
+	beforeDelete := time.Now().UnixMilli()
+
+	_, err = client.FilesAPI.MoveFiles(t.Context()).Request(openapi.MoveFilesParams{
+		FileIDs:     fileIDs,
+		NewParentID: openapi.PtrString(userInfo.GetTrashID()),
+	}).Execute()
+	require.NoError(t, err)
+
+	_, err = client.FilesAPI.DeleteFiles(t.Context()).Request(openapi.FilesListParams{FileIDs: fileIDs}).Execute()
+	require.NoError(t, err)
+
+	// A past view has the media of files deleted since, once per media
+	pastHome, _, err := client.FolderAPI.GetFolder(t.Context(), homeID).Timestamp(beforeDelete).Execute()
+	require.NoError(t, err)
+	require.Len(t, pastHome.GetMedias(), 1)
+	assert.Equal(t, file.GetContentID(), pastHome.GetMedias()[0].GetContentID())
 }
 
 // TestSetFolderCover_RejectsForeignMedia verifies that a user with edit
