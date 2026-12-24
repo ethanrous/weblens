@@ -9,6 +9,8 @@ services:
       WEBLENS_DATA_PATH: "/data"
       WEBLENS_CACHE_PATH: "/cache"
       WEBLENS_EMBED_URI: "http://weblens-embed:5500"
+      # Set to "true" to allow first-time setup from outside a private network.
+      WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP: "false"
     volumes:
       - ${DATA_HOST_PATH}:/data
       - ${CACHE_HOST_PATH}:/cache

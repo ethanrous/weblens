@@ -547,6 +547,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | New server info |  -  |
+|**403** | Setup is only allowed from a private network |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |
 

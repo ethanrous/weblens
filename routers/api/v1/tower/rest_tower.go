@@ -227,7 +227,8 @@ func DeleteRemote(ctx context_service.RequestContext) {
 //
 //	@Param		request	body	wlstructs.InitServerParams	true	"Server initialization body"
 //
-//	@Success	200		{array}	wlstructs.TowerInfo			"New server info"
+//	@Success	200		{array}		wlstructs.TowerInfo			"New server info"
+//	@Failure	403		{object}	wlstructs.WeblensErrorInfo	"Setup is only allowed from a private network"
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tower/init [post]

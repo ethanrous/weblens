@@ -11,6 +11,7 @@ import (
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
 	auth_service "github.com/ethanrous/weblens/services/auth"
@@ -47,6 +48,11 @@ var ErrNotAuthenticated = wlerrors.New("not authenticated")
 
 // ErrNotAuthorized indicates that the authenticated user lacks permission for the requested action.
 var ErrNotAuthorized = wlerrors.New("not authorized")
+
+// ErrPublicSetup indicates that server setup was attempted from outside a private network.
+var ErrPublicSetup = wlerrors.New(
+	"server setup is only allowed from a private network, set WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP=true to allow it from a public address",
+)
 
 // RequireSignIn returns a middleware that ensures the requester is authenticated before proceeding.
 func RequireSignIn(next Handler) Handler {
@@ -202,6 +208,21 @@ func RequireCoreTower(next Handler) Handler {
 
 		next.ServeHTTP(ctx)
 	})
+}
+
+// RequirePrivateSetup returns a middleware that rejects server setup from outside a private network, unless allowPublic is set.
+func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
+	return func(next Handler) Handler {
+		return HandlerFunc(func(ctx context_service.RequestContext) {
+			if !allowPublic && !netwrk.IsFromPrivateNetwork(ctx.Req) {
+				ctx.Error(http.StatusForbidden, ErrPublicSetup)
+
+				return
+			}
+
+			next.ServeHTTP(ctx)
+		})
+	}
 }
 
 // ShareInjector returns a middleware that loads share information from the shareID query parameter into the request context.
