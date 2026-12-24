@@ -604,6 +604,35 @@ func (f *WeblensFileImpl) RemoveChild(child string) error {
 	return nil
 }
 
+// RenameChild renames a child on disk and in memory. An error means nothing changed.
+func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) error {
+	f.childLock.Lock()
+	defer f.childLock.Unlock()
+
+	oldPath := child.GetPortablePath()
+	if f.childrenMap[oldPath.Filename()] != child {
+		return wlerrors.WithStack(ErrNotChild)
+	}
+
+	if f.childrenMap[newName] != nil {
+		return wlerrors.WithStack(ErrFileAlreadyExists)
+	}
+
+	newPath := oldPath.Dir().Child(newName, oldPath.IsDir())
+
+	err := os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	delete(f.childrenMap, oldPath.Filename())
+	f.childrenMap[newName] = child
+
+	child.setPathRecursive(newPath)
+
+	return nil
+}
+
 // SetParent sets the parent directory for the file.
 func (f *WeblensFileImpl) SetParent(p *WeblensFileImpl) error {
 	if !p.IsDir() {
@@ -944,6 +973,15 @@ func (f *WeblensFileImpl) dirComputeSize() int64 {
 	}
 
 	return size
+}
+
+func (f *WeblensFileImpl) setPathRecursive(path file_system.Filepath) {
+	f.SetPortablePath(path)
+
+	for _, child := range f.GetChildren() {
+		childPath := child.GetPortablePath()
+		child.setPathRecursive(path.Child(childPath.Filename(), childPath.IsDir()))
+	}
 }
 
 func (f *WeblensFileImpl) setModifyDate(newModifyDate time.Time) {
