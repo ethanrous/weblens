@@ -48,6 +48,8 @@ const SessionTokenCookie = "weblens-session-token"
 // UserCrumbCookie is the name of the HTTP cookie that stores the username.
 const UserCrumbCookie = "weblens-user-name"
 
+var jwtSigningMethod = jwt.SigningMethodHS256
+
 var jwtSigningKey []byte
 
 func init() {
@@ -103,7 +105,7 @@ func GenerateJWT(username string) (string, time.Time, error) {
 		username,
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	token := jwt.NewWithClaims(jwtSigningMethod, claims)
 
 	signedToken, err := token.SignedString(jwtSigningKey)
 	if err != nil {
@@ -125,6 +127,8 @@ func GetUsernameFromToken(tokenStr string) (string, error) {
 		func(_ *jwt.Token) (any, error) {
 			return jwtSigningKey, nil
 		},
+		jwt.WithValidMethods([]string{jwtSigningMethod.Alg()}),
+		jwt.WithExpirationRequired(),
 	)
 	if err != nil {
 		if wlerrors.Is(err, jwt.ErrTokenExpired) {
