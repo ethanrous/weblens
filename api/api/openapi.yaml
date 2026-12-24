@@ -2311,6 +2311,12 @@ paths:
         "200":
           content: {}
           description: OK
+        "401":
+          content: {}
+          description: Unauthorized
+        "500":
+          content: {}
+          description: Internal Server Error
       security:
       - SessionAuth: []
       summary: Logout User

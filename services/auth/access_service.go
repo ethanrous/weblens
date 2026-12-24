@@ -10,6 +10,7 @@ import (
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
 	file_model "github.com/ethanrous/weblens/models/file"
+	session_model "github.com/ethanrous/weblens/models/session"
 	share_model "github.com/ethanrous/weblens/models/share"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
@@ -148,7 +149,7 @@ func CanUserAccessShare(user *user_model.User, share share_model.FileShare) bool
 	return share.GetUserPermissions(user.GetUsername()) != nil
 }
 
-// SetSessionToken generates and sets session cookies for the authenticated user.
+// SetSessionToken starts a session for the authenticated user and sets its cookies.
 func SetSessionToken(ctx context_service.RequestContext) error {
 	if ctx.Requester == nil {
 		return wlerrors.New("requester is nil")
@@ -156,7 +157,12 @@ func SetSessionToken(ctx context_service.RequestContext) error {
 
 	secure := ctx.Req.TLS != nil
 
-	sessionCookie, err := GenerateJWTCookie(ctx.Requester, secure)
+	session, err := session_model.Create(ctx, ctx.Requester.GetUsername())
+	if err != nil {
+		return err
+	}
+
+	sessionCookie, err := GenerateJWTCookie(session, secure)
 	if err != nil {
 		return err
 	}
@@ -169,9 +175,9 @@ func SetSessionToken(ctx context_service.RequestContext) error {
 	return nil
 }
 
-// GenerateJWTCookie creates a session cookie containing a JWT for the user.
-func GenerateJWTCookie(user *user_model.User, secure bool) (string, error) {
-	token, expires, err := cryptography.GenerateJWT(user.GetUsername())
+// GenerateJWTCookie creates a session cookie containing a JWT for the session.
+func GenerateJWTCookie(session *session_model.Session, secure bool) (string, error) {
+	token, err := cryptography.GenerateJWT(session.ID, session.Expires)
 	if err != nil {
 		return "", err
 	}
@@ -180,7 +186,7 @@ func GenerateJWTCookie(user *user_model.User, secure bool) (string, error) {
 		Name:     cryptography.SessionTokenCookie,
 		Value:    token,
 		Path:     "/",
-		Expires:  expires,
+		Expires:  session.Expires,
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
@@ -206,19 +212,24 @@ func GenerateUserCookie(user *user_model.User, secure bool) string {
 	return cookie
 }
 
-// GetUserFromJWT extracts and validates a user from a JWT token string.
-func GetUserFromJWT(ctx context.Context, tokenStr string) (*user_model.User, error) {
-	username, err := cryptography.GetUsernameFromToken(tokenStr)
+// GetUserFromJWT validates a JWT token string and returns its session ID and the user who owns that session.
+func GetUserFromJWT(ctx context.Context, tokenStr string) (*user_model.User, string, error) {
+	sessionID, err := cryptography.GetSessionIDFromToken(tokenStr)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	u, err := user_model.GetUserByUsername(ctx, username)
+	session, err := session_model.GetByID(ctx, sessionID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	return u, nil
+	u, err := user_model.GetUserByUsername(ctx, session.Owner)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return u, sessionID, nil
 }
 
 // GetUserFromAuthHeader extracts and validates a user from an Authorization header.

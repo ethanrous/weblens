@@ -3,13 +3,33 @@ package e2e_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// signIn logs in as the given user and returns a client that sends the resulting session cookie on every request.
+func signIn(t *testing.T, cnf config.Provider, username, password string) *openapi.APIClient {
+	t.Helper()
+
+	client := getAPIClientFromConfig(cnf, "")
+
+	_, resp, err := client.UsersAPI.LoginUser(t.Context()).LoginParams(openapi.LoginBody{Username: username, Password: password}).Execute()
+	require.NoError(t, err)
+
+	for _, cookie := range resp.Cookies() {
+		if cookie.Name == cryptography.SessionTokenCookie {
+			client.GetConfig().AddDefaultHeader("Cookie", cookie.Name+"="+cookie.Value)
+		}
+	}
+
+	return client
+}
 
 func TestCreateUser(t *testing.T) {
 	// Setup a core server for the test
@@ -63,6 +83,28 @@ func TestLoginUser(t *testing.T) {
 		Password: "WrongPassword",
 	}).Execute()
 	assert.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	// Logout ends only the current session
+	first := signIn(t, coreSetup.cnf, "loginuser", "TestPass123")
+	second := signIn(t, coreSetup.cnf, "loginuser", "TestPass123")
+
+	_, err = first.UsersAPI.LogoutUser(t.Context()).Execute()
+	require.NoError(t, err)
+
+	_, resp, _ = first.UsersAPI.GetUser(t.Context()).Execute()
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	_, resp, _ = second.UsersAPI.GetUser(t.Context()).Execute()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// A signed token without a session is rejected
+	token, err := cryptography.GenerateJWT("", time.Now().Add(time.Hour))
+	require.NoError(t, err)
+
+	second.GetConfig().AddDefaultHeader("Cookie", cryptography.SessionTokenCookie+"="+token)
+
+	_, resp, _ = second.UsersAPI.GetUser(t.Context()).Execute()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
@@ -208,17 +250,21 @@ func TestActivateUser(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
 	// Login should now succeed
-	userInfo, _, err := client.UsersAPI.LoginUser(t.Context()).LoginParams(openapi.LoginBody{
-		Username: "inactiveuser",
-		Password: "TestPass123",
-	}).Execute()
-	require.NoError(t, err)
-	assert.Equal(t, "inactiveuser", userInfo.GetUsername())
+	sessions := []*openapi.APIClient{
+		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),
+		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),
+	}
 
 	// Deactivate user
 	resp, err = client.UsersAPI.ActivateUser(t.Context(), "inactiveuser").SetActive(false).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	// Every session of the user has ended
+	for _, session := range sessions {
+		_, resp, _ = session.UsersAPI.GetUser(t.Context()).Execute()
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	}
 }
 
 func TestChangeDisplayName(t *testing.T) {

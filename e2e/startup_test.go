@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/gorilla/websocket"
@@ -40,4 +41,20 @@ func TestServerStartup(t *testing.T) {
 			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 		})
 	}
+}
+
+func TestResetTowerEndsSessions(t *testing.T) {
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start test server")
+
+	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+
+	userSession, err := session.Create(coreSetup.ctx, "resetuser")
+	require.NoError(t, err)
+
+	_, err = client.TowersAPI.ResetTower(t.Context()).Execute()
+	require.NoError(t, err)
+
+	_, err = session.GetByID(coreSetup.ctx, userSession.ID)
+	require.ErrorIs(t, err, session.ErrSessionNotFound)
 }

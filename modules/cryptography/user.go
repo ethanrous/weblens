@@ -35,13 +35,6 @@ func VerifyUserPassword(attempt, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(password), []byte(attempt))
 }
 
-// WlClaims represents the JWT claims for Weblens authentication tokens.
-type WlClaims struct {
-	jwt.RegisteredClaims
-
-	Username string `json:"username"`
-}
-
 // SessionTokenCookie is the name of the HTTP cookie that stores the session token.
 const SessionTokenCookie = "weblens-session-token"
 
@@ -94,36 +87,25 @@ func ValidateFilename(name string) error {
 	return nil
 }
 
-// GenerateJWT generates a JWT token for the specified username.
-func GenerateJWT(username string) (string, time.Time, error) {
-	expires := time.Now().Add(time.Hour * 24 * 7).In(time.UTC)
-	claims := WlClaims{
-		jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(expires),
-		},
+// GenerateJWT generates a JWT token for the specified session.
+func GenerateJWT(sessionID string, expires time.Time) (string, error) {
+	token := jwt.NewWithClaims(jwtSigningMethod, jwt.RegisteredClaims{
+		ID:        sessionID,
+		ExpiresAt: jwt.NewNumericDate(expires),
+	})
 
-		username,
-	}
-
-	token := jwt.NewWithClaims(jwtSigningMethod, claims)
-
-	signedToken, err := token.SignedString(jwtSigningKey)
-	if err != nil {
-		return "", time.Time{}, err
-	}
-
-	return signedToken, expires, nil
+	return token.SignedString(jwtSigningKey)
 }
 
-// GetUsernameFromToken extracts and validates the username from a JWT token string.
-func GetUsernameFromToken(tokenStr string) (string, error) {
+// GetSessionIDFromToken validates a JWT token string and extracts its session ID.
+func GetSessionIDFromToken(tokenStr string) (string, error) {
 	if tokenStr == "" {
 		return "", wlerrors.New("no jwt provided")
 	}
 
 	jwtToken, err := jwt.ParseWithClaims(
 		tokenStr,
-		&WlClaims{},
+		&jwt.RegisteredClaims{},
 		func(_ *jwt.Token) (any, error) {
 			return jwtSigningKey, nil
 		},
@@ -138,7 +120,5 @@ func GetUsernameFromToken(tokenStr string) (string, error) {
 		return "", wlerrors.WithStack(err)
 	}
 
-	username := jwtToken.Claims.(*WlClaims).Username
-
-	return username, nil
+	return jwtToken.Claims.(*jwt.RegisteredClaims).ID, nil
 }

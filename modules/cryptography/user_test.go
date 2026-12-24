@@ -12,42 +12,44 @@ import (
 )
 
 func TestJWTKeyFromEnv(t *testing.T) {
+	expires := time.Now().Add(time.Hour)
+
 	t.Run("uses env var when set", func(t *testing.T) {
 		t.Setenv("WEBLENS_JWT_SECRET", "test-secret-key-that-is-long-enough-32chars!")
 		cryptography.ReloadJWTKey()
 
-		token, _, err := cryptography.GenerateJWT("testuser")
+		token, err := cryptography.GenerateJWT("session-id", expires)
 		require.NoError(t, err)
 		assert.NotEmpty(t, token)
 
-		username, err := cryptography.GetUsernameFromToken(token)
+		sessionID, err := cryptography.GetSessionIDFromToken(token)
 		require.NoError(t, err)
-		assert.Equal(t, "testuser", username)
+		assert.Equal(t, "session-id", sessionID)
 	})
 
 	t.Run("generates random key when env var unset", func(t *testing.T) {
 		t.Setenv("WEBLENS_JWT_SECRET", "")
 		cryptography.ReloadJWTKey()
 
-		token, _, err := cryptography.GenerateJWT("testuser")
+		token, err := cryptography.GenerateJWT("session-id", expires)
 		require.NoError(t, err)
 
-		username, err := cryptography.GetUsernameFromToken(token)
+		sessionID, err := cryptography.GetSessionIDFromToken(token)
 		require.NoError(t, err)
-		assert.Equal(t, "testuser", username)
+		assert.Equal(t, "session-id", sessionID)
 	})
 
 	t.Run("tokens from different keys are incompatible", func(t *testing.T) {
 		t.Setenv("WEBLENS_JWT_SECRET", "key-one-aaaaaaaaaaaaaaaaaaaaaaaaa")
 		cryptography.ReloadJWTKey()
 
-		token1, _, err := cryptography.GenerateJWT("testuser")
+		token1, err := cryptography.GenerateJWT("session-id", expires)
 		require.NoError(t, err)
 
 		t.Setenv("WEBLENS_JWT_SECRET", "key-two-bbbbbbbbbbbbbbbbbbbbbbbbb")
 		cryptography.ReloadJWTKey()
 
-		_, err = cryptography.GetUsernameFromToken(token1)
+		_, err = cryptography.GetSessionIDFromToken(token1)
 		assert.Error(t, err, "token signed with different key should be rejected")
 	})
 
@@ -66,7 +68,7 @@ func TestJWTKeyFromEnv(t *testing.T) {
 			signed, err := token.SignedString([]byte(secret))
 			require.NoError(t, err)
 
-			_, err = cryptography.GetUsernameFromToken(signed)
+			_, err = cryptography.GetSessionIDFromToken(signed)
 			assert.Error(t, err, name)
 		}
 	})

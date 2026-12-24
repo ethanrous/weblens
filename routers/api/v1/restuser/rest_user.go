@@ -1,11 +1,10 @@
 package restuser
 
 import (
-	"fmt"
 	"net/http"
 
+	session_model "github.com/ethanrous/weblens/models/session"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
-	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
@@ -148,6 +147,8 @@ func CheckExists(ctx ctxservice.RequestContext) {
 //	@Summary	Logout User
 //	@Tags		Users
 //	@Success	200
+//	@Failure	401
+//	@Failure	500
 //	@Router		/users/logout [post]
 func Logout(ctx ctxservice.RequestContext) {
 	if ctx.Requester == nil {
@@ -156,8 +157,14 @@ func Logout(ctx ctxservice.RequestContext) {
 		return
 	}
 
-	cookie := fmt.Sprintf("%s=;Path=/;Expires=Thu, 01 Jan 1970 00:00:00 GMT;HttpOnly", cryptography.SessionTokenCookie)
-	ctx.W.Header().Set("Set-Cookie", cookie)
+	err := session_model.DeleteByID(ctx, ctx.SessionID)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	ctx.ExpireCookie()
 	ctx.Status(http.StatusOK)
 }
 
