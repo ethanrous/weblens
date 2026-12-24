@@ -19,7 +19,7 @@ import (
 	"github.com/viccon/sturdyc"
 )
 
-const testImageFixture = "../../images/testMedia/DSC08113.jpg"
+const testMediaDir = "../../images/testMedia"
 
 // newMediaTestContext creates an AppContext with a real FileService over a temp
 // filesystem, and returns the context along with the absolute thumbs directory.
@@ -51,16 +51,16 @@ func newMediaTestContext(t *testing.T) (ctxservice.AppContext, string) {
 	return appCtx, thumbsDir
 }
 
-// copyFixtureToUsersTree copies the test image into the users tree and returns
-// its WeblensFileImpl.
-func copyFixtureToUsersTree(t *testing.T, filename string) *file_model.WeblensFileImpl {
+// copyFixtureToUsersTree copies a test media file into the users tree as filename
+// and returns its WeblensFileImpl.
+func copyFixtureToUsersTree(t *testing.T, fixture, filename string) *file_model.WeblensFileImpl {
 	t.Helper()
 
 	photoPath := file_model.UsersRootPath.Child("testuser", true).Child(filename, false)
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(photoPath.ToAbsolute()), 0755))
 
-	src, err := os.Open(testImageFixture)
+	src, err := os.Open(filepath.Join(testMediaDir, fixture))
 	require.NoError(t, err)
 
 	defer src.Close() //nolint:errcheck
@@ -81,7 +81,7 @@ func copyFixtureToUsersTree(t *testing.T, filename string) *file_model.WeblensFi
 
 func TestImportMediaFromFile(t *testing.T) {
 	appCtx, thumbsDir := newMediaTestContext(t)
-	f := copyFixtureToUsersTree(t, "DSC08113.jpg")
+	f := copyFixtureToUsersTree(t, "DSC08113.jpg", "DSC08113.jpg")
 
 	m, err := media_service.ImportMediaFromFile(appCtx, f)
 	require.NoError(t, err)
@@ -100,5 +100,45 @@ func TestImportMediaFromFile(t *testing.T) {
 		info, err := os.Stat(filepath.Join(thumbsDir, name))
 		require.NoError(t, err, "expected %s cache file to exist", quality)
 		require.Greater(t, info.Size(), int64(0), "%s cache file should not be empty", quality)
+	}
+}
+
+func TestImportMediaFromFile_VideoDuration(t *testing.T) {
+	appCtx, _ := newMediaTestContext(t)
+
+	// A raw photo stands in for a video: agno only reads its EXIF size, and ffmpeg and ffprobe are stubbed.
+	f := copyFixtureToUsersTree(t, "ETH00168.ARW", "clip.mov")
+
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir)
+
+	stubCommand := func(name, output string) {
+		require.NoError(t, os.WriteFile(filepath.Join(binDir, name), []byte("#!/bin/sh\necho '"+output+"'\n"), 0755))
+	}
+	stubCommand("ffmpeg", "thumbnail")
+
+	tests := []struct {
+		name   string
+		format string
+		wantMs int
+	}{
+		{"shorter than one second", `{"duration": "0.500000"}`, 500},
+		{"missing", `{}`, 0},
+		{"zero", `{"duration": "0.000000"}`, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubCommand("ffprobe", `{"format": `+tt.format+`}`)
+
+			m, err := media_service.ImportMediaFromFile(appCtx, f)
+			if tt.wantMs == 0 {
+				require.Error(t, err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.wantMs, m.Duration)
+		})
 	}
 }
