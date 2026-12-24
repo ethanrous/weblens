@@ -32,7 +32,7 @@ func Routes(_ context_service.AppContext) *router.Router {
 
 	r.Get("/health", tower_api.GetServerHealthStatus)
 	r.Get("/info", tower_api.GetServerInfo)
-	r.Get("/ws", websocket.Connect)
+	r.Get("/ws", router.RequireSignIn, websocket.Connect)
 
 	// Media
 	r.Group("/media", func() {

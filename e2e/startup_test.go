@@ -1,10 +1,13 @@
 package e2e_test
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,6 +33,11 @@ func TestServerStartup(t *testing.T) {
 			if apiTowerInfo.GetRole() != string(role) {
 				t.Fatalf("Expected server role to be '%s', got '%s'", role, apiTowerInfo.GetRole())
 			}
+
+			// The generated client has no websocket support
+			_, resp, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws", nil)
+			require.ErrorIs(t, err, websocket.ErrBadHandshake, "anonymous websocket must be rejected")
+			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 		})
 	}
 }
