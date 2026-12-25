@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"io"
-	"os"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -14,10 +13,9 @@ import (
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
-	"github.com/rs/zerolog"
 )
 
-// CopyFileFromCore downloads a file from a core server during a backup operation.
+// CopyFileFromCore puts files with the same content at their place on the backup, and downloads the content if the backup does not have it.
 func CopyFileFromCore(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.BackupCoreFileMeta)
 
@@ -28,21 +26,13 @@ func CopyFileFromCore(tsk *task.Task) {
 		return
 	}
 
+	file := meta.Files[0]
+	filename := file.Path.Filename()
+
 	tsk.SetErrorCleanup(func(tsk *task.Task) {
-		failNotif := notify.NewTaskNotification(tsk, websocket_mod.CopyFileFailedEvent, task.Result{"filename": meta.Filename, "coreID": meta.Core.TowerID})
+		failNotif := notify.NewTaskNotification(tsk, websocket_mod.CopyFileFailedEvent, task.Result{"filename": filename, "coreID": meta.Core.TowerID})
 		ctx.Notify(ctx, failNotif)
 	})
-
-	filename := meta.Filename
-	if filename == "" {
-		filename = meta.File.GetPortablePath().Filename()
-	}
-
-	if meta.File.GetContentID() == "" {
-		tsk.Fail(wlerrors.WithStack(file_model.ErrNoContentID))
-
-		return
-	}
 
 	ctx.Notify(ctx,
 		notify.NewPoolNotification(
@@ -52,39 +42,24 @@ func CopyFileFromCore(tsk *task.Task) {
 		),
 	)
 
-	tsk.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Copying file from core [%s]", meta.File.GetPortablePath().Filename()) })
-
-	restoreFile, err := file_service.EnsureBackupRestoreFile(ctx, meta.File.GetContentID(), meta.Core.TowerID, func(dest io.Writer) error {
-		return tower_service.DownloadFileFromCore(ctx, meta.Core, meta.CoreFileID, dest)
+	err := file_service.CopyToBackup(ctx, meta.Files, func(fileID string, dest io.Writer) error {
+		return tower_service.DownloadFileFromCore(ctx, meta.Core, fileID, dest)
 	})
-	if err != nil {
+	if wlerrors.Is(err, file_model.ErrFileNotFound) {
+		tsk.Log().Warn().Msgf("Skipping [%s], it is in the history of the core but no longer on the core", file.Path)
+		tsk.SetResult(task.Result{"skipped": true})
+	} else if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
-	tsk.Log().Trace().Func(func(e *zerolog.Event) {
-		e.Msgf("Copy file is linking %s -> %s", restoreFile.GetPortablePath().ToAbsolute(), meta.File.GetPortablePath().ToAbsolute())
+	tsk.GetTaskPool().CreatedInTask().AtomicSetResult(func(result task.Result) task.Result {
+		copied, _ := result["totalBytesCopied"].(int64)
+		result["totalBytesCopied"] = copied + file.Size
+
+		return result
 	})
 
-	err = os.Link(restoreFile.GetPortablePath().ToAbsolute(), meta.File.GetPortablePath().ToAbsolute())
-	if err != nil {
-		tsk.Fail(err)
-
-		return
-	}
-
-	err = ctx.FileService.AddFile(tsk.Ctx, meta.File)
-	if err != nil {
-		_ = os.Remove(meta.File.GetPortablePath().ToAbsolute())
-
-		tsk.Fail(err)
-
-		return
-	}
-
-	tsk.SetResult(task.Result{
-		"bytesCopied": restoreFile.Size(),
-	})
 	tsk.Success()
 }
