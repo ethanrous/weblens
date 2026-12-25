@@ -9,6 +9,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
@@ -188,6 +189,53 @@ func TestGetRunningTasks(t *testing.T) {
 
 		require.NoError(t, ctx.ClientService.DisconnectAll(ctx))
 		assert.Less(t, time.Since(start), 5*time.Second)
+	})
+
+	t.Run("a canceled scan sends no events about its files", func(t *testing.T) {
+		home, err := ctx.FileService.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("admin", true))
+		require.NoError(t, err)
+
+		photo, err := ctx.FileService.CreateFile(ctx, home, "photo.jpg", []byte("photo"))
+		require.NoError(t, err)
+		photo.SetContentID("photo")
+
+		started, reported := make(chan struct{}), make(chan struct{})
+
+		ctx.TaskService.RegisterJob(job.IndexFileTask, func(tsk *task.Task) {
+			tsk.SetCleanup(func(*task.Task) { close(reported) })
+			close(started)
+			blockingJob(tsk)
+		})
+
+		conn := connect(t, coreSetup.token)
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(20*time.Second)))
+
+		events := ""
+
+		awaitEvent := func(want websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
+			for msg.EventTag != want {
+				require.NoError(t, conn.ReadJSON(&msg), "no %s event", want)
+
+				events += string(msg.EventTag) + " "
+			}
+
+			return msg
+		}
+
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+			Action: websocket_mod.ScanDirectory, Content: websocket_mod.WsData{"folderID": home.ID()},
+		}))
+
+		scanID := awaitEvent(websocket_mod.TaskCreatedEvent).SubscribeKey
+
+		<-started
+		requireCancel(t, conn, ctx.TaskService.GetTask(scanID))
+		<-reported
+
+		ctx.Notify(ctx, notify.NewSystemNotification(websocket_mod.ServerGoingDownEvent, nil))
+		awaitEvent(websocket_mod.ServerGoingDownEvent)
+
+		assert.NotContains(t, events, "fileScan")
 	})
 
 	t.Run("a user can only reach tasks they started or that scan their files", func(t *testing.T) {
