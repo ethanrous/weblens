@@ -4,9 +4,9 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**ActionCount** | Pointer to **int32** | ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it. | [optional] 
 **FileHistory** | Pointer to [**[]FileActionInfo**](FileActionInfo.md) |  | [optional] 
 **Instances** | Pointer to [**[]TowerInfo**](TowerInfo.md) |  | [optional] 
-**LifetimesCount** | Pointer to **int32** |  | [optional] 
 **Tokens** | Pointer to [**[]TokenInfo**](TokenInfo.md) |  | [optional] 
 **Users** | Pointer to [**[]UserInfoArchive**](UserInfoArchive.md) |  | [optional] 
 
@@ -28,6 +28,31 @@ will change when the set of required properties is changed
 NewBackupInfoWithDefaults instantiates a new BackupInfo object
 This constructor will only assign default values to properties that have it defined,
 but it doesn't guarantee that properties required by API are set
+
+### GetActionCount
+
+`func (o *BackupInfo) GetActionCount() int32`
+
+GetActionCount returns the ActionCount field if non-nil, zero value otherwise.
+
+### GetActionCountOk
+
+`func (o *BackupInfo) GetActionCountOk() (*int32, bool)`
+
+GetActionCountOk returns a tuple with the ActionCount field if it's non-nil, zero value otherwise
+and a boolean to check if the value has been set.
+
+### SetActionCount
+
+`func (o *BackupInfo) SetActionCount(v int32)`
+
+SetActionCount sets ActionCount field to given value.
+
+### HasActionCount
+
+`func (o *BackupInfo) HasActionCount() bool`
+
+HasActionCount returns a boolean if a field has been set.
 
 ### GetFileHistory
 
@@ -78,31 +103,6 @@ SetInstances sets Instances field to given value.
 `func (o *BackupInfo) HasInstances() bool`
 
 HasInstances returns a boolean if a field has been set.
-
-### GetLifetimesCount
-
-`func (o *BackupInfo) GetLifetimesCount() int32`
-
-GetLifetimesCount returns the LifetimesCount field if non-nil, zero value otherwise.
-
-### GetLifetimesCountOk
-
-`func (o *BackupInfo) GetLifetimesCountOk() (*int32, bool)`
-
-GetLifetimesCountOk returns a tuple with the LifetimesCount field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetLifetimesCount
-
-`func (o *BackupInfo) SetLifetimesCount(v int32)`
-
-SetLifetimesCount sets LifetimesCount field to given value.
-
-### HasLifetimesCount
-
-`func (o *BackupInfo) HasLifetimesCount() bool`
-
-HasLifetimesCount returns a boolean if a field has been set.
 
 ### GetTokens
 

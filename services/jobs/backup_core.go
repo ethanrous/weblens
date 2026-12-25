@@ -202,18 +202,28 @@ func getBackup(ctx context_service.AppContext, core tower_model.Instance, stored
 		}
 	}
 
-	backup, err := tower_service.GetBackup(ctx, core, since)
-	if err != nil {
-		return nil, err
+	getNew := func(since time.Time) (*wlstructs.BackupInfo, error) {
+		backup, err := tower_service.GetBackup(ctx, core, since)
+		if err != nil {
+			return nil, err
+		}
+
+		backup.FileHistory = slices.DeleteFunc(backup.FileHistory, func(info wlstructs.FileActionInfo) bool {
+			a := reshape.FileActionInfoToFileAction(info)
+
+			return stored.Has(a.Key())
+		})
+
+		return backup, nil
 	}
 
-	backup.FileHistory = slices.DeleteFunc(backup.FileHistory, func(info wlstructs.FileActionInfo) bool {
-		a := reshape.FileActionInfoToFileAction(info)
+	backup, err := getNew(since)
+	if err != nil || backup.ActionCount == 0 || stored.Len()+len(backup.FileHistory) == backup.ActionCount {
+		return backup, err
+	}
 
-		return stored.Has(a.Key())
-	})
-
-	return backup, nil
+	// Actions have the start time of their event, so those of a long event can be older than the latest stored action
+	return getNew(time.UnixMilli(0))
 }
 
 // applyBackup stores the new data from the core and brings the files on disk in line with it.

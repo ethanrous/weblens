@@ -19,9 +19,10 @@ var _ MappedNullable = &BackupInfo{}
 
 // BackupInfo struct for BackupInfo
 type BackupInfo struct {
+	// ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.
+	ActionCount *int32 `json:"actionCount,omitempty"`
 	FileHistory []FileActionInfo `json:"fileHistory,omitempty"`
 	Instances []TowerInfo `json:"instances,omitempty"`
-	LifetimesCount *int32 `json:"lifetimesCount,omitempty"`
 	Tokens []TokenInfo `json:"tokens,omitempty"`
 	Users []UserInfoArchive `json:"users,omitempty"`
 }
@@ -41,6 +42,38 @@ func NewBackupInfo() *BackupInfo {
 func NewBackupInfoWithDefaults() *BackupInfo {
 	this := BackupInfo{}
 	return &this
+}
+
+// GetActionCount returns the ActionCount field value if set, zero value otherwise.
+func (o *BackupInfo) GetActionCount() int32 {
+	if o == nil || IsNil(o.ActionCount) {
+		var ret int32
+		return ret
+	}
+	return *o.ActionCount
+}
+
+// GetActionCountOk returns a tuple with the ActionCount field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *BackupInfo) GetActionCountOk() (*int32, bool) {
+	if o == nil || IsNil(o.ActionCount) {
+		return nil, false
+	}
+	return o.ActionCount, true
+}
+
+// HasActionCount returns a boolean if a field has been set.
+func (o *BackupInfo) HasActionCount() bool {
+	if o != nil && !IsNil(o.ActionCount) {
+		return true
+	}
+
+	return false
+}
+
+// SetActionCount gets a reference to the given int32 and assigns it to the ActionCount field.
+func (o *BackupInfo) SetActionCount(v int32) {
+	o.ActionCount = &v
 }
 
 // GetFileHistory returns the FileHistory field value if set, zero value otherwise.
@@ -105,38 +138,6 @@ func (o *BackupInfo) HasInstances() bool {
 // SetInstances gets a reference to the given []TowerInfo and assigns it to the Instances field.
 func (o *BackupInfo) SetInstances(v []TowerInfo) {
 	o.Instances = v
-}
-
-// GetLifetimesCount returns the LifetimesCount field value if set, zero value otherwise.
-func (o *BackupInfo) GetLifetimesCount() int32 {
-	if o == nil || IsNil(o.LifetimesCount) {
-		var ret int32
-		return ret
-	}
-	return *o.LifetimesCount
-}
-
-// GetLifetimesCountOk returns a tuple with the LifetimesCount field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *BackupInfo) GetLifetimesCountOk() (*int32, bool) {
-	if o == nil || IsNil(o.LifetimesCount) {
-		return nil, false
-	}
-	return o.LifetimesCount, true
-}
-
-// HasLifetimesCount returns a boolean if a field has been set.
-func (o *BackupInfo) HasLifetimesCount() bool {
-	if o != nil && !IsNil(o.LifetimesCount) {
-		return true
-	}
-
-	return false
-}
-
-// SetLifetimesCount gets a reference to the given int32 and assigns it to the LifetimesCount field.
-func (o *BackupInfo) SetLifetimesCount(v int32) {
-	o.LifetimesCount = &v
 }
 
 // GetTokens returns the Tokens field value if set, zero value otherwise.
@@ -213,14 +214,14 @@ func (o BackupInfo) MarshalJSON() ([]byte, error) {
 
 func (o BackupInfo) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
+	if !IsNil(o.ActionCount) {
+		toSerialize["actionCount"] = o.ActionCount
+	}
 	if !IsNil(o.FileHistory) {
 		toSerialize["fileHistory"] = o.FileHistory
 	}
 	if !IsNil(o.Instances) {
 		toSerialize["instances"] = o.Instances
-	}
-	if !IsNil(o.LifetimesCount) {
-		toSerialize["lifetimesCount"] = o.LifetimesCount
 	}
 	if !IsNil(o.Tokens) {
 		toSerialize["tokens"] = o.Tokens

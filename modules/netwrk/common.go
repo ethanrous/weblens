@@ -16,8 +16,12 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// ReadError reads and parses an error from an HTTP response body.
+// ReadError reads and parses an error from an HTTP response body. The response is nil if the request got no answer.
 func ReadError(ctx context.Context, resp *http.Response, respErr error) error {
+	if resp == nil {
+		return respErr
+	}
+
 	defer resp.Body.Close() //nolint:errcheck
 
 	bs, err := io.ReadAll(resp.Body)

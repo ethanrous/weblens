@@ -140,3 +140,10 @@ func TestDownloadFileFromCore(t *testing.T) {
 	require.ErrorIs(t, err, file_model.ErrFileNotModified)
 	assert.Zero(t, downloaded.Len())
 }
+
+func TestGetBackup_UnreachableCore(t *testing.T) {
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
+
+	_, err := tower.GetBackup(appCtx, tower_model.Instance{Address: "http://127.0.0.1:1"}, time.Now())
+	assert.Error(t, err)
+}

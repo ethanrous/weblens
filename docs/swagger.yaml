@@ -24,6 +24,10 @@ definitions:
     type: object
   BackupInfo:
     properties:
+      actionCount:
+        description: ActionCount is the number of actions in the whole history of
+          the core, even when FileHistory is only a part of it.
+        type: integer
       fileHistory:
         items:
           $ref: '#/definitions/FileActionInfo'
@@ -32,8 +36,6 @@ definitions:
         items:
           $ref: '#/definitions/TowerInfo'
         type: array
-      lifetimesCount:
-        type: integer
       tokens:
         items:
           $ref: '#/definitions/TokenInfo'

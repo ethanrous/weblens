@@ -12,7 +12,7 @@ import (
 )
 
 // NewBackupInfo creates a backup information object from file history, users, instances, and tokens.
-func NewBackupInfo(ctx context.Context, fileHistory []history.FileAction, users []*usermodel.User, instances []tower.Instance, tokens []*auth.Token) wlstructs.BackupInfo {
+func NewBackupInfo(ctx context.Context, fileHistory []history.FileAction, actionCount int, users []*usermodel.User, instances []tower.Instance, tokens []*auth.Token) wlstructs.BackupInfo {
 	fileActionInfos := make([]wlstructs.FileActionInfo, 0, len(fileHistory))
 	for _, a := range fileHistory {
 		fileActionInfos = append(fileActionInfos, FileActionToFileActionInfo(a, ""))
@@ -35,6 +35,7 @@ func NewBackupInfo(ctx context.Context, fileHistory []history.FileAction, users 
 
 	return wlstructs.BackupInfo{
 		FileHistory: fileActionInfos,
+		ActionCount: actionCount,
 		Users:       userInfos,
 		Instances:   serverInfos,
 		Tokens:      tokenInfos,

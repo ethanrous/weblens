@@ -57,6 +57,13 @@ func DoFullBackup(ctx ctxservice.RequestContext) {
 
 	ctx.Log().Trace().Msgf("Getting backup info since %s", since.String())
 
+	actionCount, err := history.CountActionsByTowerID(ctx, ctx.LocalTowerID)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "failed to count actions"))
+
+		return
+	}
+
 	fileActions, err := history.GetActionsAtPathAfter(ctx, wlfs.Filepath{}, since, history.GetActionsOptions{IncludeChildren: false})
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "failed to get actions"))
@@ -90,6 +97,7 @@ func DoFullBackup(ctx ctxservice.RequestContext) {
 	res := reshape.NewBackupInfo(
 		ctx,
 		fileActions,
+		actionCount,
 		users,
 		towers,
 		tokens,

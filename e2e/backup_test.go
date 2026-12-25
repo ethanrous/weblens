@@ -72,8 +72,11 @@ func TestBackupFiles(t *testing.T) {
 	fileContent := []byte("This is a test file.")
 	contents := map[string][]byte{}
 
+	// These files belong to one event that is still running during the backups, like an upload
+	eventCtx := coreSetup.ctx.WithContext(history.WithFileEvent(coreSetup.ctx))
+
 	createCoreFile := func(filename string, content []byte) *file.WeblensFileImpl {
-		coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, filename, content)
+		coreFile, err := coreSetup.ctx.FileService.CreateFile(eventCtx, adminHomeDir, filename, content)
 		require.NoError(t, err)
 
 		contents[filename] = content
@@ -86,6 +89,10 @@ func TestBackupFiles(t *testing.T) {
 	unreadablePath := unreadableFile.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Remove(unreadablePath))
 	require.NoError(t, os.Symlink(unreadablePath, unreadablePath))
+
+	// The newest action does not belong to that event
+	_, err = coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "newer-folder")
+	require.NoError(t, err)
 
 	require.Error(t, launchBackup(t, backupSetup).ReadError())
 
@@ -114,6 +121,16 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(restorePath, bytes.Repeat([]byte("x"), len(otherContent)), 0o644))
 
 	launchBackupAndWait(t, backupSetup)
+
+	// The backup misses an action after this, but has more of them than the core
+	for _, fileID := range []string{"only-on-backup-1", "only-on-backup-2"} {
+		require.NoError(t, history.SaveAction(backupSetup.ctx, &history.FileAction{
+			ActionType: history.FileDelete,
+			Filepath:   adminHomeDir.GetPortablePath().Child(fileID, false),
+			FileID:     fileID,
+			TowerID:    coreSetup.ctx.LocalTowerID,
+		}))
+	}
 
 	// An intact restore file is reused, so the content is not needed from the core
 	require.NoError(t, os.Remove(createCoreFile("same-content", fileContent).GetPortablePath().ToAbsolute()))
@@ -144,11 +161,21 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	require.NoError(t, err)
 
 	fileContent := []byte("This is a test file in a folder.")
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "test-file", fileContent)
+	coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "test-file", fileContent)
 	require.NoError(t, err)
 
 	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "empty-file")
 	require.NoError(t, err)
+
+	// The history of another tower is not part of the backup
+	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
+		ActionType: history.FileCreate,
+		Filepath:   folder.GetPortablePath().Child("test-file", false),
+		FileID:     "other-file",
+		ContentID:  "other-content",
+		Timestamp:  time.Now(),
+		TowerID:    "other-tower",
+	}))
 
 	// A file that is only in the history of the core, in a folder that is not, is skipped
 	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
@@ -219,6 +246,7 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupFolder.Child("test-file", false))
 	if assert.NoError(t, err) {
 		assert.True(t, createdFile.Exists())
+		assert.Equal(t, coreFile.ID(), createdFile.ID())
 
 		copiedFileContent, err := createdFile.ReadAll()
 		assert.NoError(t, err)

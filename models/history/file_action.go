@@ -388,6 +388,32 @@ func GetActionsByTowerID(ctx context_mod.DatabaseContext, towerID string) ([]*Fi
 	return actions, nil
 }
 
+// CountActionsByTowerID counts all actions of a tower. Actions with the same key count once.
+func CountActionsByTowerID(ctx context.Context, towerID string) (int, error) {
+	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
+	if err != nil {
+		return 0, err
+	}
+
+	cursor, err := col.Aggregate(ctx, bson.A{
+		bson.M{"$match": bson.M{"towerID": towerID}},
+		bson.M{"$group": bson.M{"_id": bson.M{"fileID": "$fileID", "eventID": "$eventID", "actionType": "$actionType", "destinationPath": "$destinationPath"}}},
+		bson.M{"$count": "count"},
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	var counts []struct{ Count int }
+
+	err = cursor.All(ctx, &counts)
+	if err != nil || len(counts) == 0 {
+		return 0, err
+	}
+
+	return counts[0].Count, nil
+}
+
 // GetActionAtFilepath retrieves the most recent FileAction for a given filepath.
 func GetActionAtFilepath(ctx context.Context, filepath wlfs.Filepath) (*FileAction, error) {
 	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
@@ -531,6 +557,9 @@ func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Ti
 	} else {
 		filter["timestamp"] = bson.M{"$gt": timestamp}
 	}
+
+	// A server that was a backup before also has the history of its core
+	filter["towerID"] = ctx.Value("towerID")
 
 	if len(o.ActionTypes) > 0 {
 		filter["actionType"] = bson.M{"$in": o.ActionTypes}
