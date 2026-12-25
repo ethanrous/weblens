@@ -200,7 +200,7 @@ func IndexDirectory(t *task.Task) {
 	}
 
 	pool.SignalAllQueued()
-	pool.Wait(t)
+	pool.Wait()
 
 	errs := pool.Errors()
 	if len(errs) != 0 {

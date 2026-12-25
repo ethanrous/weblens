@@ -1638,7 +1638,7 @@ func TestPool_Wait(t *testing.T) {
 			}
 
 			pool.SignalAllQueued()
-			pool.Wait(parentTsk)
+			pool.Wait()
 
 			mu.Lock()
 
@@ -1972,7 +1972,7 @@ func TestPool_GetRootPool_NestedPools(t *testing.T) {
 				}
 
 				pool.SignalAllQueued()
-				pool.Wait(tsk)
+				pool.Wait()
 			}
 		}
 
@@ -2402,7 +2402,7 @@ func TestPool_QueuedTaskCancelCompletesPool(t *testing.T) {
 
 			close(release)
 
-			pool.Wait(parentTsk)
+			pool.Wait()
 
 			parentTsk.Success()
 		})

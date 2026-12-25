@@ -122,12 +122,9 @@ func (wp *WorkerPool) NewTaskPool(createdBy *Task) (*Pool, error) {
 	tp := wp.newTaskPoolInternal()
 
 	if createdBy != nil {
-		t := createdBy
-		tp.createdBy = t
+		tp.createdBy = createdBy
 
 		if !createdBy.GetTaskPool().IsGlobal() {
-			tp.createdBy = t
-
 			tp.parentTaskPool = createdBy.GetTaskPool()
 		}
 	}

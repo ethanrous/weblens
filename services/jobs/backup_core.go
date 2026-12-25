@@ -464,7 +464,7 @@ func copyFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 	}
 
 	pool.SignalAllQueued()
-	pool.Wait(tsk)
+	pool.Wait()
 
 	return pool.GetTasks(), nil
 }
