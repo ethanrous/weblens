@@ -178,7 +178,7 @@ func (wp *WorkerPool) GetTasksByJobName(jobName string) []*Task {
 
 	for _, t := range wp.taskMap {
 		if t.JobName() == jobName {
-			return append(ret, t)
+			ret = append(ret, t)
 		}
 	}
 
