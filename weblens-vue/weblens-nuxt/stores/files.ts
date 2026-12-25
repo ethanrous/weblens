@@ -37,6 +37,7 @@ const folderSettingsDefault: FolderSettings = {
 
 const useFilesStore = defineStore('files', () => {
     // External //
+    const router = useRouter()
     const userStore = useUserStore()
     const locationStore = useLocationStore()
     const mediaStore = useMediaStore()
@@ -73,12 +74,8 @@ const useFilesStore = defineStore('files', () => {
 
     watch(
         () => locationStore.activeFolderID,
-        (_, prev) => {
+        () => {
             selectedFiles.value = new Set()
-
-            if (prev) {
-                locationStore.search = ''
-            }
 
             initFolderSettings()
 
@@ -311,6 +308,7 @@ const useFilesStore = defineStore('files', () => {
         },
         {
             watch: [
+                () => locationStore.activeFolderID,
                 () => locationStore.search,
                 searchRecursively,
                 searchWithRegex,
@@ -381,10 +379,12 @@ const useFilesStore = defineStore('files', () => {
         return files.value.findIndex((f) => f.ID() === lastSelectedID.value)
     })
 
+    // While it is typed, a recursive search waits for a submit. One that comes from the URL runs right away.
     watch(
         () => locationStore.search,
-        () => {
-            searchUpToDate.value = !searchRecursively.value || locationStore.search.trim() === ''
+        (search) => {
+            searchUpToDate.value =
+                !searchRecursively.value || search.trim() === '' || search === router.currentRoute.value.query.search
         },
     )
 
