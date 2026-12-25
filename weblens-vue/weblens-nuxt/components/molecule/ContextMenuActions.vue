@@ -106,7 +106,7 @@
         </WeblensButton>
 
         <WeblensButton
-            v-if="targetIsActiveFolder"
+            v-if="targetIsActiveFolder && targetFile?.CanViewHistory()"
             label="Folder History"
             fill-width
             @click.stop="
