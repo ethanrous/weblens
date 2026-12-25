@@ -32,7 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - name: Pull mongo image in the background
+        run: docker pull -q mongodb/mongodb-atlas-local:8.2.5 >/dev/null 2>&1 &
 
       - uses: ./.github/actions/setup-go
 
@@ -46,11 +47,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Run Tests
-        run: |
-          # Restart docker to fix networking bug...
-          sudo systemctl restart docker
-
-          ./scripts/test-weblens.bash
+        run: ./scripts/test-weblens.bash
 
       - name: Upload test report
         if: always()
@@ -110,7 +107,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - name: Pull mongo image in the background
+        run: docker pull -q mongodb/mongodb-atlas-local:8.2.5 >/dev/null 2>&1 &
 
       - uses: ./.github/actions/setup-go
 
@@ -124,13 +122,8 @@ jobs:
         working-directory: weblens-vue/weblens-nuxt
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Preload mongo image
-        run: docker pull mongodb/mongodb-atlas-local:8.2.5
-
       - name: Run E2E tests
         run: |
-          sudo systemctl restart docker
-
           export WEBLENS_VERBOSE=true
 
           ./scripts/test-playwright.bash
@@ -153,8 +146,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
-
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -165,18 +156,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: GoGoGadgetDocker
-        run: |
-          sudo systemctl restart docker
-
-          ./scripts/gogogadgetdocker.bash -s -t devel -a amd64
-
-          REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker tag ghcr.io/ethanrous/weblens:devel ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
+        run: ./scripts/gogogadgetdocker.bash -s -t devel -a amd64 --extras "${{ github.event_name == 'pull_request' && '--output=type=cacheonly' || '' }}"
 
       - name: Push image
         if: github.event_name != 'pull_request'
         run: |
           REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
+          docker tag ghcr.io/ethanrous/weblens:devel ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
           docker push ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
 
           echo "Built and pushed image:" >> $GITHUB_STEP_SUMMARY
