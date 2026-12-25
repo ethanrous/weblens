@@ -201,7 +201,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
@@ -213,17 +213,19 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build embed image
-        run: |
-          sudo systemctl restart docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/embed.Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ghcr.io/ethanrous/weblens_embed:devel-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          # Written by image-build.yml on main.
+          cache-from: type=gha,scope=embed
 
-          REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker build -f docker/embed.Dockerfile -t ghcr.io/ethanrous/weblens_embed:devel-$REF-$GITHUB_SHA .
-
-      - name: Push embed image
+      - name: Show pushed embed image
         if: github.event_name != 'pull_request'
         run: |
           REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker push ghcr.io/ethanrous/weblens_embed:devel-$REF-$GITHUB_SHA
 
           echo "Built and pushed embed image:" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
