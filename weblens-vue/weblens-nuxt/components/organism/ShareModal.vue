@@ -76,7 +76,7 @@ import UserSearch from '../molecule/UserSearch.vue'
 import CopyBox from '../molecule/CopyBox.vue'
 import { onClickOutside } from '@vueuse/core'
 import Table from '../atom/Table.vue'
-import type { UserInfo } from '@ethanrous/weblens-api'
+import type { PermissionsParams, UserInfo } from '@ethanrous/weblens-api'
 import { TableType, type TableColumn, type TableColumns, type TableRow } from '~/types/table'
 import { UNAUTHENTICATED_USER_NAME } from '~/types/user'
 
@@ -101,6 +101,35 @@ const { data: share, refresh: refreshShare } = useAsyncData(
     { deep: false, watch: [() => props.file.ID()] },
 )
 
+let lastChange: Promise<unknown> = Promise.resolve()
+
+// Runs changes one at a time, so each one builds on the server's response to the previous one.
+function queueChange(change: () => Promise<unknown>) {
+    const result = lastChange.then(change).finally(() => refreshShare())
+    lastChange = result.catch(() => {})
+
+    return result
+}
+
+async function getOrCreateShare() {
+    return (await props.file.GetShare()) ?? (await props.file.Share())
+}
+
+function permissionCell(username: string, permission: keyof PermissionsParams, disabled?: boolean): TableColumn {
+    return {
+        tableType: TableType.Checkbox,
+        checked: share.value?.permissions[username]?.[permission] ?? false,
+        disabled,
+        onchanged: (checked: boolean) =>
+            queueChange(async () =>
+                share.value?.updateAccessorPerms(username, {
+                    ...share.value.permissions[username],
+                    [permission]: checked,
+                }),
+            ),
+    }
+}
+
 const accessors = computed<TableColumns>(() => {
     if (!share.value) {
         return []
@@ -111,54 +140,15 @@ const accessors = computed<TableColumns>(() => {
             tableType: TableType.Text,
             text: u.username,
         },
-        canDownload: {
-            tableType: TableType.Checkbox,
-            checked: share.value?.permissions[u.username]?.canDownload ?? false,
-            onchanged: async (c: boolean) => {
-                if (!share.value) return
-                await share.value.updateAccessorPerms(u.username, {
-                    ...share.value?.permissions[u.username],
-                    canDownload: c,
-                })
-
-                await refreshShare()
-            },
-        },
-        canEdit: {
-            tableType: TableType.Checkbox,
-            checked: share.value?.permissions[u.username]?.canEdit ?? false,
-            onchanged: async (c: boolean) => {
-                if (!share.value) return
-                await share.value.updateAccessorPerms(u.username, {
-                    ...share.value?.permissions[u.username],
-                    canEdit: c,
-                })
-
-                await refreshShare()
-            },
-        },
-        canDelete: {
-            tableType: TableType.Checkbox,
-            checked: share.value?.permissions[u.username]?.canDelete ?? false,
-            onchanged: async (c: boolean) => {
-                if (!share.value) return
-                await share.value.updateAccessorPerms(u.username, {
-                    ...share.value?.permissions[u.username],
-                    canDelete: c,
-                })
-
-                await refreshShare()
-            },
-        },
+        canDownload: permissionCell(u.username, 'canDownload'),
+        canEdit: permissionCell(u.username, 'canEdit'),
+        canDelete: permissionCell(u.username, 'canDelete'),
         unshare: {
             flavor: 'danger',
             tableType: TableType.Button,
             icon: IconUserOff,
             onClick: async () => {
-                if (!share.value) return
-                await share.value.removeAccessor(u.username)
-
-                await refreshShare()
+                await queueChange(async () => share.value?.removeAccessor(u.username))
             },
         },
     }))
@@ -181,77 +171,28 @@ const rows = computed<TableRow[]>(() => {
 })
 
 const publicShareRows = computed<TableRow[]>(() => {
+    const isPublic = share.value?.IsPublic() ?? false
+
     return [
         {
             public: {
                 tableType: TableType.Button,
-                label: share.value?.IsPublic() ? 'Public' : 'Private',
-                type: share.value?.IsPublic() ? 'default' : 'outline',
-                icon: share.value?.IsPublic() ? IconLockOpen : IconLock,
+                label: isPublic ? 'Public' : 'Private',
+                type: isPublic ? 'default' : 'outline',
+                icon: isPublic ? IconLockOpen : IconLock,
                 onClick: async () => {
-                    let sh = share.value
-                    if (!sh) {
-                        sh = await props.file.Share()
-                    }
-
-                    await sh.toggleIsPublic()
-                    await refreshShare()
+                    await queueChange(async () => (await getOrCreateShare()).toggleIsPublic())
                 },
             },
-            canViewFiles: {
-                tableType: TableType.Checkbox,
-                checked: share.value?.permissions?.[UNAUTHENTICATED_USER_NAME]?.canView ?? false,
-                disabled: !share.value?.IsPublic(),
-                onchanged: async (c: boolean) => {
-                    if (!share.value) return
-                    await share.value.updateAccessorPerms(UNAUTHENTICATED_USER_NAME, {
-                        ...share.value?.permissions?.[UNAUTHENTICATED_USER_NAME],
-                        canView: c,
-                    })
-
-                    await refreshShare()
-                },
-            },
-            canDownload: {
-                tableType: TableType.Checkbox,
-                checked: share.value?.permissions?.[UNAUTHENTICATED_USER_NAME]?.canDownload ?? false,
-                disabled: !share.value?.IsPublic(),
-                onchanged: async (c: boolean) => {
-                    if (!share.value) return
-                    await share.value.updateAccessorPerms(UNAUTHENTICATED_USER_NAME, {
-                        ...share.value?.permissions?.[UNAUTHENTICATED_USER_NAME],
-                        canDownload: c,
-                    })
-
-                    await refreshShare()
-                },
-            },
-            canEdit: {
-                tableType: TableType.Checkbox,
-                checked: share.value?.permissions?.[UNAUTHENTICATED_USER_NAME]?.canEdit ?? false,
-                disabled: !share.value?.IsPublic(),
-                onchanged: async (c: boolean) => {
-                    if (!share.value) return
-                    await share.value.updateAccessorPerms(UNAUTHENTICATED_USER_NAME, {
-                        ...share.value?.permissions?.[UNAUTHENTICATED_USER_NAME],
-                        canEdit: c,
-                    })
-
-                    await refreshShare()
-                },
-            },
+            canViewFiles: permissionCell(UNAUTHENTICATED_USER_NAME, 'canView', !isPublic),
+            canDownload: permissionCell(UNAUTHENTICATED_USER_NAME, 'canDownload', !isPublic),
+            canEdit: permissionCell(UNAUTHENTICATED_USER_NAME, 'canEdit', !isPublic),
         },
     ]
 })
 
 async function addAccessor(user: UserInfo) {
-    let sh = share.value
-    if (!sh) {
-        sh = await props.file.Share()
-    }
-
-    await sh.addAccessor(user.username)
-    await refreshShare()
+    await queueChange(async () => (await getOrCreateShare()).addAccessor(user.username))
 }
 
 function excludeFn(u: UserInfo) {
@@ -268,7 +209,6 @@ async function deleteShare() {
         return
     }
 
-    await props.file.DeleteShare()
-    await refreshShare()
+    await queueChange(() => props.file.DeleteShare())
 }
 </script>

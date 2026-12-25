@@ -11,11 +11,7 @@
                 type="checkbox"
                 :class="{ 'inp-cbx': true }"
                 :checked="checked"
-                @change="
-                    (e) => {
-                        emit('checked:changed', (e.target as HTMLInputElement).checked)
-                    }
-                "
+                @change="handleChange"
             />
             <label
                 class="cbx"
@@ -44,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
+const props = defineProps<{
     checked: boolean
     label?: string
     disabled?: boolean
@@ -55,6 +51,14 @@ const emit = defineEmits<{
 }>()
 
 const id = useId()
+
+function handleChange(e: Event) {
+    const input = e.target as HTMLInputElement
+    emit('checked:changed', input.checked)
+
+    // The box shows the prop, so it only flips once the parent accepts the change.
+    input.checked = props.checked
+}
 </script>
 
 <style scoped>

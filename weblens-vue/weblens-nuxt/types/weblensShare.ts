@@ -59,13 +59,9 @@ export default class WeblensShare implements ShareInfo {
         }
     }
 
-    private async updateShare(newInfo?: Partial<ShareInfo>) {
-        if (!newInfo) {
-            const res = await useWeblensAPI().SharesAPI.updateFileShare(this.shareID, this.info)
-            newInfo = res.data
-        }
-
-        this.assign(newInfo)
+    private async updateShare(changes: Partial<ShareInfo>) {
+        const res = await useWeblensAPI().SharesAPI.updateFileShare(this.shareID, { ...this.info, ...changes })
+        this.assign(res.data)
     }
 
     public ID(): string {
@@ -128,7 +124,7 @@ export default class WeblensShare implements ShareInfo {
             return
         }
 
-        await this.updateShare(newInfo)
+        this.assign(newInfo)
     }
 
     public async removeAccessor(username: string) {
@@ -138,12 +134,12 @@ export default class WeblensShare implements ShareInfo {
             return
         }
 
-        await this.updateShare(newInfo)
+        this.assign(newInfo)
     }
 
     public async updateAccessorPerms(user: string, perms: PermissionsParams) {
         const newShare = await useWeblensAPI().SharesAPI.updateShareAccessorPermissions(this.shareID, user, perms)
-        await this.updateShare(newShare.data)
+        this.assign(newShare.data)
     }
 
     public async toggleIsPublic() {
@@ -155,8 +151,7 @@ export default class WeblensShare implements ShareInfo {
             return
         }
 
-        this._public = isPublic
-        await this.updateShare()
+        await this.updateShare({ public: isPublic })
     }
 
     public async toggleTimelineOnly() {
@@ -168,7 +163,6 @@ export default class WeblensShare implements ShareInfo {
             return
         }
 
-        this.timelineOnly = timelineOnly
-        await this.updateShare()
+        await this.updateShare({ timelineOnly })
     }
 }
