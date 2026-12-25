@@ -148,6 +148,19 @@ func TestClientConnect(t *testing.T) {
 	})
 }
 
+func TestNewFileNotification_Move(t *testing.T) {
+	info := wlstructs.FileInfo{ID: "file", ParentID: "new-folder", PortablePath: "USERS:user/new-folder/file"}
+
+	notifs := notify.NewFileNotification(t.Context(), info, websocket_mod.FileUpdatedEvent, notify.FileNotificationOptions{PreMoveParentID: "old-folder"})
+
+	contents := make(map[string]any, len(notifs))
+	for _, notif := range notifs {
+		contents[notif.SubscribeKey] = notif.Content["fileInfo"]
+	}
+
+	assert.Equal(t, map[string]any{"old-folder": wlstructs.FileInfo{ID: "file"}, "file": info, "new-folder": info}, contents)
+}
+
 func TestClientSubscribe(t *testing.T) {
 	t.Parallel()
 	appCtx := ctxservice.NewTestContext(t.Context())
