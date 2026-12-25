@@ -1,10 +1,11 @@
 import type { AxiosProgressEvent } from 'axios'
 
-import type { FileUploadMetadata } from '~/types/uploadTypes'
+import type { FileUploadMetadata, UploadInfo } from '~/types/uploadTypes'
 import { useWeblensAPI } from './AllApi'
 import type { NewFileParams } from '@ethanrous/weblens-api'
 
 const MAX_RETRIES = 5
+const MAX_CHUNK_BYTES = 25600000
 const FIRST_CHUNK_BYTES = 1_000_000
 const TARGET_CHUNK_MS = 10_000
 
@@ -98,7 +99,7 @@ async function pushChunkNew(
         // A proxy can hold a chunk until it is complete, so a chunk must not take long to send.
         chunkSize: Math.min(
             Math.ceil(chunkSize * Math.min(3, TARGET_CHUNK_MS / (performance.now() - startTime))),
-            useUploadStore().uploadChunkSize,
+            MAX_CHUNK_BYTES,
         ),
     }
 }
@@ -109,39 +110,26 @@ function queueChunksNew(
     localUploadID: string,
     shareID: string,
 ) {
-    useUploadStore().uploadTaskQueue.runWithNext<ChunkUploadContext>({
-        groupID: localUploadID,
-        getNext: (ctx) => {
-            if (uploadMeta.finished) {
-                return
-            }
+    useUploadStore().uploadTaskQueue.addTask(localUploadID, async () => {
+        let ctx: ChunkUploadContext = { soFar: 0, retriesRemaining: MAX_RETRIES, chunkSize: FIRST_CHUNK_BYTES }
 
-            const chunkSize = ctx.chunkSize
-            const chunkHighByte =
-                ctx.soFar + chunkSize >= uploadMeta.file.size ? uploadMeta.file.size : ctx.soFar + chunkSize
-
-            return async () => {
-                return pushChunkNew(
+        try {
+            while (!uploadMeta.finished) {
+                ctx = await pushChunkNew(
                     serverUploadID,
                     localUploadID,
                     shareID,
                     uploadMeta,
-                    chunkSize,
+                    ctx.chunkSize,
                     ctx.soFar,
-                    chunkHighByte,
+                    Math.min(ctx.soFar + ctx.chunkSize, uploadMeta.file.size),
                     ctx.retriesRemaining,
                 )
             }
-        },
-        initCtx: {
-            soFar: 0,
-            retriesRemaining: MAX_RETRIES,
-            chunkSize: FIRST_CHUNK_BYTES,
-        },
-        onFailure: (err) => {
+        } catch (err) {
             console.error(`Failed to upload chunk for ${uploadMeta.file.name}:`, err)
             useUploadStore().failUpload(localUploadID, err)
-        },
+        }
     })
 }
 
@@ -161,24 +149,11 @@ async function startServerUpload(rootFolderID: string, shareID: string): Promise
     return res.data.uploadID
 }
 
-async function upload(
-    filesMeta: FileUploadMetadata[],
-    isPublic: boolean,
-    rootFolderID: string,
-    shareID: string,
-    localUploadID: string,
-) {
-    if (isPublic && !shareID) {
-        throw new Error('Cannot do public upload without shareID')
-    }
-
-    filesMeta = filesMeta.filter((meta) => !meta.file.name.startsWith('.'))
-
+async function upload(filesMeta: FileUploadMetadata[], rootFolderID: string, shareID: string, localUploadID: string) {
     // A file that cannot be read fails here, before the server knows about the upload.
     await Promise.all(filesMeta.map(({ file }) => file.slice(0, 1).arrayBuffer()))
 
     const serverUploadID = await startServerUpload(rootFolderID, shareID)
-    useUploadStore().setServerUpload(localUploadID, serverUploadID)
 
     const newFiles: NewFileParams[] = filesMeta.map((v) => ({
         parentFolderID: v.parentID,
@@ -230,8 +205,6 @@ async function createFolder(parentFolderID: string, newFolderName: string, share
 async function addDir(
     fsEntry: FileSystemEntry,
     parentFolderID: string,
-    rootFolderID: string,
-    isPublic: boolean,
     shareID: string,
 ): Promise<FileUploadMetadata[]> {
     if (fsEntry.isDirectory) {
@@ -241,31 +214,55 @@ async function addDir(
         return (
             await Promise.all(
                 allEntries.map((entry) => {
-                    return addDir(entry, folderID, rootFolderID, isPublic, shareID)
+                    return addDir(entry, folderID, shareID)
                 }),
             )
         ).flat()
+    } else if (fsEntry.name.startsWith('.')) {
+        return []
     } else {
-        if (fsEntry.name.startsWith('.')) {
-            return []
-        }
-        const e: FileUploadMetadata = {
-            file: await new Promise<File>((resolve, reject) => (fsEntry as FileSystemFileEntry).file(resolve, reject)),
-            uploadID: '',
-            parentID: parentFolderID,
-            chunks: {},
-            isTopLevel: parentFolderID === rootFolderID,
-        }
-        return [e]
+        const file = await new Promise<File>((resolve, reject) =>
+            (fsEntry as FileSystemFileEntry).file(resolve, reject),
+        )
+
+        return [{ file, parentID: parentFolderID, chunks: {} }]
     }
 }
 
-export async function HandleDrop(
-    items: DataTransferItemList,
+// Adds an upload to the panel and sends its files as soon as the queue gets to it.
+function queueUpload(
+    name: string,
+    type: UploadInfo['type'],
+    getFiles: () => Promise<FileUploadMetadata[]>,
     rootFolderID: string,
-    isPublic: boolean,
     shareID: string,
 ) {
+    const uploadStore = useUploadStore()
+    const localUploadID = window.crypto.randomUUID()
+
+    uploadStore.startUpload({ localUploadID, name, type })
+
+    uploadStore.uploadTaskQueue.addTask(localUploadID, async () => {
+        try {
+            const files = await getFiles()
+
+            if (files.length === 0) {
+                if (type === 'file') {
+                    throw new Error('Hidden files are not uploaded')
+                }
+
+                uploadStore.finishUpload(localUploadID)
+                return
+            }
+
+            await upload(files, rootFolderID, shareID, localUploadID)
+        } catch (err) {
+            uploadStore.failUpload(localUploadID, err)
+        }
+    })
+}
+
+export function HandleDrop(items: DataTransferItemList, rootFolderID: string, shareID: string) {
     if (!items || items.length === 0) {
         console.error('No items to upload')
         return
@@ -280,38 +277,15 @@ export async function HandleDrop(
         return
     }
 
-    const uploads = files.map((file) => {
-        const localUploadID = window.crypto.randomUUID()
-
-        return useUploadStore().startUpload({
-            localUploadID: localUploadID,
-            name: file.name,
-            type: file.isDirectory ? 'folder' : 'file',
-        })
-    })
-
     // The server ends an upload when all of its files are complete, so each item gets its own.
-    for (const [index, file] of files.entries()) {
-        const { localUploadID } = uploads[index]!
-
-        await useUploadStore().uploadTaskQueue.addTask(localUploadID, async () => {
-            try {
-                const uploadFiles = await addDir(file, rootFolderID, rootFolderID, isPublic, shareID)
-
-                if (uploadFiles.length === 0) {
-                    if (!file.isDirectory) {
-                        throw new Error('Hidden files are not uploaded')
-                    }
-
-                    useUploadStore().finishUpload(localUploadID)
-                    return
-                }
-
-                await upload(uploadFiles, isPublic, rootFolderID, shareID, localUploadID)
-            } catch (err) {
-                useUploadStore().failUpload(localUploadID, err)
-            }
-        })
+    for (const file of files) {
+        queueUpload(
+            file.name,
+            file.isDirectory ? 'folder' : 'file',
+            () => addDir(file, rootFolderID, shareID),
+            rootFolderID,
+            shareID,
+        )
     }
 }
 
@@ -334,19 +308,15 @@ async function createParentFolders(
             folderIDs.set(folderPath, parentID)
         }
 
-        uploads.push({
-            file: file,
-            parentID: parentID,
-            chunks: {},
-            isTopLevel: parentID === rootFolderID,
-            uploadID: '',
-        })
+        if (!file.name.startsWith('.')) {
+            uploads.push({ file, parentID, chunks: {} })
+        }
     }
 
     return uploads
 }
 
-export async function HandleFileSelect(files: FileList, rootFolderID: string, isPublic: boolean, shareID: string) {
+export function HandleFileSelect(files: FileList, rootFolderID: string, shareID: string) {
     if (!files || files.length === 0) {
         console.error('No files selected for upload')
         return
@@ -359,20 +329,6 @@ export async function HandleFileSelect(files: FileList, rootFolderID: string, is
         : allFiles.map((file) => ({ name: file.name, type: 'file' as const, files: [file] }))
 
     for (const { name, type, files } of items) {
-        const localUploadID = window.crypto.randomUUID()
-
-        useUploadStore().startUpload({ localUploadID, name, type })
-
-        await useUploadStore().uploadTaskQueue.addTask(localUploadID, async () => {
-            try {
-                const uploads = await createParentFolders(files, rootFolderID, shareID)
-
-                await upload(uploads, isPublic, rootFolderID, shareID, localUploadID)
-            } catch (err) {
-                useUploadStore().failUpload(localUploadID, err)
-            }
-        })
+        queueUpload(name, type, () => createParentFolders(files, rootFolderID, shareID), rootFolderID, shareID)
     }
 }
-
-export default upload
