@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
@@ -164,6 +165,42 @@ func TestImportMediaFromFile_Video(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.wantMs, m.Duration)
 			require.Equal(t, []int{640, 480}, []int{m.Width, m.Height})
+		})
+	}
+
+	tagTests := []struct {
+		name         string
+		tags         string
+		wantDate     time.Time
+		wantLocation [2]float64
+	}{
+		{
+			"local recording date before container date",
+			`"com.apple.quicktime.creationdate": "2023-03-06T12:37:39-0500", "creation_time": "2024-05-06T07:08:09.000000Z", "com.apple.quicktime.location.ISO6709": "+44.1478-072.9162+1007.463/"`,
+			time.Date(2023, 3, 6, 17, 37, 39, 0, time.UTC),
+			[2]float64{44.1478, -72.9162},
+		},
+		{
+			"container date",
+			`"creation_time": "2024-05-06T07:08:09.000000Z"`,
+			time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC),
+			[2]float64{},
+		},
+		{
+			"clock not set",
+			`"creation_time": "1904-01-01T00:00:00.000000Z", "location": "+52.5200+013.4050/"`,
+			f.ModTime(),
+			[2]float64{52.52, 13.405},
+		},
+	}
+	for _, tt := range tagTests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubCommand("ffprobe", `{"streams": [`+videoStream+`], "format": {"duration": "1.000000", "tags": {`+tt.tags+`}}}`)
+
+			m, err := media_service.ImportMediaFromFile(appCtx, f)
+			require.NoError(t, err)
+			require.WithinDuration(t, tt.wantDate, m.CreateDate, 0)
+			require.Equal(t, tt.wantLocation, m.Location)
 		})
 	}
 }
