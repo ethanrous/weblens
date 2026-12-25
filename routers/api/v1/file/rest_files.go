@@ -1054,39 +1054,6 @@ func MoveFiles(ctx context_service.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
-// UnTrashFiles godoc
-//
-//	@ID			UnTrashFiles
-//
-//	@Security	SessionAuth
-//
-//	@Summary	Move a list of files out of the trash, structsoring them to where they were before
-//	@Tags		Files
-//	@Param		request	body	wlstructs.FilesListParams	true	"Un-trash files request body"
-//	@Success	200
-//	@Failure	401
-//	@Failure	404
-//	@Failure	500
-//	@Router		/files/untrash [patch]
-func UnTrashFiles(ctx context_service.RequestContext) {
-	params, err := netwrk.ReadRequestBody[wlstructs.FilesListParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
-	files, err := auth.RequireFileAccess(ctx, params.FileIDs, share_model.SharePermissionEdit)
-	if err != nil {
-		return
-	}
-
-	err = ctx.FileService.ReturnFilesFromTrash(ctx, files)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "Failed to un-trash files"))
-	}
-
-	ctx.Status(http.StatusOK)
-}
-
 // DeleteFiles godoc
 //
 //	@ID			DeleteFiles

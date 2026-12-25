@@ -366,45 +366,6 @@
                 }
             }
         },
-        "/files/untrash": {
-            "patch": {
-                "security": [
-                    {
-                        "SessionAuth": []
-                    }
-                ],
-                "tags": [
-                    "Files"
-                ],
-                "summary": "Move a list of files out of the trash, structsoring them to where they were before",
-                "operationId": "UnTrashFiles",
-                "parameters": [
-                    {
-                        "description": "Un-trash files request body",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/FilesListParams"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK"
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "404": {
-                        "description": "Not Found"
-                    },
-                    "500": {
-                        "description": "Internal Server Error"
-                    }
-                }
-            }
-        },
         "/files/{fileID}": {
             "get": {
                 "security": [

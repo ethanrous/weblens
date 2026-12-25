@@ -49,9 +49,6 @@ type Service interface {
 	// RenameFile renames a file
 	RenameFile(ctx context.Context, file *WeblensFileImpl, newName string) error
 
-	// ReturnFilesFromTrash restores files from the trash
-	ReturnFilesFromTrash(ctx context.Context, trashFiles []*WeblensFileImpl) error
-
 	// DeleteFiles permanently deletes files
 	DeleteFiles(ctx context.Context, files ...*WeblensFileImpl) error
 

@@ -198,17 +198,6 @@ func Test_openapi_FilesAPIService(t *testing.T) {
 
 	})
 
-	t.Run("Test FilesAPIService UnTrashFiles", func(t *testing.T) {
-
-		t.Skip("skip test")  // remove to run test
-
-		httpRes, err := apiClient.FilesAPI.UnTrashFiles(context.Background()).Execute()
-
-		require.Nil(t, err)
-		assert.Equal(t, 200, httpRes.StatusCode)
-
-	})
-
 	t.Run("Test FilesAPIService UpdateFile", func(t *testing.T) {
 
 		t.Skip("skip test")  // remove to run test

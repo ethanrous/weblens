@@ -19,7 +19,6 @@ Method | HTTP request | Description
 [**RestoreFiles**](FilesAPI.md#RestoreFiles) | **Post** /files/restore | Restore files from some time in the past
 [**SearchFiles**](FilesAPI.md#SearchFiles) | **Get** /files/search | Search for files by filename or content
 [**StartUpload**](FilesAPI.md#StartUpload) | **Post** /upload | Begin a new upload task
-[**UnTrashFiles**](FilesAPI.md#UnTrashFiles) | **Patch** /files/untrash | Move a list of files out of the trash, structsoring them to where they were before
 [**UpdateFile**](FilesAPI.md#UpdateFile) | **Patch** /files/{fileID} | Update a File
 [**UploadFileChunk**](FilesAPI.md#UploadFileChunk) | **Put** /upload/{uploadID}/file/{fileID} | Add a chunk to a file upload
 
@@ -1033,68 +1032,6 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: */*
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
-[[Back to Model list]](../README.md#documentation-for-models)
-[[Back to README]](../README.md)
-
-
-## UnTrashFiles
-
-> UnTrashFiles(ctx).Request(request).Execute()
-
-Move a list of files out of the trash, structsoring them to where they were before
-
-### Example
-
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"os"
-	openapiclient "github.com/ethanrous/weblens/api"
-)
-
-func main() {
-	request := *openapiclient.NewFilesListParams() // FilesListParams | Un-trash files request body
-
-	configuration := openapiclient.NewConfiguration()
-	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.FilesAPI.UnTrashFiles(context.Background()).Request(request).Execute()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error when calling `FilesAPI.UnTrashFiles``: %v\n", err)
-		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
-	}
-}
-```
-
-### Path Parameters
-
-
-
-### Other Parameters
-
-Other parameters are passed through a pointer to a apiUnTrashFilesRequest struct via the builder pattern
-
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **request** | [**FilesListParams**](FilesListParams.md) | Un-trash files request body | 
-
-### Return type
-
- (empty response body)
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
-- **Content-Type**: Not defined
-- **Accept**: Not defined
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
 [[Back to Model list]](../README.md#documentation-for-models)

@@ -261,57 +261,6 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 	return dir, nil
 }
 
-// ReturnFilesFromTrash moves files from the trash back to their previous locations.
-func (fs *ServiceImpl) ReturnFilesFromTrash(_ context.Context, trashFiles []*file_model.WeblensFileImpl) error { //nolint:revive
-	// trash := trashFiles[0].GetParent()
-	// trashPath := trash.GetPortablePath().ToPortable()
-	//
-	// event := journal.NewEvent()
-	//
-	// for _, trashEntry := range trashFiles {
-	// 	// preFile := trashEntry.Freeze()
-	//
-	// 	if !fs.IsFileInTrash(trashEntry) {
-	// 		return errors.Errorf("cannot return file from trash, file is not in trash")
-	// 	}
-	//
-	// 	acns := journal.Get(trashEntry.ID()).Actions
-	// 	if len(acns) < 2 || !strings.HasPrefix(acns[len(acns)-1].DestinationPath, trashPath) {
-	// 		return errors.Errorf("cannot return file from trash, journal does not have trash destination")
-	// 	}
-	//
-	// 	justBeforeTrash := acns[len(acns)-2]
-	// 	oldParent := tree.Get(justBeforeTrash.ParentID)
-	// 	if oldParent == nil {
-	// 		owner, err := fs.GetFileOwner(ctx, trashEntry)
-	// 		if err != nil {
-	// 			return err
-	// 		}
-	// 		oldParent = tree.Get(owner.HomeID)
-	// 	}
-	//
-	// 	portablePath, err := file_system.ParsePortable(justBeforeTrash.DestinationPath)
-	// 	if err != nil {
-	// 		return err
-	// 	}
-	// 	_, err = tree.Move(trashEntry, oldParent, portablePath.Filename(), false, event)
-	//
-	// 	if err != nil {
-	// 		return err
-	// 	}
-	// }
-	//
-	// err := fs.ResizeUp(ctx, trash, event)
-	// if err != nil {
-	// 	return err
-	// }
-	//
-	// journal.LogEvent(event)
-	//
-	// return nil
-	return wlerrors.New("not implemented")
-}
-
 // MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other moves into the folder.
 func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
 	for _, file := range files {

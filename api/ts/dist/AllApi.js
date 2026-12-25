@@ -957,34 +957,6 @@ var FilesApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles: async (request, options = {}) => {
-      assertParamExists("unTrashFiles", "request", request);
-      const localVarPath = `/files/untrash`;
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-      let baseOptions;
-      if (configuration) {
-        baseOptions = configuration.baseOptions;
-      }
-      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "PATCH" }, baseOptions), options);
-      const localVarHeaderParameter = {};
-      const localVarQueryParameter = {};
-      localVarHeaderParameter["Content-Type"] = "application/json";
-      setSearchParams(localVarUrlObj, localVarQueryParameter);
-      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
-      localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration);
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions
-      };
-    },
-    /**
-     * 
      * @summary Update a File
      * @param {string} fileID File ID
      * @param {UpdateFileParams} request Update file request body
@@ -1301,20 +1273,6 @@ var FilesApiFp = function(configuration) {
     },
     /**
      * 
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async unTrashFiles(request, options) {
-      var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.unTrashFiles(request, options);
-      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
-      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FilesApi.unTrashFiles"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
-      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-    },
-    /**
-     * 
      * @summary Update a File
      * @param {string} fileID File ID
      * @param {UpdateFileParams} request Update file request body
@@ -1526,16 +1484,6 @@ var FilesApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles(request, options) {
-      return localVarFp.unTrashFiles(request, options).then((request2) => request2(axios, basePath));
-    },
-    /**
-     * 
      * @summary Update a File
      * @param {string} fileID File ID
      * @param {UpdateFileParams} request Update file request body
@@ -1734,16 +1682,6 @@ var FilesApi = class extends BaseAPI {
    */
   startUpload(request, shareID, options) {
     return FilesApiFp(this.configuration).startUpload(request, shareID, options).then((request2) => request2(this.axios, this.basePath));
-  }
-  /**
-   * 
-   * @summary Move a list of files out of the trash, structsoring them to where they were before
-   * @param {FilesListParams} request Un-trash files request body
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  unTrashFiles(request, options) {
-    return FilesApiFp(this.configuration).unTrashFiles(request, options).then((request2) => request2(this.axios, this.basePath));
   }
   /**
    * 

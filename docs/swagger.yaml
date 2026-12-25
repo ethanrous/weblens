@@ -1251,31 +1251,6 @@ paths:
       summary: Get files shared with the logged in user
       tags:
       - Files
-  /files/untrash:
-    patch:
-      operationId: UnTrashFiles
-      parameters:
-      - description: Un-trash files request body
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/FilesListParams'
-      responses:
-        "200":
-          description: OK
-        "401":
-          description: Unauthorized
-        "404":
-          description: Not Found
-        "500":
-          description: Internal Server Error
-      security:
-      - SessionAuth: []
-      summary: Move a list of files out of the trash, structsoring them to where they
-        were before
-      tags:
-      - Files
   /flags:
     get:
       operationId: GetFlags

@@ -98,7 +98,6 @@ Class | Method | HTTP request | Description
 *FilesAPI* | [**RestoreFiles**](docs/FilesAPI.md#restorefiles) | **Post** /files/restore | Restore files from some time in the past
 *FilesAPI* | [**SearchFiles**](docs/FilesAPI.md#searchfiles) | **Get** /files/search | Search for files by filename or content
 *FilesAPI* | [**StartUpload**](docs/FilesAPI.md#startupload) | **Post** /upload | Begin a new upload task
-*FilesAPI* | [**UnTrashFiles**](docs/FilesAPI.md#untrashfiles) | **Patch** /files/untrash | Move a list of files out of the trash, structsoring them to where they were before
 *FilesAPI* | [**UpdateFile**](docs/FilesAPI.md#updatefile) | **Patch** /files/{fileID} | Update a File
 *FilesAPI* | [**UploadFileChunk**](docs/FilesAPI.md#uploadfilechunk) | **Put** /upload/{uploadID}/file/{fileID} | Add a chunk to a file upload
 *FolderAPI* | [**CreateFolder**](docs/FolderAPI.md#createfolder) | **Post** /folder | Create a new folder

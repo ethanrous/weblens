@@ -880,14 +880,6 @@ declare const FilesApiAxiosParamCreator: (configuration?: Configuration) => {
     startUpload: (request: NewUploadParams, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles: (request: FilesListParams, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
-    /**
-     *
      * @summary Update a File
      * @param {string} fileID File ID
      * @param {UpdateFileParams} request Update file request body
@@ -1055,14 +1047,6 @@ declare const FilesApiFp: (configuration?: Configuration) => {
      * @throws {RequiredError}
      */
     startUpload(request: NewUploadParams, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<NewUploadInfo>>;
-    /**
-     *
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles(request: FilesListParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
      *
      * @summary Update a File
@@ -1234,14 +1218,6 @@ declare const FilesApiFactory: (configuration?: Configuration, basePath?: string
     startUpload(request: NewUploadParams, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<NewUploadInfo>;
     /**
      *
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles(request: FilesListParams, options?: RawAxiosRequestConfig): AxiosPromise<void>;
-    /**
-     *
      * @summary Update a File
      * @param {string} fileID File ID
      * @param {UpdateFileParams} request Update file request body
@@ -1409,14 +1385,6 @@ declare class FilesApi extends BaseAPI {
      * @throws {RequiredError}
      */
     startUpload(request: NewUploadParams, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<NewUploadInfo, any, {}>>;
-    /**
-     *
-     * @summary Move a list of files out of the trash, structsoring them to where they were before
-     * @param {FilesListParams} request Un-trash files request body
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    unTrashFiles(request: FilesListParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
      *
      * @summary Update a File
