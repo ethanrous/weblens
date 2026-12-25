@@ -99,26 +99,30 @@ func TestIsCached(t *testing.T) {
 }
 
 func TestImportMediaFromFile(t *testing.T) {
-	appCtx, thumbsDir := newMediaTestContext(t)
-	f := copyFixtureToUsersTree(t, "DSC08113.jpg", "DSC08113.jpg")
+	for _, fixture := range []string{"DSC08113.jpg", "wide.png", "tall.png"} {
+		t.Run(fixture, func(t *testing.T) {
+			appCtx, thumbsDir := newMediaTestContext(t)
+			f := copyFixtureToUsersTree(t, fixture, fixture)
 
-	m, err := media_service.ImportMediaFromFile(appCtx, f)
-	require.NoError(t, err)
-	require.NotNil(t, m)
+			m, err := media_service.ImportMediaFromFile(appCtx, f)
+			require.NoError(t, err)
+			require.NotNil(t, m)
 
-	require.Equal(t, media_model.ContentID("testcontentid123"), m.ID())
-	require.Equal(t, 1, m.PageCount)
-	require.Greater(t, m.Width, 0)
-	require.Greater(t, m.Height, 0)
+			require.Equal(t, media_model.ContentID("testcontentid123"), m.ID())
+			require.Equal(t, 1, m.PageCount)
+			require.Greater(t, m.Width, 0)
+			require.Greater(t, m.Height, 0)
 
-	// Both thumbnail qualities must exist on disk with real content
-	for _, quality := range []media_model.Quality{media_model.LowRes, media_model.HighRes} {
-		name, err := media_model.FmtCacheFileName(m.ID(), quality, 0)
-		require.NoError(t, err)
+			// Both thumbnail qualities must exist on disk with real content
+			for _, quality := range []media_model.Quality{media_model.LowRes, media_model.HighRes} {
+				name, err := media_model.FmtCacheFileName(m.ID(), quality, 0)
+				require.NoError(t, err)
 
-		info, err := os.Stat(filepath.Join(thumbsDir, name))
-		require.NoError(t, err, "expected %s cache file to exist", quality)
-		require.Greater(t, info.Size(), int64(0), "%s cache file should not be empty", quality)
+				info, err := os.Stat(filepath.Join(thumbsDir, name))
+				require.NoError(t, err, "expected %s cache file to exist", quality)
+				require.Greater(t, info.Size(), int64(0), "%s cache file should not be empty", quality)
+			}
+		})
 	}
 }
 
