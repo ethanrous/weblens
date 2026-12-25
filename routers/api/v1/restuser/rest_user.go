@@ -17,7 +17,8 @@ import (
 //
 //	@ID			CreateUser
 //
-//	@Security	ApiKeyAuth
+//	@Security	SessionAuth[admin]
+//	@Security	ApiKeyAuth[admin]
 //
 //	@Summary	Create a new user
 //	@Tags		Users

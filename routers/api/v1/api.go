@@ -145,7 +145,7 @@ func Routes(cnf config.Provider) *router.Router {
 
 		r.Group("", func() {
 			r.Get("", router.RequireAdmin, user_api.GetAll)
-			r.Post("", user_api.Create)
+			r.Post("", router.RequireAdmin, user_api.Create)
 			r.Get("/me", user_api.GetMe)
 			r.Get("/search", user_api.Search)
 			r.Post("/logout", user_api.Logout)
