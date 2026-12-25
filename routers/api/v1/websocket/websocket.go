@@ -149,6 +149,16 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 	}
 }
 
+// getClientTask returns the task with the given ID if the client's user may access it.
+func getClientTask(ctx context_service.RequestContext, c *client_model.WsClient, taskID string) (*task_model.Task, error) {
+	t := ctx.TaskService.GetTask(taskID)
+	if t == nil || !auth.CanUserAccessTask(ctx, c.GetUser(), t) {
+		return nil, wlerrors.Errorf("could not find task T[%s]", taskID)
+	}
+
+	return t, nil
+}
+
 func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service.RequestContext, c *client_model.WsClient) error {
 	subscription := reshape.GetSubscribeInfo(msg)
 	if subscription.SubscriptionID == "" {
@@ -195,14 +205,14 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 	case websocket_mod.TaskSubscribe:
 		key := subscription.SubscriptionID
 
-		t := ctx.TaskService.GetTask(key)
-		if t == nil {
-			return wlerrors.Errorf("could not find task T[%s] to subscribe", key)
+		t, err := getClientTask(ctx, c, key)
+		if err != nil {
+			return err
 		}
 
 		ctx.Log().Debug().Msgf("Subscribing to task [%s]", key)
 
-		err := ctx.ClientService.SubscribeToTask(ctx, c, t, time.UnixMilli(msg.SentTime))
+		err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.UnixMilli(msg.SentTime))
 		if err != nil && !wlerrors.Is(err, task_model.ErrTaskAlreadyComplete) {
 			return wlerrors.Errorf("could not subscribe to task T[%s]: %w", key, err)
 		} else if err != nil {
@@ -345,9 +355,9 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 		{
 			cancelInfo := reshape.GetCancelInfo(msg)
 
-			task := ctx.TaskService.GetTask(cancelInfo.TaskID)
-			if task == nil {
-				return wlerrors.Errorf("could not find task T[%s] to cancel", cancelInfo.TaskID)
+			task, err := getClientTask(ctx, c, cancelInfo.TaskID)
+			if err != nil {
+				return err
 			}
 
 			// Queued before the cancel because a task may flush the queue and unsubscribe its clients as it exits.

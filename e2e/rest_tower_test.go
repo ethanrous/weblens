@@ -1,12 +1,15 @@
 package e2e_test
 
 import (
+	"encoding/base64"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -119,18 +122,38 @@ func TestGetRunningTasks(t *testing.T) {
 	assert.NotNil(t, allTasks)
 	assert.GreaterOrEqual(t, len(allTasks), len(tasks))
 
-	t.Run("canceling a task does not wait for stalled notifications", func(t *testing.T) {
-		header := http.Header{"Authorization": {"Bearer " + coreSetup.token}}
+	ctx := coreSetup.ctx
+	blockingJob := func(tsk *task.Task) {
+		tsk.SetResult(task.Result{})
+		<-tsk.Ctx.Done()
+	}
+
+	connect := func(t *testing.T, token string) *websocket.Conn {
+		header := http.Header{"Authorization": {"Bearer " + token}}
 		conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", header)
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
 
-		defer conn.Close() //nolint:errcheck
+		return conn
+	}
 
-		ctx := coreSetup.ctx
+	requireCancel := func(t *testing.T, conn *websocket.Conn, tsk *task.Task) {
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+			Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": tsk.ID()},
+		}))
+		require.Eventually(t, func() bool {
+			exited, _ := tsk.Status()
+
+			return exited
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+
+	t.Run("canceling a task does not wait for stalled notifications", func(t *testing.T) {
+		conn := connect(t, coreSetup.token)
 
 		require.Eventually(t, func() bool { return len(ctx.ClientService.GetAllClients()) == 1 }, 5*time.Second, time.Millisecond)
 
-		ctx.TaskService.RegisterJob("blocking-job", func(tsk *task.Task) { <-tsk.Ctx.Done() })
+		ctx.TaskService.RegisterJob("blocking-job", blockingJob)
 
 		tsk, err := ctx.TaskService.DispatchJob(ctx, "blocking-job", task.NewTestMetadata("blocking-job"), nil)
 		require.NoError(t, err)
@@ -138,15 +161,61 @@ func TestGetRunningTasks(t *testing.T) {
 		// The client never reads, and this message is too large for the socket buffers, so its delivery stalls.
 		ctx.Notify(ctx, notify.NewSystemNotification(websocket_mod.StartupProgressEvent, websocket_mod.WsData{"data": strings.Repeat("x", 32<<20)}))
 
-		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
-			Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": tsk.ID()},
-		}))
+		requireCancel(t, conn, tsk)
+	})
 
-		assert.Eventually(t, func() bool {
-			exited, _ := tsk.Status()
+	t.Run("a user can only reach tasks they started or that scan their files", func(t *testing.T) {
+		autoActivate := true
+		_, err := client.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
+			Username: "scanner", Password: "TestPass123", FullName: "Scanner", AutoActivate: &autoActivate,
+		}).Execute()
+		require.NoError(t, err)
 
-			return exited
-		}, 5*time.Second, 10*time.Millisecond)
+		token, err := auth.GenerateNewToken(ctx, "scanner-token", "scanner", ctx.LocalTowerID)
+		require.NoError(t, err)
+
+		encodedToken := base64.StdEncoding.EncodeToString(token.Token[:])
+		conn, scannerClient := connect(t, encodedToken), getAPIClientFromConfig(coreSetup.cnf, encodedToken)
+
+		ctx.TaskService.RegisterJob(job.ScanDirectoryTask, blockingJob)
+		ctx.TaskService.RegisterJob(job.CreateZipTask, blockingJob)
+
+		scanHome := func(owner *openapi.APIClient) (homeID string, tsk *task.Task) {
+			user, _, err := owner.UsersAPI.GetUser(t.Context()).Execute()
+			require.NoError(t, err)
+
+			home, err := ctx.FileService.GetFileByID(ctx, user.GetHomeID())
+			require.NoError(t, err)
+
+			tsk, err = ctx.TaskService.DispatchJob(ctx, job.ScanDirectoryTask, job.IndexMeta{File: home}, nil)
+			require.NoError(t, err)
+
+			return home.ID(), tsk
+		}
+
+		_, adminTask := scanHome(client)
+
+		for _, msg := range []websocket_mod.WsResponseInfo{
+			{Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": adminTask.ID()}},
+			{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: adminTask.ID()},
+		} {
+			require.NoError(t, conn.WriteJSON(msg))
+			require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+			var res websocket_mod.WsResponseInfo
+			require.NoError(t, conn.ReadJSON(&res))
+			assert.NotEmpty(t, res.Error)
+		}
+
+		exited, _ := adminTask.Status()
+		assert.False(t, exited)
+
+		homeID, homeTask := scanHome(scannerClient)
+		requireCancel(t, conn, homeTask)
+
+		takeout, _, err := scannerClient.FilesAPI.CreateTakeout(t.Context()).Request(openapi.FilesListParams{FileIDs: []string{homeID}}).Execute()
+		require.NoError(t, err)
+		requireCancel(t, conn, ctx.TaskService.GetTask(takeout.GetTaskID()))
 	})
 }
 

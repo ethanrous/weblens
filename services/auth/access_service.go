@@ -10,8 +10,10 @@ import (
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
 	file_model "github.com/ethanrous/weblens/models/file"
+	job_model "github.com/ethanrous/weblens/models/job"
 	session_model "github.com/ethanrous/weblens/models/session"
 	share_model "github.com/ethanrous/weblens/models/share"
+	task_model "github.com/ethanrous/weblens/models/task"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -148,6 +150,30 @@ func CanUserAccessShare(user *user_model.User, share share_model.FileShare) bool
 	}
 
 	return share.GetUserPermissions(user.GetUsername()) != nil
+}
+
+// CanUserAccessTask checks if a user has permission to follow or cancel a task.
+// This is true for admins, for the user who started the task, and for the owner of the files it scans.
+func CanUserAccessTask(ctx context.Context, user *user_model.User, t *task_model.Task) bool {
+	if user.IsAdmin() {
+		return true
+	}
+
+	switch t.Requester() {
+	case "", user_model.PublicUserName, user_model.UnknownUserName:
+		// No signed-in user started the task.
+	case user.GetUsername():
+		return true
+	}
+
+	meta, ok := t.GetMeta().(job_model.IndexMeta)
+	if !ok {
+		return false
+	}
+
+	_, err := CanUserAccessFile(ctx, user, meta.File, nil)
+
+	return err == nil
 }
 
 // SetSessionToken starts a session for the authenticated user and sets its cookies.
