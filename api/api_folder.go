@@ -295,6 +295,13 @@ type ApiGetFolderHistoryRequest struct {
 	ctx context.Context
 	ApiService *FolderAPIService
 	fileID string
+	shareID *string
+}
+
+// Share ID
+func (r ApiGetFolderHistoryRequest) ShareID(shareID string) ApiGetFolderHistoryRequest {
+	r.shareID = &shareID
+	return r
 }
 
 func (r ApiGetFolderHistoryRequest) Execute() ([]FileActionInfo, *http.Response, error) {
@@ -303,6 +310,8 @@ func (r ApiGetFolderHistoryRequest) Execute() ([]FileActionInfo, *http.Response,
 
 /*
 GetFolderHistory Get actions of a folder at a given time
+
+Only the owner of the folder and admins can see its history. A share does not give access to it.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @param fileID File ID
@@ -338,6 +347,9 @@ func (a *FolderAPIService) GetFolderHistoryExecute(r ApiGetFolderHistoryRequest)
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 

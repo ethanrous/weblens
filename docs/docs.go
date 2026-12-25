@@ -580,6 +580,7 @@ const docTemplate = `{
                         "SessionAuth": []
                     }
                 ],
+                "description": "Only the owner of the folder and admins can see its history. A share does not give access to it.",
                 "tags": [
                     "Folder"
                 ],
@@ -592,6 +593,12 @@ const docTemplate = `{
                         "name": "fileID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share ID",
+                        "name": "shareID",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -606,6 +613,9 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request"
+                    },
+                    "403": {
+                        "description": "Forbidden"
                     },
                     "500": {
                         "description": "Internal Server Error"

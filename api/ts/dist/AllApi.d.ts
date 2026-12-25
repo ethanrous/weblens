@@ -1482,13 +1482,14 @@ declare const FolderApiAxiosParamCreator: (configuration?: Configuration) => {
      */
     getFolder: (folderID: string, shareID?: string, timestamp?: number, sortProp?: GetFolderSortPropEnum, sortOrder?: GetFolderSortOrderEnum, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
-     *
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory: (fileID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    getFolderHistory: (fileID: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Remove the cover image of a folder
@@ -1543,13 +1544,14 @@ declare const FolderApiFp: (configuration?: Configuration) => {
      */
     getFolder(folderID: string, shareID?: string, timestamp?: number, sortProp?: GetFolderSortPropEnum, sortOrder?: GetFolderSortOrderEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FolderInfo>>;
     /**
-     *
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory(fileID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>>;
+    getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>>;
     /**
      *
      * @summary Remove the cover image of a folder
@@ -1604,13 +1606,14 @@ declare const FolderApiFactory: (configuration?: Configuration, basePath?: strin
      */
     getFolder(folderID: string, shareID?: string, timestamp?: number, sortProp?: GetFolderSortPropEnum, sortOrder?: GetFolderSortOrderEnum, options?: RawAxiosRequestConfig): AxiosPromise<FolderInfo>;
     /**
-     *
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory(fileID: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>>;
+    getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>>;
     /**
      *
      * @summary Remove the cover image of a folder
@@ -1665,13 +1668,14 @@ declare class FolderApi extends BaseAPI {
      */
     getFolder(folderID: string, shareID?: string, timestamp?: number, sortProp?: GetFolderSortPropEnum, sortOrder?: GetFolderSortOrderEnum, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FolderInfo, any, {}>>;
     /**
-     *
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory(fileID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FileActionInfo[], any, {}>>;
+    getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FileActionInfo[], any, {}>>;
     /**
      *
      * @summary Remove the cover image of a folder

@@ -1864,13 +1864,14 @@ var FolderApiAxiosParamCreator = function(configuration) {
       };
     },
     /**
-     * 
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory: async (fileID, options = {}) => {
+    getFolderHistory: async (fileID, shareID, options = {}) => {
       assertParamExists("getFolderHistory", "fileID", fileID);
       const localVarPath = `/files/{fileID}/history`.replace(`{${"fileID"}}`, encodeURIComponent(String(fileID)));
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -1881,6 +1882,9 @@ var FolderApiAxiosParamCreator = function(configuration) {
       const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
       const localVarHeaderParameter = {};
       const localVarQueryParameter = {};
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
+      }
       localVarHeaderParameter["Accept"] = "*/*";
       setSearchParams(localVarUrlObj, localVarQueryParameter);
       let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
@@ -2021,15 +2025,16 @@ var FolderApiFp = function(configuration) {
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
     },
     /**
-     * 
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async getFolderHistory(fileID, options) {
+    async getFolderHistory(fileID, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.getFolderHistory(fileID, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getFolderHistory(fileID, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FolderApi.getFolderHistory"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2110,14 +2115,15 @@ var FolderApiFactory = function(configuration, basePath, axios) {
       return localVarFp.getFolder(folderID, shareID, timestamp, sortProp, sortOrder, options).then((request) => request(axios, basePath));
     },
     /**
-     * 
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFolderHistory(fileID, options) {
-      return localVarFp.getFolderHistory(fileID, options).then((request) => request(axios, basePath));
+    getFolderHistory(fileID, shareID, options) {
+      return localVarFp.getFolderHistory(fileID, shareID, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -2181,14 +2187,15 @@ var FolderApi = class extends BaseAPI {
     return FolderApiFp(this.configuration).getFolder(folderID, shareID, timestamp, sortProp, sortOrder, options).then((request) => request(this.axios, this.basePath));
   }
   /**
-   * 
+   * Only the owner of the folder and admins can see its history. A share does not give access to it.
    * @summary Get actions of a folder at a given time
    * @param {string} fileID File ID
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  getFolderHistory(fileID, options) {
-    return FolderApiFp(this.configuration).getFolderHistory(fileID, options).then((request) => request(this.axios, this.basePath));
+  getFolderHistory(fileID, shareID, options) {
+    return FolderApiFp(this.configuration).getFolderHistory(fileID, shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 

@@ -271,15 +271,25 @@ func GetFolder(ctx context_service.RequestContext) {
 //
 //	@Security	SessionAuth
 //
-//	@Summary	Get actions of a folder at a given time
-//	@Tags		Folder
-//	@Param		fileID	path	string						true	"File ID"
-//	@Success	200		{array}	wlstructs.FileActionInfo	"File actions"
-//	@Failure	400
-//	@Failure	500
+//	@Summary		Get actions of a folder at a given time
+//	@Description	Only the owner of the folder and admins can see its history. A share does not give access to it.
+//	@Tags			Folder
+//	@Param			fileID	path	string						true	"File ID"
+//	@Param			shareID	query	string						false	"Share ID"
+//	@Success		200		{array}	wlstructs.FileActionInfo	"File actions"
+//	@Failure		400
+//	@Failure		403
+//	@Failure		500
 //	@Router		/files/{fileID}/history [get]
 func GetFolderHistory(ctx context_service.RequestContext) {
 	file := ctx.File
+
+	// The history has paths outside of a share, so a share does not count here.
+	if _, err := auth.CanUserAccessFile(ctx, ctx.Requester, file, nil); err != nil {
+		ctx.Error(http.StatusForbidden, err)
+
+		return
+	}
 
 	actions, err := history.GetActionsAtPathAfter(ctx, file.GetPortablePath(), time.Time{}, history.GetActionsOptions{IncludeChildren: true})
 	if err != nil {
