@@ -2379,6 +2379,16 @@ func TestPool_QueuedTaskCancelCompletesPool(t *testing.T) {
 
 			canceledTask.Cancel()
 
+			// A canceled task has an exit status before its context is done.
+			endedTask, err := wp.DispatchJob(context.Background(), "canceled-child-job", newUniqueMeta("canceled-child-job"), pool)
+			if err != nil {
+				parentTsk.Fail(err)
+
+				return
+			}
+
+			endedTask.Success()
+
 			pool.SignalAllQueued()
 
 			close(release)
