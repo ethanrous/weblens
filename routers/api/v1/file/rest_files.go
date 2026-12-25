@@ -1156,7 +1156,10 @@ func DeleteFiles(ctx context_service.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
-const chunkChanSize = 10
+const (
+	chunkChanSize     = 10
+	uploadIdleTimeout = time.Minute
+)
 
 // NewUploadTask godoc
 //
@@ -1188,6 +1191,8 @@ func NewUploadTask(ctx context_service.RequestContext) {
 
 	meta := job.UploadFilesMeta{
 		ChunkStream:   make(chan job.FileChunk, chunkChanSize),
+		Activity:      make(chan struct{}, 1),
+		IdleTimeout:   uploadIdleTimeout,
 		BytesReceived: map[string]int64{},
 		RootFolderID:  upInfo.RootFolderID,
 		ChunkSize:     upInfo.ChunkSize,
@@ -1328,6 +1333,31 @@ func NewFileUpload(ctx context_service.RequestContext) {
 	ctx.JSON(http.StatusCreated, newInfo)
 }
 
+// chunkBody is the body of a chunk request. Each read gives the client another IdleTimeout to send more bytes.
+type chunkBody struct {
+	io.ReadCloser
+
+	conn *http.ResponseController
+	meta job.UploadFilesMeta
+}
+
+func (b chunkBody) Read(p []byte) (int, error) {
+	err := b.conn.SetReadDeadline(time.Now().Add(b.meta.IdleTimeout))
+	if err != nil {
+		return 0, err
+	}
+
+	n, err := b.ReadCloser.Read(p)
+	if n != 0 {
+		select {
+		case b.meta.Activity <- struct{}{}:
+		default:
+		}
+	}
+
+	return n, err
+}
+
 // readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
 func readChunk(req *http.Request) ([]byte, error) {
 	var body io.Reader = req.Body
@@ -1405,10 +1435,7 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 		return
 	}
 
-	// We are about to read from the clientConn, which could take a while.
-	// Since we actually got this request, we know the clientConn is not abandoning us,
-	// so we can safely clear the timeout, which the task will re-enable if needed.
-	t.ClearTimeout()
+	ctx.Req.Body = chunkBody{ctx.Req.Body, http.NewResponseController(ctx.W), t.GetMeta().(job.UploadFilesMeta)}
 
 	chunk, err := readChunk(ctx.Req)
 	if err != nil {

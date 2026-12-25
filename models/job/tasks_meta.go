@@ -213,6 +213,10 @@ type UploadFilesMeta struct {
 	// TaskSubber  TaskSubscriber
 	ChunkStream chan FileChunk
 
+	// Activity receives a value when bytes of a chunk arrive. The upload ends after IdleTimeout without any.
+	Activity    chan struct{}
+	IdleTimeout time.Duration
+
 	// BytesReceived counts the bytes queued for each file in the upload. Use it only inside Task.Manipulate.
 	BytesReceived map[string]int64
 
