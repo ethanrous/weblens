@@ -24,18 +24,13 @@ const useLocationStore = defineStore('location', () => {
 
     // Synchronous query state - always up-to-date, no async lag.
     // localQuery is the single source of truth for query params within the app.
-    const localQuery = reactive<Record<string, string>>({})
+    const localQuery = shallowRef<LocationQueryRaw>({})
 
     // Sync from route on external changes (page load, back/forward, link navigation)
     watch(
         () => route.value.query,
         (q) => {
-            for (const key of Object.keys(localQuery)) {
-                if (!(key in q)) Reflect.deleteProperty(localQuery, key)
-            }
-            for (const [k, v] of Object.entries(q)) {
-                if (typeof v === 'string') localQuery[k] = v
-            }
+            localQuery.value = q
         },
         { immediate: true },
     )
@@ -48,13 +43,9 @@ const useLocationStore = defineStore('location', () => {
 
     function setQueryParam(key: string, value: string | null | undefined) {
         const newValue = value || undefined
-        if (localQuery[key] === newValue) return
+        if (getQueryParam(key) === newValue) return
 
-        if (newValue) {
-            localQuery[key] = newValue
-        } else {
-            Reflect.deleteProperty(localQuery, key)
-        }
+        localQuery.value = { ...localQuery.value, [key]: newValue }
 
         // navigateTo ignores calls made while another navigation is in progress, the router replaces that navigation.
         target = { path: target.path, query: { ...target.query, [key]: newValue } }
@@ -62,7 +53,16 @@ const useLocationStore = defineStore('location', () => {
     }
 
     function getQueryParam(key: string): string | undefined {
-        return localQuery[key]
+        const value = localQuery.value[key]
+        return typeof value === 'string' ? value : undefined
+    }
+
+    // A setting that is on when its query param is 'true'
+    function queryFlag(key: string) {
+        return computed({
+            get: () => getQueryParam(key) === 'true',
+            set: (on) => setQueryParam(key, on ? 'true' : null),
+        })
     }
 
     const userStore = useUserStore()
@@ -281,30 +281,24 @@ const useLocationStore = defineStore('location', () => {
         return navigateTo({ path: '/backup' + (towerID ? '/' + towerID : '') })
     }
 
-    const search = ref('')
-    watch(
-        () => getQueryParam('search'),
-        (newVal) => {
-            search.value = newVal ?? ''
-        },
-        { immediate: true },
-    )
-    watch(search, () => {
-        setQueryParam('search', search.value || null)
+    const search = computed({
+        get: () => getQueryParam('search') ?? '',
+        set: (value) => setQueryParam('search', value),
     })
 
-    const isInTimeline = ref(false)
-    watch(
-        () => getQueryParam('timeline'),
-        (newVal) => {
-            isInTimeline.value = newVal === 'true'
+    // The URL already has the search when the user opened a link or went back, but not yet while they type.
+    function isSearchFromURL() {
+        return search.value === route.value.query.search
+    }
+
+    const timeline = queryFlag('timeline')
+    const isInTimeline = computed({
+        get: () => timeline.value,
+        set: (inTimeline) => {
+            timeline.value = inTimeline
+            search.value = ''
+            isHistoryOpen.value = false
         },
-        { immediate: true },
-    )
-    watch(isInTimeline, () => {
-        setQueryParam('timeline', isInTimeline.value ? 'true' : null)
-        search.value = ''
-        isHistoryOpen.value = false
     })
 
     async function homeOrReturnTo() {
@@ -350,9 +344,11 @@ const useLocationStore = defineStore('location', () => {
         setViewTimestamp,
 
         search,
+        isSearchFromURL,
 
         setQueryParam,
         getQueryParam,
+        queryFlag,
 
         homeOrReturnTo,
     }

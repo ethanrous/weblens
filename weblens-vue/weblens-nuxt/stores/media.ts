@@ -296,11 +296,11 @@ export const useMediaStore = defineStore('media', () => {
     watch(
         () => locationStore.search,
         () => {
-            if (locationStore.search === '') {
-                // If search was cleared, reset timeline to show all media
+            if (locationStore.search === '' || locationStore.isSearchFromURL()) {
+                // Reset the timeline, so that it loads the media for this search
                 clearData()
             } else {
-                // If search query changed, but is not cleared, mark timeline media as outdated until next fetch
+                // While a search is typed, mark timeline media as outdated until next fetch
                 searchUpToDate.value = false
             }
         },
