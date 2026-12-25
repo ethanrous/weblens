@@ -255,14 +255,17 @@ func TestActivateUser(t *testing.T) {
 		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),
 	}
 
+	apiKey, _, err := sessions[0].APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "test-api-key"}).Execute()
+	require.NoError(t, err)
+
 	// Deactivate user
 	resp, err = client.UsersAPI.ActivateUser(t.Context(), "inactiveuser").SetActive(false).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-	// Every session of the user has ended
-	for _, session := range sessions {
-		_, resp, _ = session.UsersAPI.GetUser(t.Context()).Execute()
+	// Every session of the user has ended, and their API key is rejected
+	for _, userClient := range append(sessions, getAPIClientFromConfig(coreSetup.cnf, apiKey.GetToken())) {
+		_, resp, _ = userClient.UsersAPI.GetUser(t.Context()).Execute()
 		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	}
 }

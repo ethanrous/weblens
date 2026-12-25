@@ -25,6 +25,9 @@ var ErrBadAuthHeader = wlerrors.Statusf(http.StatusBadRequest, "invalid auth hea
 // ErrMustAuthenticate is returned when authentication is required but not provided.
 var ErrMustAuthenticate = wlerrors.Statusf(http.StatusUnauthorized, "user must authenticate to access this resource")
 
+// ErrUserNotActive is returned when valid credentials belong to a deactivated user.
+var ErrUserNotActive = wlerrors.Statusf(http.StatusUnauthorized, "user is not active")
+
 // ErrFileAccessNotPermitted is returned when a user lacks permission to access a file.
 var ErrFileAccessNotPermitted = wlerrors.Statusf(http.StatusForbidden, "file access not permitted")
 
@@ -222,7 +225,7 @@ func GetUserFromJWT(ctx context.Context, tokenStr string) (*user_model.User, str
 		return nil, "", err
 	}
 
-	u, err := user_model.GetUserByUsername(ctx, session.Owner)
+	u, err := getActiveUser(ctx, session.Owner)
 	if err != nil {
 		return nil, "", err
 	}
@@ -257,9 +260,17 @@ func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.
 		return nil, err
 	}
 
-	u, err := user_model.GetUserByUsername(ctx, token.Owner)
+	return getActiveUser(ctx, token.Owner)
+}
+
+func getActiveUser(ctx context.Context, username string) (*user_model.User, error) {
+	u, err := user_model.GetUserByUsername(ctx, username)
 	if err != nil {
 		return nil, err
+	}
+
+	if !u.IsActive() {
+		return nil, ErrUserNotActive
 	}
 
 	return u, nil
