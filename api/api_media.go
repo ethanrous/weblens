@@ -1265,6 +1265,13 @@ type ApiStreamVideoRequest struct {
 	ctx context.Context
 	ApiService *MediaAPIService
 	mediaID string
+	shareID *string
+}
+
+// Share ID
+func (r ApiStreamVideoRequest) ShareID(shareID string) ApiStreamVideoRequest {
+	r.shareID = &shareID
+	return r
 }
 
 func (r ApiStreamVideoRequest) Execute() (*http.Response, error) {
@@ -1299,13 +1306,16 @@ func (a *MediaAPIService) StreamVideoExecute(r ApiStreamVideoRequest) (*http.Res
 		return nil, &GenericOpenAPIError{error: err.Error()}
 	}
 
-	localVarPath := localBasePath + "/media/{mediaID}/video"
+	localVarPath := localBasePath + "/media/{mediaID}/stream"
 	localVarPath = strings.Replace(localVarPath, "{"+"mediaID"+"}", url.PathEscape(parameterValueToString(r.mediaID, "mediaID")), -1)
 
 	localVarHeaderParams := make(map[string]string)
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 

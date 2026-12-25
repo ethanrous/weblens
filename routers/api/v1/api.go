@@ -41,9 +41,12 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Group("/{mediaID}", func() {
 			r.Get("/info", router.RequirePermissionsMedia, media_api.GetMediaInfo)
 			r.Get(".{extension}", router.RequirePermissionsMedia, media_api.GetMediaImage)
-			r.Get("/stream", router.RequireSignIn, media_api.StreamVideo)
-			r.Get("/{chunkName}", router.RequireSignIn, media_api.StreamVideo)
 			r.Patch("/liked", router.RequireSignIn, media_api.SetMediaLiked)
+
+			r.Group("", func() {
+				r.Get("/stream", media_api.StreamVideo)
+				r.Get("/{chunkName}", media_api.StreamVideo)
+			}, router.RequireSignIn, router.RequirePermissionsMedia)
 		})
 
 		r.Group("", func() {

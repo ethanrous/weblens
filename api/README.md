@@ -118,7 +118,7 @@ Class | Method | HTTP request | Description
 *MediaAPI* | [**GetRandomMedia**](docs/MediaAPI.md#getrandommedia) | **Get** /media/random | Get random media
 *MediaAPI* | [**SetMediaLiked**](docs/MediaAPI.md#setmedialiked) | **Patch** /media/{mediaID}/liked | Like a media
 *MediaAPI* | [**SetMediaVisibility**](docs/MediaAPI.md#setmediavisibility) | **Patch** /media/visibility | Set media visibility
-*MediaAPI* | [**StreamVideo**](docs/MediaAPI.md#streamvideo) | **Get** /media/{mediaID}/video | Stream a video
+*MediaAPI* | [**StreamVideo**](docs/MediaAPI.md#streamvideo) | **Get** /media/{mediaID}/stream | Stream a video
 *ShareAPI* | [**AddUserToShare**](docs/ShareAPI.md#addusertoshare) | **Post** /share/{shareID}/accessors | Add a user to a file share
 *ShareAPI* | [**CreateFileShare**](docs/ShareAPI.md#createfileshare) | **Post** /share/file | Share a file
 *ShareAPI* | [**DeleteFileShare**](docs/ShareAPI.md#deletefileshare) | **Delete** /share/{shareID} | Delete a file share

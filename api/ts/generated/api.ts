@@ -3324,13 +3324,14 @@ export const MediaApiAxiosParamCreator = function (configuration?: Configuration
          * 
          * @summary Stream a video
          * @param {string} mediaID ID of media
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        streamVideo: async (mediaID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        streamVideo: async (mediaID: string, shareID?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'mediaID' is not null or undefined
             assertParamExists('streamVideo', 'mediaID', mediaID)
-            const localVarPath = `/media/{mediaID}/video`
+            const localVarPath = `/media/{mediaID}/stream`
                 .replace(`{${"mediaID"}}`, encodeURIComponent(String(mediaID)));
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -3342,6 +3343,10 @@ export const MediaApiAxiosParamCreator = function (configuration?: Configuration
             const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (shareID !== undefined) {
+                localVarQueryParameter['shareID'] = shareID;
+            }
 
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -3523,11 +3528,12 @@ export const MediaApiFp = function(configuration?: Configuration) {
          * 
          * @summary Stream a video
          * @param {string} mediaID ID of media
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async streamVideo(mediaID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.streamVideo(mediaID, options);
+        async streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.streamVideo(mediaID, shareID, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['MediaApi.streamVideo']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -3669,11 +3675,12 @@ export const MediaApiFactory = function (configuration?: Configuration, basePath
          * 
          * @summary Stream a video
          * @param {string} mediaID ID of media
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        streamVideo(mediaID: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.streamVideo(mediaID, options).then((request) => request(axios, basePath));
+        streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.streamVideo(mediaID, shareID, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -3821,11 +3828,12 @@ export class MediaApi extends BaseAPI {
      * 
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public streamVideo(mediaID: string, options?: RawAxiosRequestConfig) {
-        return MediaApiFp(this.configuration).streamVideo(mediaID, options).then((request) => request(this.axios, this.basePath));
+    public streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig) {
+        return MediaApiFp(this.configuration).streamVideo(mediaID, shareID, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

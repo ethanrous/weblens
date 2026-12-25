@@ -15,7 +15,7 @@ Method | HTTP request | Description
 [**GetRandomMedia**](MediaAPI.md#GetRandomMedia) | **Get** /media/random | Get random media
 [**SetMediaLiked**](MediaAPI.md#SetMediaLiked) | **Patch** /media/{mediaID}/liked | Like a media
 [**SetMediaVisibility**](MediaAPI.md#SetMediaVisibility) | **Patch** /media/visibility | Set media visibility
-[**StreamVideo**](MediaAPI.md#StreamVideo) | **Get** /media/{mediaID}/video | Stream a video
+[**StreamVideo**](MediaAPI.md#StreamVideo) | **Get** /media/{mediaID}/stream | Stream a video
 
 
 
@@ -751,7 +751,7 @@ No authorization required
 
 ## StreamVideo
 
-> StreamVideo(ctx, mediaID).Execute()
+> StreamVideo(ctx, mediaID).ShareID(shareID).Execute()
 
 Stream a video
 
@@ -769,10 +769,11 @@ import (
 
 func main() {
 	mediaID := "mediaID_example" // string | ID of media
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.MediaAPI.StreamVideo(context.Background(), mediaID).Execute()
+	r, err := apiClient.MediaAPI.StreamVideo(context.Background(), mediaID).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `MediaAPI.StreamVideo``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -796,6 +797,7 @@ Other parameters are passed through a pointer to a apiStreamVideoRequest struct 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 

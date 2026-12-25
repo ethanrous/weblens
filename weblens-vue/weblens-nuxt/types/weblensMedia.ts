@@ -142,6 +142,16 @@ class WeblensMedia implements MediaInfo {
         }
     }
 
+    // accessShareID returns the ID of the share that gives the user access to this media, if there is one.
+    accessShareID(): string | undefined {
+        const shareID = useLocationStore().activeShareID
+        if (shareID || !this.fileIDs) {
+            return shareID
+        }
+
+        return useFilesStore().getFileByContentID(this.ID())?.shareID
+    }
+
     // ImgUrl returns the URL to fetch the thumbnail with the given quality from the API.
     public ImgUrl(quality: PhotoQuality = PhotoQuality.LowRes): string {
         let format = 'webp'
@@ -153,19 +163,10 @@ class WeblensMedia implements MediaInfo {
             }
         }
 
-        let url = `${API_ENDPOINT.value}/media/${this.contentID}.${format}?quality=${quality}&page=0`
+        const url = `${API_ENDPOINT.value}/media/${this.contentID}.${format}?quality=${quality}&page=0`
+        const shareID = this.accessShareID()
 
-        let shareID: string | undefined = useLocationStore().activeShareID
-        if (!shareID && this.fileIDs) {
-            const file = useFilesStore().getFileByContentID(this.ID())
-            shareID = file?.shareID
-        }
-
-        if (shareID) {
-            url += `&shareID=${shareID}`
-        }
-
-        return url
+        return shareID ? `${url}&shareID=${shareID}` : url
     }
 
     // MediaUrl returns the sharable URL for this media, not the api endpoint to fetch the thumbnail
@@ -179,7 +180,10 @@ class WeblensMedia implements MediaInfo {
     }
 
     public StreamVideoUrl(): string {
-        return `${API_ENDPOINT.value}/media/${this.contentID}/stream`
+        const url = `${API_ENDPOINT.value}/media/${this.contentID}/stream`
+        const shareID = this.accessShareID()
+
+        return shareID ? `${url}?shareID=${shareID}` : url
     }
 }
 

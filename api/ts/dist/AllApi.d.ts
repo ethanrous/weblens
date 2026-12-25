@@ -1821,10 +1821,11 @@ declare const MediaApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo: (mediaID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    streamVideo: (mediaID: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
 };
 /**
  * MediaApi - functional programming interface
@@ -1936,10 +1937,11 @@ declare const MediaApiFp: (configuration?: Configuration) => {
      *
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo(mediaID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
 };
 /**
  * MediaApi - factory interface
@@ -2051,10 +2053,11 @@ declare const MediaApiFactory: (configuration?: Configuration, basePath?: string
      *
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo(mediaID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
 };
 /**
  * MediaApi - object-oriented interface
@@ -2166,10 +2169,11 @@ declare class MediaApi extends BaseAPI {
      *
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo(mediaID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    streamVideo(mediaID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
 }
 declare const GetMediaSortEnum: {
     readonly CreateDate: "createDate";

@@ -2,6 +2,7 @@
 package media
 
 import (
+	"bytes"
 	"io"
 	"mime"
 	"net/http"
@@ -494,6 +495,11 @@ func streamVideo(ctx ctxservice.RequestContext) {
 		return
 	}
 
+	// Players resolve chunk names without the query of the playlist URL, so every entry repeats the share ID.
+	if ctx.Share != nil {
+		listFile = bytes.ReplaceAll(listFile, []byte(".ts\n"), []byte(".ts?shareID="+ctx.Share.ID().Hex()+"\n"))
+	}
+
 	_, err = ctx.Write(listFile)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
@@ -629,10 +635,13 @@ func GetMediaFile(ctx ctxservice.RequestContext) {
 //	@Tags		Media
 //	@Produce	octet-stream
 //	@Param		mediaID	path	string	true	"ID of media"
+//	@Param		shareID	query	string	false	"Share ID"
 //	@Success	200
-//	@Success	404
-//	@Success	500
-//	@Router		/media/{mediaID}/video [get]
+//	@Failure	401
+//	@Failure	403
+//	@Failure	404
+//	@Failure	500
+//	@Router		/media/{mediaID}/stream [get]
 func StreamVideo(ctx ctxservice.RequestContext) {
 	streamVideo(ctx)
 }
