@@ -126,8 +126,11 @@ type WeblensFileImpl struct {
 	// It can be taken while holding childLock, but not the other way around.
 	updateLock sync.RWMutex
 
-	// Lock to atomize long file events
+	// Lock to atomize long file events. Do not load or lock another file while holding it.
 	fileLock sync.Mutex
+
+	// If childrenMap has every file that this directory has on disk
+	childrenLoaded atomic.Bool
 
 	// If we already have added the file to the watcher
 	// See fileWatch.go
@@ -501,12 +504,14 @@ func (f *WeblensFileImpl) GetChild(childName string) (*WeblensFileImpl, error) {
 	return child, nil
 }
 
-// ChildrenLoaded returns true if the directory's children have been loaded into memory.
+// ChildrenLoaded returns true if all children that the directory has on disk have been loaded into memory.
 func (f *WeblensFileImpl) ChildrenLoaded() bool {
-	f.childLock.RLock()
-	defer f.childLock.RUnlock()
+	return f.childrenLoaded.Load()
+}
 
-	return f.childrenMap != nil
+// SetChildrenLoaded marks that all children that the directory has on disk are in memory.
+func (f *WeblensFileImpl) SetChildrenLoaded() {
+	f.childrenLoaded.Store(true)
 }
 
 // GetChildren returns all child files in the directory.
