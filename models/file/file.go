@@ -605,7 +605,7 @@ func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) er
 
 	// On a case-insensitive filesystem, a new name that differs only in case leads to the child itself.
 	taken, err := os.Lstat(newPath.ToAbsolute())
-	if err == nil && !(os.SameFile(current, taken) && strings.EqualFold(oldPath.Filename(), newName)) {
+	if err == nil && (!os.SameFile(current, taken) || !strings.EqualFold(oldPath.Filename(), newName) || hasEntry(newPath)) {
 		return wlerrors.WithStack(ErrFileAlreadyExists)
 	}
 
@@ -620,6 +620,13 @@ func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) er
 	child.setPathRecursive(newPath)
 
 	return nil
+}
+
+// hasEntry reports whether the directory of the path lists exactly its name, and not only one that differs in case.
+func hasEntry(path file_system.Filepath) bool {
+	entries, err := os.ReadDir(path.Dir().ToAbsolute())
+
+	return err != nil || slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == path.Filename() })
 }
 
 // SetParent sets the parent directory for the file.
