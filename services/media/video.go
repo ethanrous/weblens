@@ -110,8 +110,11 @@ func readVideoMetadata(m *media_model.Media, filepath string) error {
 
 	var probe struct {
 		Streams []struct {
-			Width  int `json:"width"`
-			Height int `json:"height"`
+			Width    int `json:"width"`
+			Height   int `json:"height"`
+			SideData []struct {
+				Rotation int `json:"rotation"`
+			} `json:"side_data_list"`
 		} `json:"streams"`
 		Format struct {
 			Duration string            `json:"duration"`
@@ -139,6 +142,14 @@ func readVideoMetadata(m *media_model.Media, filepath string) error {
 
 	m.Width = probe.Streams[0].Width
 	m.Height = probe.Streams[0].Height
+
+	for _, sideData := range probe.Streams[0].SideData {
+		// The stream size is the size before the rotation.
+		if sideData.Rotation == 90 || sideData.Rotation == -90 {
+			m.Width, m.Height = m.Height, m.Width
+		}
+	}
+
 	m.Duration = int(duration.Milliseconds())
 	setRecordingDate(m, probe.Format.Tags)
 	setRecordingLocation(m, probe.Format.Tags)
