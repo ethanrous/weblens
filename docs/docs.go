@@ -3035,6 +3035,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/FileIDArrayInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     },
