@@ -16,6 +16,7 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/jobs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
@@ -360,8 +361,23 @@ func TestBackupFilesDeleted(t *testing.T) {
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {
-	_, backupSetup := newCoreAndBackup(t)
+	coreSetup, backupSetup := newCoreAndBackup(t)
+
+	requireOneOwner := func(username string) {
+		users, err := usermodel.GetAllUsers(backupSetup.ctx)
+		require.NoError(t, err)
+
+		owners := wlslices.Filter(users, (*usermodel.User).IsOwner)
+		require.Len(t, owners, 1)
+		assert.Equal(t, username, owners[0].Username)
+	}
+
+	// The backup copies the users of the core, but not the role of its owner
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{
+		Username: "coreowner", Password: "TestPass123", DisplayName: "Core Owner", UserPerms: usermodel.UserPermissionOwner,
+	}))
 	launchBackupAndWait(t, backupSetup)
+	requireOneOwner("admin")
 
 	// A restarted server finds its role in the database, not in the config
 	cnf := backupSetup.cnf
@@ -375,8 +391,9 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 	_, _, err = getAPIClientFromConfig(restarted.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
 		Name:     "backup",
 		Role:     string(tower.RoleBackup),
-		Username: "admin",
+		Username: "newowner",
 		Password: "adminadmin1",
 	}).Execute()
 	require.NoError(t, err)
+	requireOneOwner("newowner")
 }

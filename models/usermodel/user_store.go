@@ -155,6 +155,18 @@ func (u *User) UpdatePermissionLevel(ctx context.Context, newPermissionLevel Per
 	return
 }
 
+// DemoteOwner makes the owner an admin.
+func DemoteOwner(ctx context.Context) error {
+	col, err := db.GetCollection[any](ctx, UserCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = col.UpdateMany(ctx, bson.M{"userPerms": UserPermissionOwner}, bson.M{"$set": bson.M{"userPerms": UserPermissionAdmin}})
+
+	return db.WrapError(err, "failed to demote owner")
+}
+
 // UpdateHomeID updates the user's home directory ID in the database.
 func (u *User) UpdateHomeID(ctx context.Context, newHomeID string) (err error) {
 	col, err := db.GetCollection[any](ctx, UserCollectionKey)

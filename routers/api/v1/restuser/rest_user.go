@@ -289,6 +289,15 @@ func UpdatePassword(ctx ctxservice.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
+// refuseOwner responds with an error and returns true if the user is the owner. A server always has exactly one owner.
+func refuseOwner(ctx ctxservice.RequestContext, user *user_model.User) bool {
+	if user.IsOwner() {
+		ctx.Error(http.StatusForbidden, wlerrors.New("the owner cannot be deactivated, demoted or deleted"))
+	}
+
+	return user.IsOwner()
+}
+
 // SetAdmin godoc
 //
 //	@ID			SetUserAdmin
@@ -304,7 +313,7 @@ func UpdatePassword(ctx ctxservice.RequestContext) {
 //	@Param		setAdmin	query	bool	true	"Target admin status"
 //	@Success	200
 //	@Failure	400	{object}	wlstructs.WeblensErrorInfo
-//	@Failure	403
+//	@Failure	403	{object}	wlstructs.WeblensErrorInfo
 //	@Failure	404
 //	@Router		/users/{username}/admin [patch]
 func SetAdmin(ctx ctxservice.RequestContext) {
@@ -332,6 +341,10 @@ func SetAdmin(ctx ctxservice.RequestContext) {
 	if err != nil {
 		ctx.Status(http.StatusNotFound)
 
+		return
+	}
+
+	if refuseOwner(ctx, user) {
 		return
 	}
 
@@ -396,9 +409,7 @@ func Activate(ctx ctxservice.RequestContext) {
 		return
 	}
 
-	if !active && user.IsOwner() {
-		ctx.Error(http.StatusForbidden, wlerrors.New("the owner cannot be deactivated"))
-
+	if !active && refuseOwner(ctx, user) {
 		return
 	}
 
@@ -483,6 +494,7 @@ func ChangeDisplayName(ctx ctxservice.RequestContext) {
 //	@Param		username	path	string	true	"Username of user to delete"
 //	@Success	200
 //	@Failure	401
+//	@Failure	403	{object}	wlstructs.WeblensErrorInfo
 //	@Failure	404
 //	@Failure	500
 //	@Router		/users/{username} [delete]
@@ -504,6 +516,10 @@ func Delete(ctx ctxservice.RequestContext) {
 	if err != nil {
 		ctx.Status(http.StatusNotFound)
 
+		return
+	}
+
+	if refuseOwner(ctx, u) {
 		return
 	}
 
