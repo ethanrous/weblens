@@ -144,12 +144,11 @@ class WeblensMedia implements MediaInfo {
 
     // accessShareID returns the ID of the share that gives the user access to this media, if there is one.
     accessShareID(): string | undefined {
-        const shareID = useLocationStore().activeShareID
-        if (shareID || !this.fileIDs) {
-            return shareID
-        }
+        const locationStore = useLocationStore()
 
-        return useFilesStore().getFileByContentID(this.ID())?.shareID
+        return locationStore.inShareRoot
+            ? useFilesStore().getFileByContentID(this.ID())?.shareID
+            : locationStore.activeShareID
     }
 
     // ImgUrl returns the URL to fetch the thumbnail with the given quality from the API.
