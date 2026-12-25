@@ -2,8 +2,8 @@ package file
 
 import (
 	"context"
-	"maps"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
@@ -249,7 +249,7 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 		return nil, wlerrors.WithStack(file_model.ErrDirectoryRequired)
 	}
 
-	pathMap, err := loadLifetimes(ctx)
+	pathMap, err := loadLifetimes(ctx, dir.GetPortablePath())
 	if err != nil {
 		return nil, err
 	}
@@ -356,70 +356,32 @@ func loadFsCore(ctx context.Context) error {
 	return nil
 }
 
-func loadLifetimes(ctx context_service.AppContext) (map[file_system.Filepath]history.FileAction, error) {
-	fpMapCache := ctx.GetCache("filepath_map")
-	if fpMapI, ok := fpMapCache.Get("filepath_map"); ok {
-		fpMap, ok := fpMapI.(map[file_system.Filepath]history.FileAction)
-		if ok {
-			// TODO: This is awful, we should find a better system here
-			// Clone the map to avoid race conditions with concurrent access, since the map may be modified after being stored in the cache
-			return maps.Clone(fpMap), nil
-		}
+// loadLifetimes returns the latest action of each file that the history has directly inside dir, by path.
+func loadLifetimes(ctx context_service.AppContext, dir file_system.Filepath) (map[file_system.Filepath]history.FileAction, error) {
+	historyDir, towerID := dir, ctx.LocalTowerID
 
-		return nil, wlerrors.Errorf("invalid filepath_map in context")
+	// Backups hold the files of a core below its tower ID, and its history with the paths on the core.
+	if dir.RootName() == file_model.BackupTreeKey {
+		historyDir = file_model.UsersRootPath
+		towerID, historyDir.RelPath, _ = strings.Cut(dir.RelPath, "/")
 	}
 
-	fpMap := make(map[file_system.Filepath]history.FileAction)
-
-	localTower, err := tower_model.GetLocal(ctx)
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, PathPrefix: historyDir, TowerID: towerID})
 	if err != nil {
 		return nil, err
 	}
 
-	isBackup := localTower.Role == tower_model.RoleBackup
-
-	var lifetimes []history.FileLifetime
-	// Load all active lifetimes, for backups we load all, for cores only those relevant to the local tower
-	if isBackup {
-		lifetimes, err = history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
-	} else {
-		lifetimes, err = history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, TowerID: ctx.LocalTowerID})
-	}
-
-	if err != nil {
-		return nil, err
-	}
+	fpMap := make(map[file_system.Filepath]history.FileAction, len(lifetimes))
 
 	for _, lt := range lifetimes {
 		a := lt.Actions[len(lt.Actions)-1]
-
-		if a.ActionType == history.FileDelete {
-			ctx.Log().Trace().Msgf("Skipping deleted file [%s] in lifetime [%s]", a.GetRelevantPath(), lt.ID)
-
-			continue
-		}
-
 		a.ContentID = lt.Actions[0].ContentID
 
-		path := a.GetRelevantPath()
-
-		// For backups, translate the path to the local tower's structure
-		if isBackup {
-			remoteTower, err := tower_model.GetTowerByID(ctx, a.TowerID)
-			if err != nil {
-				return nil, err
-			}
-
-			path, err = TranslateBackupPath(ctx, path, remoteTower)
-			if err != nil {
-				return nil, err
-			}
+		// Files that left the folder also have actions in it.
+		if path := a.GetRelevantPath(); path.Dir() == historyDir {
+			fpMap[dir.Child(path.Filename(), path.IsDir())] = a
 		}
-
-		fpMap[path] = a
 	}
-
-	fpMapCache.Set("filepath_map", fpMap)
 
 	return fpMap, nil
 }

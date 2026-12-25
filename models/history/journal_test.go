@@ -149,6 +149,13 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 
 	assert.True(t, gotIDs[originalFileID], "moved-to-trash file should still be in lifetimes")
 	assert.True(t, gotIDs[restoredFileID], "restored file should be in lifetimes")
+
+	// A folder has only its own files, each with its complete history
+	lifetimes, err = history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, PathPrefix: movedPath.Dir()})
+	require.NoError(t, err)
+	require.Len(t, lifetimes, 1)
+	assert.Equal(t, originalFileID, lifetimes[0].ID)
+	assert.Len(t, lifetimes[0].Actions, 2)
 }
 
 func TestDoesFileExistInHistory_Restore(t *testing.T) {
