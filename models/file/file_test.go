@@ -598,6 +598,29 @@ func TestWeblensFile_IOOperations(t *testing.T) {
 		assert.Len(t, entries, 2)
 	})
 
+	t.Run("children can change while they are read", func(t *testing.T) {
+		parent := file.NewWeblensFile(file.NewFileOptions{Path: file_system.BuildFilePath(TestRoot, "readdir_concurrent/")})
+
+		var wg sync.WaitGroup
+
+		for i := range 10 {
+			wg.Go(func() {
+				child := file.NewWeblensFile(file.NewFileOptions{
+					Path: file_system.BuildFilePath(TestRoot, fmt.Sprintf("readdir_concurrent/child%d.txt", i)),
+				})
+				assert.NoError(t, parent.AddChild(child))
+
+				_, err := parent.Readdir(0)
+				assert.NoError(t, err)
+
+				assert.NoError(t, parent.RemoveChild(child.Name()))
+			})
+		}
+
+		wg.Wait()
+		assert.Empty(t, parent.GetChildren())
+	})
+
 	t.Run("Readdir with count limit", func(t *testing.T) {
 		parent := file.NewWeblensFile(file.NewFileOptions{
 			Path:      file_system.BuildFilePath(TestRoot, "readdir_limit/"),
@@ -770,26 +793,6 @@ func TestWeblensFile_StateOperations(t *testing.T) {
 		// Default should be not read-only
 		assert.False(t, f.IsReadOnly())
 	})
-
-	t.Run("Freeze creates shallow copy", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "freeze.txt"),
-			FileID:    "freeze-id",
-			ContentID: "content-123",
-			Size:      500,
-		})
-
-		frozen := f.Freeze()
-
-		assert.Equal(t, f.ID(), frozen.ID())
-		assert.Equal(t, f.GetContentID(), frozen.GetContentID())
-		assert.Equal(t, f.Size(), frozen.Size())
-		assert.Equal(t, f.GetPortablePath(), frozen.GetPortablePath())
-
-		// Verify it's a different instance
-		f.SetID("modified-id")
-		assert.NotEqual(t, f.ID(), frozen.ID())
-	})
 }
 
 func TestWeblensFile_ContentID(t *testing.T) {
@@ -863,33 +866,6 @@ func TestWeblensFile_HierarchyExtended(t *testing.T) {
 		})
 
 		assert.False(t, f.ChildrenLoaded())
-	})
-
-	t.Run("ChildrenLoaded returns true after InitChildren", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "loaded_dir/"),
-			CreateNow: true,
-		})
-
-		f.InitChildren()
-		assert.True(t, f.ChildrenLoaded())
-	})
-
-	t.Run("InitChildren initializes map", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "init_children_dir/"),
-			CreateNow: true,
-		})
-
-		f.InitChildren()
-
-		// Should now be able to add children
-		child := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "init_children_dir/child.txt"),
-		})
-
-		err := f.AddChild(child)
-		assert.NoError(t, err)
 	})
 
 	t.Run("BubbleMap traverses up tree", func(t *testing.T) {
@@ -1333,7 +1309,9 @@ func TestWeblensFile_GetChildErrors(t *testing.T) {
 			Path:      file_system.BuildFilePath(TestRoot, "getchild_empty/"),
 			CreateNow: true,
 		})
-		parent.InitChildren()
+		require.NoError(t, parent.AddChild(file.NewWeblensFile(file.NewFileOptions{
+			Path: file_system.BuildFilePath(TestRoot, "getchild_empty/child.txt"),
+		})))
 
 		_, err := parent.GetChild("")
 		assert.Error(t, err)

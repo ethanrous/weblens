@@ -147,33 +147,6 @@ type WeblensFileImpl struct {
 	memOnly bool
 }
 
-// Freeze returns a shallow copy of the file descriptor.
-func (f *WeblensFileImpl) Freeze() *WeblensFileImpl {
-	f.updateLock.RLock()
-	defer f.updateLock.RUnlock()
-
-	newFile := &WeblensFileImpl{
-		modifyDate:   f.modifyDate,
-		buffer:       f.buffer,
-		childIDs:     f.childIDs,
-		childrenMap:  f.childrenMap,
-		contentID:    f.contentID,
-		id:           f.id,
-		isDir:        f.isDir,
-		memOnly:      f.memOnly,
-		parent:       f.parent,
-		pastFile:     f.pastFile,
-		portablePath: f.portablePath,
-		readOnly:     f.readOnly,
-		watching:     f.watching,
-		writeHead:    f.writeHead,
-	}
-
-	newFile.size.Store(f.size.Load())
-
-	return newFile
-}
-
 // ID returns the unique identifier the file, which is the
 // portable path of the file.
 func (f *WeblensFileImpl) ID() string {
@@ -346,8 +319,10 @@ func (f *WeblensFileImpl) Close() error {
 
 // Readdir reads and returns up to count directory entries.
 func (f *WeblensFileImpl) Readdir(count int) ([]fs.FileInfo, error) {
-	children := make([]fs.FileInfo, 0, len(f.childrenMap))
 	f.childLock.RLock()
+	defer f.childLock.RUnlock()
+
+	children := make([]fs.FileInfo, 0, len(f.childrenMap))
 
 	for _, child := range f.childrenMap {
 		children = append(children, child)
@@ -355,8 +330,6 @@ func (f *WeblensFileImpl) Readdir(count int) ([]fs.FileInfo, error) {
 			break
 		}
 	}
-
-	f.childLock.RUnlock()
 
 	return children, nil
 }
@@ -547,13 +520,6 @@ func (f *WeblensFileImpl) GetChildren() []*WeblensFileImpl {
 	return slices.Collect(maps.Values(f.childrenMap))
 }
 
-// InitChildren initializes the children map for a directory.
-func (f *WeblensFileImpl) InitChildren() {
-	if f.childrenMap == nil {
-		f.childrenMap = make(map[string]*WeblensFileImpl)
-	}
-}
-
 // AddChild adds a child file to the directory.
 func (f *WeblensFileImpl) AddChild(child *WeblensFileImpl) error {
 	if !f.IsDir() {
@@ -586,12 +552,12 @@ func (f *WeblensFileImpl) AddChild(child *WeblensFileImpl) error {
 
 // RemoveChild removes a child file from the directory by name.
 func (f *WeblensFileImpl) RemoveChild(child string) error {
+	f.childLock.Lock()
+	defer f.childLock.Unlock()
+
 	if len(f.childrenMap) == 0 {
 		return wlerrors.WithStack(ErrNoChildren)
 	}
-
-	f.childLock.Lock()
-	defer f.childLock.Unlock()
 
 	if _, ok := f.childrenMap[child]; !ok {
 		return wlerrors.WithStack(ErrFileNotFound)
