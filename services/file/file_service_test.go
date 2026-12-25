@@ -339,6 +339,20 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		file := createTestFile(t, ctx, fs, userHome, "old.txt", []byte("content"))
 		oldPath := file.GetPortablePath()
 
+		// Names taken on disk are refused, by another file or by a hard link to the same content
+		takenPath := userHome.GetPortablePath().Child("taken.txt", false).ToAbsolute()
+		require.NoError(t, os.WriteFile(takenPath, []byte("taken"), 0o600))
+		require.NoError(t, os.Link(oldPath.ToAbsolute(), userHome.GetPortablePath().Child("linked.txt", false).ToAbsolute()))
+		require.ErrorIs(t, fs.RenameFile(ctx, file, "taken.txt"), file_model.ErrFileAlreadyExists)
+		require.ErrorIs(t, fs.RenameFile(ctx, file, "linked.txt"), file_model.ErrFileAlreadyExists)
+
+		taken, err := os.ReadFile(takenPath)
+		require.NoError(t, err)
+		assert.Equal(t, "taken", string(taken))
+
+		// A name that differs only in case is free, also on a case-insensitive filesystem
+		require.NoError(t, fs.RenameFile(ctx, file, "OLD.txt"))
+
 		err = fs.RenameFile(ctx, file, "new.txt")
 		require.NoError(t, err)
 
