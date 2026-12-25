@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import TaskQueue from '~/types/promiseQueue'
-import { setChunk, recomputeSoFar, type FileUploadMetadata, type UploadInfo, addRate } from '~/types/uploadTypes'
+import { recomputeSoFar, type FileUploadMetadata, type UploadInfo, addRate } from '~/types/uploadTypes'
 
 const MAX_UPLOAD_CHUNK_SIZE_BYTES: number = 25600000
 const MAX_CONCURRENT_UPLOAD_COUNT = 2
@@ -65,89 +65,22 @@ export const useUploadStore = defineStore('upload', () => {
         triggerRef(uploads) // Trigger reactivity
     }
 
-    function setUploadProgress(
-        uploadID: string,
-        fileID: string,
-        chunkKey: number,
-        chunkSize: number,
-        uploadedSoFar: number,
-    ) {
-        let upload = uploads.value.get(uploadID)
-
-        if (upload) {
-            upload = setChunk(upload, fileID, chunkKey, {
-                uploadedSoFar,
-                startByte: chunkKey,
-                endByte: chunkKey + chunkSize - 1,
-            })
-
-            if (upload.status === 'pending') {
-                upload.status = 'uploading'
-            }
-
-            recomputeSoFar(upload)
-            addRate(upload)
-
-            if (upload.uploadedSoFar >= upload.totalSize) {
-                upload.status = 'completed'
-                upload.endTime = Date.now()
-            }
-
-            uploads.value.set(uploadID, upload)
-            triggerRef(uploads) // Trigger reactivity
-        } else {
-            console.warn(`Upload with ID ${uploadID} not found for progress update`)
-        }
-    }
-
-    function finishChunk(uploadID: string, fileID: string, chunkKey: number, chunkSize: number) {
-        let upload = uploads.value.get(uploadID)
-
-        if (upload) {
-            upload = setChunk(upload, fileID, chunkKey, {
-                uploadedSoFar: chunkSize,
-                startByte: chunkKey,
-                endByte: chunkKey + chunkSize - 1,
-            })
-
-            if (upload.status === 'pending') {
-                upload.status = 'uploading'
-            }
-
-            recomputeSoFar(upload)
-            addRate(upload)
-
-            if (upload.uploadedSoFar >= upload.totalSize) {
-                upload.status = 'completed'
-                upload.endTime = Date.now()
-            }
-
-            uploads.value.set(uploadID, upload)
-            triggerRef(uploads) // Trigger reactivity
-        } else {
-            console.warn(`Upload with ID ${uploadID} not found for progress update`)
-        }
-    }
-
-    function resetChunk(uploadID: string, fileID: string, chunkKey: number) {
+    function setUploadProgress(uploadID: string, fileID: string, chunkKey: number, uploadedSoFar: number) {
         const upload = uploads.value.get(uploadID)
 
-        if (!upload) {
-            console.warn(`Upload with ID ${uploadID} not found for resetting chunk`)
-            return
-        }
+        if (upload) {
+            upload.files[fileID]!.chunks[chunkKey] = uploadedSoFar
 
-        const file = upload.files[fileID]
-        if (file?.chunks && file.chunks[chunkKey]) {
-            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-            delete file.chunks[chunkKey]
-            upload.files[fileID] = file
-            uploads.value.set(uploadID, upload)
+            if (upload.status === 'pending') {
+                upload.status = 'uploading'
+            }
+
+            recomputeSoFar(upload)
+            addRate(upload)
+
             triggerRef(uploads) // Trigger reactivity
         } else {
-            console.warn(
-                `Chunk or file not found for chunk starting at ${chunkKey} in file ${fileID} for upload ${uploadID}`,
-            )
+            console.warn(`Upload with ID ${uploadID} not found for progress update`)
         }
     }
 
@@ -193,7 +126,5 @@ export const useUploadStore = defineStore('upload', () => {
 
         finishUpload,
         failUpload,
-        resetChunk,
-        finishChunk,
     }
 })
