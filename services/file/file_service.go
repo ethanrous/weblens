@@ -211,7 +211,7 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 
 	childPath := parent.GetPortablePath().Child(filename, false)
 
-	newF, err := touch(childPath)
+	newF, err := touch(childPath, os.O_EXCL)
 	if err != nil {
 		return nil, err
 	}

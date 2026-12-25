@@ -2,6 +2,7 @@ package file //nolint:testpackage
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/stretchr/testify/assert"
@@ -848,6 +850,20 @@ func TestFileService_CreateFile_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, file)
 		assertFileExistsOnDisk(t, file.GetPortablePath())
+
+		// A file that is only on disk keeps its content
+		takenPath := userHome.GetPortablePath().Child("taken.txt", false).ToAbsolute()
+		require.NoError(t, os.WriteFile(takenPath, []byte("taken"), 0o600))
+
+		_, err = fs.CreateFile(ctx, userHome, "taken.txt")
+		require.ErrorIs(t, err, file_model.ErrFileAlreadyExists)
+
+		status, _ := wlerrors.AsStatus(err, http.StatusInternalServerError)
+		assert.Equal(t, http.StatusConflict, status)
+
+		taken, err := os.ReadFile(takenPath)
+		require.NoError(t, err)
+		assert.Equal(t, "taken", string(taken))
 	})
 }
 

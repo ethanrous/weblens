@@ -2,6 +2,7 @@ package file
 
 import (
 	"context"
+	"os"
 	"slices"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -29,7 +30,7 @@ func (fs *ServiceImpl) NewCacheFile(mediaID string, quality string, pageNum int)
 
 	childPath := file_model.ThumbsDirPath.Child(filename, false)
 
-	return touch(childPath)
+	return touch(childPath, os.O_TRUNC)
 }
 
 // DeleteCacheFile removes a cache file from the filesystem, and from the file tree if it has a parent there.

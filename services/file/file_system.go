@@ -2,6 +2,7 @@ package file
 
 import (
 	"io"
+	"net/http"
 	"os"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -14,9 +15,12 @@ func isCacheFile(filepath wlfs.Filepath) bool {
 	return filepath.RootAlias == file_model.CachesTreeKey
 }
 
-func touch(filepath wlfs.Filepath) (f *file_model.WeblensFileImpl, err error) {
-	osf, err := os.Create(filepath.ToAbsolute())
-	if err != nil {
+// touch creates an empty file. If the file exists, os.O_EXCL refuses it and os.O_TRUNC empties it.
+func touch(filepath wlfs.Filepath, ifExists int) (f *file_model.WeblensFileImpl, err error) {
+	osf, err := os.OpenFile(filepath.ToAbsolute(), os.O_RDWR|os.O_CREATE|ifExists, 0o666)
+	if os.IsExist(err) {
+		return nil, wlerrors.WrapStatus(http.StatusConflict, wlerrors.Wrap(file_model.ErrFileAlreadyExists, filepath.String()))
+	} else if err != nil {
 		return nil, wlerrors.WithStack(err)
 	}
 
