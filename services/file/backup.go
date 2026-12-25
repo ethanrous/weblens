@@ -2,6 +2,7 @@ package file
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"os"
@@ -9,12 +10,14 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlog"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/google/uuid"
 )
@@ -68,50 +71,113 @@ func PlaceBackup(ctx context.Context, f history.FileState) (bool, error) {
 	return err == nil, err
 }
 
-// CopyToBackup puts files that have the same content at their place on the backup. It calls download only if none of them, and no restore file, has the content.
-func CopyToBackup(ctx context.Context, files []history.FileState, download func(fileID string, dest io.Writer) error) error {
+// Download writes a file of a core to dest, and returns a modification time that identifies this version of the file.
+// If current has the size and time of the version that the core has, it writes nothing and returns ErrFileNotModified.
+type Download func(fileID string, current os.FileInfo, dest io.Writer) (time.Time, error)
+
+// CopyToBackup puts files that have the same content ID at their place on the backup, and returns the ones that are there now. Files that the core no longer has are left out.
+// A file that was changed on the disk of the core is returned with the content ID and size it really has.
+func CopyToBackup(ctx context.Context, files []history.FileState, download Download) ([]history.FileState, error) {
 	contentID := files[0].ContentID
 	content := restorePath(files[0].Path, contentID)
+	isAvailable := hasSize(content, files[0].Size) || hasContent(ctx, content, contentID)
 
-	if !hasSize(content, files[0].Size) && !hasContent(ctx, content, contentID) {
+	if !isAvailable {
 		i := slices.IndexFunc(files, func(f history.FileState) bool { return hasContent(ctx, f.Path, contentID) })
-
-		var err error
 		if i != -1 {
-			err = replaceWithLink(files[i].Path, content)
-		} else {
-			err = downloadFirst(files, content, download)
-		}
+			err := replaceWithLink(files[i].Path, content)
+			if err != nil {
+				return nil, err
+			}
 
-		if err != nil {
-			return err
+			isAvailable = true
 		}
 	}
 
+	copied := make([]history.FileState, 0, len(files))
 	errs := make([]error, 0, len(files))
 
 	for _, f := range files {
-		err := keepContent(ctx, history.PastPath{Path: f.Path, ContentIDs: []string{contentID}})
+		if !isAvailable {
+			var err error
+
+			f, err = downloadToRestore(ctx, f, download)
+			if err != nil {
+				errs = append(errs, wlerrors.Ignore(err, file_model.ErrFileNotFound))
+
+				continue
+			}
+
+			isAvailable = f.ContentID == contentID
+		}
+
+		err := keepContent(ctx, history.PastPath{Path: f.Path, ContentIDs: []string{f.ContentID}})
 		if err == nil {
-			err = replaceWithLink(content, f.Path)
+			err = replaceWithLink(restorePath(f.Path, f.ContentID), f.Path)
+		}
+
+		if err == nil {
+			copied = append(copied, f)
 		}
 
 		errs = append(errs, err)
 	}
 
-	return errors.Join(errs...)
+	return copied, errors.Join(errs...)
 }
 
-// downloadFirst writes the content of the first file that the core still has to dest. If it has none of them, the error is ErrFileNotFound.
-func downloadFirst(files []history.FileState, dest file_system.Filepath, download func(fileID string, dest io.Writer) error) (err error) {
-	for _, f := range files {
-		err = writeAtomic(dest, func(dest io.Writer) error { return download(f.FileID, dest) })
-		if !wlerrors.Is(err, file_model.ErrFileNotFound) {
-			return err
-		}
+// downloadToRestore puts the content of a file into the restore folder, and returns the file with the content ID and size that it really has.
+func downloadToRestore(ctx context.Context, f history.FileState, download Download) (history.FileState, error) {
+	current, err := os.Stat(f.Path.ToAbsolute())
+	if err != nil {
+		current = nil
 	}
 
-	return err
+	partial, err := os.Create(restorePath(f.Path, uuid.NewString()).ToAbsolute())
+	if err != nil {
+		return f, wlerrors.WithStack(err)
+	}
+
+	defer os.Remove(partial.Name()) //nolint:errcheck
+	defer partial.Close()           //nolint:errcheck
+
+	contentHash := sha256.New()
+
+	version, err := download(f.FileID, current, io.MultiWriter(partial, contentHash))
+	if wlerrors.Is(err, file_model.ErrFileNotModified) {
+		f.Size = current.Size()
+		f.ContentID, err = file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: f.Path}))
+
+		return f, err
+	} else if err != nil {
+		return f, err
+	}
+
+	f.Size, err = partial.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return f, wlerrors.WithStack(err)
+	}
+
+	err = partial.Close()
+	if err != nil {
+		return f, wlerrors.WithStack(err)
+	}
+
+	contentID := file_model.HashToContentID(contentHash)
+	if contentID != f.ContentID {
+		wlog.FromContext(ctx).Warn().Msgf("The content of [%s] on the core does not match its history, backing up what the core has", f.Path)
+
+		err = os.Chtimes(partial.Name(), version, version)
+		if err != nil {
+			return f, wlerrors.WithStack(err)
+		}
+
+		f.ContentID = contentID
+	}
+
+	err = os.Rename(partial.Name(), restorePath(f.Path, contentID).ToAbsolute())
+
+	return f, wlerrors.WithStack(err)
 }
 
 // RemoveFromBackup removes a file or an empty folder from the backup, and keeps the content of the file in the restore folder. A folder that is not empty stays.
@@ -292,7 +358,10 @@ func RefreshBackupTree(ctx context_service.AppContext, coreFolder *file_model.We
 			continue
 		}
 
-		parent := folders[f.Path.Dir()]
+		parent, ok := folders[f.Path.Dir()]
+		if !ok {
+			continue
+		}
 
 		file, err := parent.GetChild(f.Path.Filename())
 		if err != nil {

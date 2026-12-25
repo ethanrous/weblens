@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"hash"
 	"io"
 	"time"
 
@@ -83,6 +84,11 @@ func NewWeblensFile(params NewFileOptions) *WeblensFileImpl {
 	return f
 }
 
+// HashToContentID returns the content ID for the SHA-256 hash of a content.
+func HashToContentID(contentHash hash.Hash) string {
+	return base64.URLEncoding.EncodeToString(contentHash.Sum(nil))[:20]
+}
+
 // GenerateContentID computes and returns a content hash for the file.
 func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) {
 	l := wlog.FromContext(ctx)
@@ -119,7 +125,7 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 		return "", wlerrors.WithStack(err)
 	}
 
-	contentID := base64.URLEncoding.EncodeToString(newHash.Sum(nil))[:20]
+	contentID := HashToContentID(newHash)
 	f.SetContentID(contentID)
 
 	return contentID, nil
