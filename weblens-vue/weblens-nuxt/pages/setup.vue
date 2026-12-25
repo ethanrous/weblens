@@ -1,7 +1,7 @@
 <template>
     <div
         v-if="towerStore.towerInfo?.role === TowerRole.UNINITIALIZED"
-        :class="{ 'flex h-screen w-screen flex-col items-center': true }"
+        :class="{ 'flex h-screen w-screen flex-col items-center overflow-y-auto *:shrink-0': true }"
     >
         <div class="mt-[4vh] mb-[20vh] flex w-full justify-center text-center">
             <Logo :size="100" />
