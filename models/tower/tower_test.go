@@ -184,6 +184,22 @@ func TestTower_Updates(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, tower.RoleCore, updated.Role)
 	})
+
+	t.Run("InitializeLocal", func(t *testing.T) {
+		first, err := tower.CreateLocal(ctx)
+		require.NoError(t, err)
+
+		second := first
+		first.Name, first.Role = testTowerName, tower.RoleCore
+		second.Name, second.Role = testTowerName, tower.RoleBackup
+
+		require.NoError(t, tower.InitializeLocal(ctx, &first))
+		require.ErrorIs(t, tower.InitializeLocal(ctx, &second), tower.ErrTowerAlreadyInitialized)
+
+		updated, err := tower.GetTowerByID(ctx, first.TowerID)
+		require.NoError(t, err)
+		assert.Equal(t, tower.RoleCore, updated.Role)
+	})
 }
 
 func TestTower_RoleChecks(t *testing.T) {

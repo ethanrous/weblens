@@ -23,7 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestInitializeCoreServer_Validation(t *testing.T) {
+func TestInitialize_Validation(t *testing.T) {
 	t.Run("returns error when name is empty", func(t *testing.T) {
 		logger := wlog.NewZeroLogger()
 		basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
@@ -35,7 +35,7 @@ func TestInitializeCoreServer_Validation(t *testing.T) {
 			Password: "password123",
 		}
 
-		err := tower.InitializeCoreServer(appCtx, params, config.Provider{})
+		err := tower.Initialize(appCtx, params, config.Provider{})
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required fields")
 	})
@@ -51,7 +51,7 @@ func TestInitializeCoreServer_Validation(t *testing.T) {
 			Password: "password123",
 		}
 
-		err := tower.InitializeCoreServer(appCtx, params, config.Provider{})
+		err := tower.Initialize(appCtx, params, config.Provider{})
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required fields")
 	})
@@ -67,7 +67,7 @@ func TestInitializeCoreServer_Validation(t *testing.T) {
 			Password: "",
 		}
 
-		err := tower.InitializeCoreServer(appCtx, params, config.Provider{})
+		err := tower.Initialize(appCtx, params, config.Provider{})
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required fields")
 	})
@@ -79,7 +79,7 @@ func TestInitializeCoreServer_Validation(t *testing.T) {
 
 		params := wlstructs.InitServerParams{}
 
-		err := tower.InitializeCoreServer(appCtx, params, config.Provider{})
+		err := tower.Initialize(appCtx, params, config.Provider{})
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required fields")
 	})

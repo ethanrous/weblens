@@ -3,6 +3,7 @@ package tower
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
@@ -34,7 +35,7 @@ var ErrTowerNotFound = wlerrors.New("no tower found")
 var ErrTowerNotInitialized = wlerrors.New("tower not initialized")
 
 // ErrTowerAlreadyInitialized is returned when attempting to initialize an already initialized tower.
-var ErrTowerAlreadyInitialized = wlerrors.New("tower is already initialized")
+var ErrTowerAlreadyInitialized = wlerrors.Statusf(http.StatusConflict, "tower is already initialized")
 
 // ErrTowerIsBackup is returned when a tower is a backup but shouldn't be.
 var ErrTowerIsBackup = wlerrors.New("tower is a backup")
@@ -239,20 +240,20 @@ func SetLastBackup(ctx context.Context, towerID string, lastBackup time.Time, ba
 	return nil
 }
 
-// UpdateTower updates a tower instance in the database.
-func UpdateTower(ctx context.Context, tower *Instance) error {
-	if tower.DbID.IsZero() {
-		return wlerrors.New("tower DBID is not set")
-	}
-
+// InitializeLocal saves the role and name of an uninitialized tower. Of several concurrent calls, only one succeeds.
+func InitializeLocal(ctx context.Context, tower *Instance) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"_id": tower.DbID}, bson.M{"$set": tower})
+	res, err := col.ReplaceOne(ctx, bson.M{"_id": tower.DbID, "towerRole": RoleUninitialized}, tower)
 	if err != nil {
-		return err
+		return db.WrapError(err, "failed to initialize tower")
+	}
+
+	if res.MatchedCount == 0 {
+		return wlerrors.WithStack(ErrTowerAlreadyInitialized)
 	}
 
 	return nil
