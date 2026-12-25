@@ -40,8 +40,7 @@ func IsBackedUp(f history.FileState) bool {
 func PlaceBackup(ctx context.Context, f history.FileState) (bool, error) {
 	content := restorePath(f.Path, f.ContentID)
 
-	isComplete := f.ContentID == "" || hasSize(content, f.Size)
-	if isComplete && IsBackedUp(f) {
+	if IsBackedUp(f) && (f.ContentID == "" || hasSize(content, f.Size)) {
 		return true, nil
 	}
 
@@ -55,7 +54,7 @@ func PlaceBackup(ctx context.Context, f history.FileState) (bool, error) {
 		return false, err
 	} else if isTaken(f.Path) {
 		return false, wlerrors.Errorf("cannot back up [%s]: the folder at its place has files that are not in the history of the core", f.Path)
-	} else if !isComplete {
+	} else if f.ContentID != "" && !hasContent(ctx, content, f.ContentID) {
 		return false, nil
 	}
 
@@ -80,7 +79,7 @@ type Download func(fileID string, current os.FileInfo, dest io.Writer) (time.Tim
 func CopyToBackup(ctx context.Context, files []history.FileState, download Download) ([]history.FileState, error) {
 	contentID := files[0].ContentID
 	content := restorePath(files[0].Path, contentID)
-	isAvailable := hasSize(content, files[0].Size) || hasContent(ctx, content, contentID)
+	isAvailable := hasContent(ctx, content, contentID)
 
 	if !isAvailable {
 		i := slices.IndexFunc(files, func(f history.FileState) bool { return hasContent(ctx, f.Path, contentID) })
@@ -209,7 +208,7 @@ func keepContent(ctx context.Context, past history.PastPath) error {
 	}
 
 	content := restorePath(past.Path, contentID)
-	if hasSize(content, info.Size()) {
+	if hasContent(ctx, content, contentID) {
 		return nil
 	}
 

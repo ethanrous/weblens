@@ -1,6 +1,7 @@
 package e2e_test
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -68,16 +69,19 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, err)
 
 	fileContent := []byte("This is a test file.")
+	contents := map[string][]byte{}
 
-	createCoreFile := func(filename string) *file.WeblensFileImpl {
-		coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, filename, fileContent)
+	createCoreFile := func(filename string, content []byte) *file.WeblensFileImpl {
+		coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, filename, content)
 		require.NoError(t, err)
+
+		contents[filename] = content
 
 		return coreFile
 	}
 
 	// A file that the core cannot read fails the backup and leaves no restore file
-	unreadableFile := createCoreFile("unreadable-file")
+	unreadableFile := createCoreFile("unreadable-file", fileContent)
 	unreadablePath := unreadableFile.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Remove(unreadablePath))
 	require.NoError(t, os.Symlink(unreadablePath, unreadablePath))
@@ -100,25 +104,30 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, os.Link(restorePath, backupHomeDir.Child("unreadable-file", false).ToAbsolute()))
 
 	// Another file is at the place of a new file
-	createCoreFile("test-file")
+	createCoreFile("test-file", fileContent)
 	require.NoError(t, os.WriteFile(backupHomeDir.Child("test-file", false).ToAbsolute(), []byte("This is an old file."), 0o644))
+
+	// A restore file has the right size, but other content
+	otherContent := []byte("This is another file.")
+	restorePath = restoreDir.Child(createCoreFile("other-content", otherContent).GetContentID(), false).ToAbsolute()
+	require.NoError(t, os.WriteFile(restorePath, bytes.Repeat([]byte("x"), len(otherContent)), 0o644))
 
 	launchBackupAndWait(t, backupSetup)
 
 	// An intact restore file is reused, so the content is not needed from the core
-	require.NoError(t, os.Remove(createCoreFile("same-content").GetPortablePath().ToAbsolute()))
+	require.NoError(t, os.Remove(createCoreFile("same-content", fileContent).GetPortablePath().ToAbsolute()))
 
 	assert.Empty(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks())
 
 	// Verify that the files were copied to the backup server
-	for _, filename := range []string{"unreadable-file", "test-file", "same-content"} {
+	for filename, content := range contents {
 		createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupHomeDir.Child(filename, false))
 		if assert.NoError(t, err) {
 			assert.True(t, createdFile.Exists())
 
 			copiedFileContent, err := createdFile.ReadAll()
 			assert.NoError(t, err)
-			assert.Equal(t, string(fileContent), string(copiedFileContent))
+			assert.Equal(t, string(content), string(copiedFileContent))
 		}
 	}
 }
