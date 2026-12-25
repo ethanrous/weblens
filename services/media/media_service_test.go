@@ -103,11 +103,12 @@ func TestImportMediaFromFile(t *testing.T) {
 	}
 }
 
-func TestImportMediaFromFile_VideoDuration(t *testing.T) {
+func TestImportMediaFromFile_Video(t *testing.T) {
 	appCtx, _ := newMediaTestContext(t)
 
-	// A raw photo stands in for a video: agno only reads its EXIF size, and ffmpeg and ffprobe are stubbed.
-	f := copyFixtureToUsersTree(t, "ETH00168.ARW", "clip.mov")
+	// ffmpeg and ffprobe are stubbed, so the content only has to be something agno cannot open.
+	f := copyFixtureToUsersTree(t, "DSC08113.jpg", "clip.mov")
+	require.NoError(t, os.WriteFile(f.GetPortablePath().ToAbsolute(), []byte("not an image"), 0644))
 
 	binDir := t.TempDir()
 	t.Setenv("PATH", binDir)
@@ -117,18 +118,22 @@ func TestImportMediaFromFile_VideoDuration(t *testing.T) {
 	}
 	stubCommand("ffmpeg", "thumbnail")
 
+	const videoStream = `{"width": 640, "height": 480}`
+
 	tests := []struct {
-		name   string
-		format string
-		wantMs int
+		name    string
+		streams string
+		format  string
+		wantMs  int
 	}{
-		{"shorter than one second", `{"duration": "0.500000"}`, 500},
-		{"missing", `{}`, 0},
-		{"zero", `{"duration": "0.000000"}`, 0},
+		{"shorter than one second", videoStream, `{"duration": "0.500000"}`, 500},
+		{"missing duration", videoStream, `{}`, 0},
+		{"zero duration", videoStream, `{"duration": "0.000000"}`, 0},
+		{"no video stream", ``, `{"duration": "0.500000"}`, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			stubCommand("ffprobe", `{"format": `+tt.format+`}`)
+			stubCommand("ffprobe", `{"streams": [`+tt.streams+`], "format": `+tt.format+`}`)
 
 			m, err := media_service.ImportMediaFromFile(appCtx, f)
 			if tt.wantMs == 0 {
@@ -139,6 +144,7 @@ func TestImportMediaFromFile_VideoDuration(t *testing.T) {
 
 			require.NoError(t, err)
 			require.Equal(t, tt.wantMs, m.Duration)
+			require.Equal(t, []int{640, 480}, []int{m.Width, m.Height})
 		})
 	}
 }
