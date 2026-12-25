@@ -100,40 +100,77 @@ func setRecordingLocation(m *media_model.Media, tags map[string]string) {
 	}
 }
 
-// readVideoMetadata sets the dimensions and duration of m, and the recording date and location if the file has them.
-// A duration of 0 is an error, because it marks a still image.
-func readVideoMetadata(m *media_model.Media, filepath string) error {
-	probeJSON, err := ffmpeg.Probe(filepath, ffmpeg.KwArgs{"select_streams": "V:0"})
-	if err != nil {
-		return wlerrors.WithStack(err)
-	}
+type videoProbe struct {
+	Streams []struct {
+		Width    int `json:"width"`
+		Height   int `json:"height"`
+		SideData []struct {
+			Rotation int `json:"rotation"`
+		} `json:"side_data_list"`
+	} `json:"streams"`
+	Format struct {
+		StartTime string            `json:"start_time"`
+		Duration  string            `json:"duration"`
+		Tags      map[string]string `json:"tags"`
+	} `json:"format"`
+	Packets []struct {
+		Time     string `json:"pts_time"`
+		Duration string `json:"duration_time"`
+	} `json:"packets"`
+}
 
-	var probe struct {
-		Streams []struct {
-			Width    int `json:"width"`
-			Height   int `json:"height"`
-			SideData []struct {
-				Rotation int `json:"rotation"`
-			} `json:"side_data_list"`
-		} `json:"streams"`
-		Format struct {
-			Duration string            `json:"duration"`
-			Tags     map[string]string `json:"tags"`
-		} `json:"format"`
+func probeVideo(filepath string, args ffmpeg.KwArgs) (probe videoProbe, err error) {
+	probeJSON, err := ffmpeg.Probe(filepath, ffmpeg.KwArgs{"select_streams": "V:0"}, args)
+	if err != nil {
+		return probe, wlerrors.WithStack(err)
 	}
 
 	err = json.Unmarshal([]byte(probeJSON), &probe)
+
+	return probe, wlerrors.WithStack(err)
+}
+
+// parseSeconds returns 0 for a time that ffprobe does not report.
+func parseSeconds(seconds string) time.Duration {
+	duration, _ := time.ParseDuration(seconds + "s")
+
+	return duration
+}
+
+// readDurationFromPackets returns the time from the start of the video to the end of its last frame.
+func readDurationFromPackets(filepath string) (time.Duration, error) {
+	// The interval starts past the end of any video, so ffprobe seeks to the last packets.
+	probe, err := probeVideo(filepath, ffmpeg.KwArgs{
+		"read_intervals": "9999999%",
+		"show_entries":   "packet=pts_time,duration_time",
+	})
+
+	var end time.Duration
+	for _, packet := range probe.Packets {
+		end = max(end, parseSeconds(packet.Time)+parseSeconds(packet.Duration))
+	}
+
+	return end - parseSeconds(probe.Format.StartTime), err
+}
+
+// readVideoMetadata sets the dimensions and duration of m, and the recording date and location if the file has them.
+// A duration of 0 is an error, because it marks a still image.
+func readVideoMetadata(m *media_model.Media, filepath string) error {
+	probe, err := probeVideo(filepath, nil)
 	if err != nil {
-		return wlerrors.WithStack(err)
+		return err
 	}
 
 	if len(probe.Streams) == 0 {
 		return wlerrors.New("ffprobe reported no video stream")
 	}
 
-	duration, err := time.ParseDuration(probe.Format.Duration + "s")
-	if err != nil {
-		return wlerrors.Errorf("ffprobe reported no usable duration: %w", err)
+	duration := parseSeconds(probe.Format.Duration)
+	if duration < time.Millisecond {
+		duration, err = readDurationFromPackets(filepath)
+		if err != nil {
+			return err
+		}
 	}
 
 	if duration < time.Millisecond {

@@ -228,3 +228,23 @@ func TestHandleCacheCreation_SingleFrameVideo(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, thumb)
 }
+
+func TestImportMediaFromFile_VideoWithoutDuration(t *testing.T) {
+	appCtx, _ := newMediaTestContext(t)
+
+	// The header of a live recording has no duration.
+	video, err := exec.Command("ffmpeg", "-f", "lavfi", "-i", "color", "-t", "1", "-output_ts_offset", "5", "-live", "1", "-f", "matroska", "pipe:").Output()
+	require.NoError(t, err)
+
+	f := copyFixtureToUsersTree(t, "DSC08113.jpg", "clip.mkv")
+	require.NoError(t, os.WriteFile(f.GetPortablePath().ToAbsolute(), video, 0644))
+
+	m, err := media_service.ImportMediaFromFile(appCtx, f)
+	require.NoError(t, err)
+	require.Equal(t, 1000, m.Duration)
+
+	streamer := media_model.NewVideoStreamer(f, file_model.ThumbsDirPath).Encode(f)
+
+	require.Eventually(t, func() bool { return !streamer.IsTranscoding() }, 10*time.Second, 10*time.Millisecond)
+	require.NoError(t, streamer.Err())
+}
