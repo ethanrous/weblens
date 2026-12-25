@@ -777,6 +777,13 @@ func (wp *WorkerPool) workerRecover(task *Task, _ int64) {
 			err = wlerrors.Errorf("%s", recovered)
 		}
 
+		// A task that has ended keeps its status and error.
+		if exited, _ := task.Status(); exited {
+			task.Log().Error().Stack().Err(err).Msg("Panic in a task that has ended")
+
+			return
+		}
+
 		task.error(err)
 	}
 }
@@ -810,7 +817,7 @@ func (wp *WorkerPool) cleanupTask(task *Task, workerID int64) {
 		})
 
 		for _, ecf := range task.errorCleanups {
-			taskNoCancel(task, ecf)
+			wp.taskNoCancel(task, workerID, ecf)
 		}
 
 		task.Log().Trace().Msgf("Finished error cleanup")
@@ -828,7 +835,7 @@ func (wp *WorkerPool) cleanupTask(task *Task, workerID int64) {
 	})
 
 	for _, cf := range cleanups {
-		taskNoCancel(task, cf)
+		wp.taskNoCancel(task, workerID, cf)
 	}
 
 	task.Log().Trace().Msgf("Finished cleanups for task [%s]", task.taskID)
@@ -860,14 +867,17 @@ func makeTaskID(meta Metadata, unique bool) string {
 	return taskID
 }
 
-func taskNoCancel(task *Task, cf HandlerFunc) {
+// taskNoCancel runs one cleanup of a task. A panic in it does not reach the caller.
+func (wp *WorkerPool) taskNoCancel(task *Task, workerID int64, cf HandlerFunc) {
+	defer wp.workerRecover(task, workerID)
+
 	// We do not want cleanup functions to be cancelable, so we use a context
 	// that cannot be canceled. This prevents cleanup functions from being
 	// interrupted by task cancelation, which would be bad
 	preCtx := task.Ctx
 	task.setCtx(context.WithoutCancel(preCtx))
 
-	cf(task)
+	defer task.setCtx(preCtx)
 
-	task.setCtx(preCtx)
+	cf(task)
 }

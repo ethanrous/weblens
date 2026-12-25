@@ -1216,6 +1216,8 @@ func TestTask_SetCleanup(t *testing.T) {
 		cleanupRan := make(chan bool, 1)
 
 		wp.RegisterJob("cleanup-fail-job", func(tsk *task.Task) {
+			// A cleanup that panics does not stop the ones after it.
+			tsk.SetErrorCleanup(func(_ *task.Task) { panic("error cleanup") })
 			tsk.SetCleanup(func(_ *task.Task) {
 				cleanupRan <- true
 			})
