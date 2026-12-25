@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/stretchr/testify/assert"
@@ -729,6 +731,48 @@ func TestDownloadFile(t *testing.T) {
 		})
 	}
 
+	t.Run("an upload does not time out while its bytes arrive", func(t *testing.T) {
+		const idleTimeout = time.Second
+
+		user, err := user_model.GetUserByUsername(coreSetup.ctx, userInfo.GetUsername())
+		require.NoError(t, err)
+
+		upload, err := coreSetup.ctx.TaskService.DispatchJob(coreSetup.ctx, job.UploadFilesTask, job.UploadFilesMeta{
+			ChunkStream:   make(chan job.FileChunk, 1),
+			Activity:      make(chan struct{}, 1),
+			IdleTimeout:   idleTimeout,
+			BytesReceived: map[string]int64{},
+			User:          user,
+			RootFolderID:  homeID,
+			ChunkSize:     1,
+		}, nil)
+		require.NoError(t, err)
+
+		filesInfo, _, err := client.FilesAPI.AddFilesToUpload(t.Context(), upload.ID()).Request(openapi.NewFilesParams{
+			NewFiles: []openapi.NewFileParams{{
+				NewFileName:    openapi.PtrString("slow.bin"),
+				ParentFolderID: openapi.PtrString(homeID),
+				FileSize:       openapi.PtrInt32(int32(size)),
+			}},
+		}).Execute()
+		require.NoError(t, err)
+
+		chunk, err := os.Open(imgPath)
+		require.NoError(t, err)
+
+		slowClient := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+		slowClient.GetConfig().HTTPClient = &http.Client{Transport: slowTransport{perByte: 2 * idleTimeout / time.Duration(size)}}
+
+		_, err = slowClient.FilesAPI.UploadFileChunk(t.Context(), upload.ID(), filesInfo.GetFileIDs()[0]).
+			Chunk(chunk).
+			ContentRange(fmt.Sprintf("bytes=0-%d/%d", size-1, size)).
+			Execute()
+		require.NoError(t, err)
+
+		_, err = client.FilesAPI.GetUploadResult(t.Context(), upload.ID()).Execute()
+		require.NoError(t, err)
+	})
+
 	// Raw HTTP request for invalid quality (client can't send non-numeric quality)
 	t.Run("invalid quality string", func(t *testing.T) {
 		url := fmt.Sprintf("%s/api/v1/files/%s/download?format=image/jpeg&quality=abc", coreSetup.address, uploadedFileID)
@@ -744,6 +788,27 @@ func TestDownloadFile(t *testing.T) {
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
+}
+
+// slowTransport takes a fixed time for each byte of a request body.
+type slowTransport struct{ perByte time.Duration }
+
+type slowBody struct {
+	io.ReadCloser
+	slowTransport
+}
+
+func (s slowTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.Body = slowBody{req.Body, s}
+
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func (b slowBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	time.Sleep(time.Duration(n) * b.perByte)
+
+	return n, err
 }
 
 // TestNewFileUpload_RejectsForeignParentFolder verifies that a user cannot

@@ -6,6 +6,8 @@ import WeblensFile from '~/types/weblensFile.js'
 import type { NewFileParams } from '@ethanrous/weblens-api'
 
 const MAX_RETRIES = 5
+const FIRST_CHUNK_BYTES = 1_000_000
+const TARGET_CHUNK_MS = 10_000
 
 type ChunkUploadContext = {
     soFar: number
@@ -34,6 +36,8 @@ async function pushChunkNew(
     if (!uploadMeta.file) {
         throw new Error(`File not found for upload: ${uploadMeta.parentID} ${uploadMeta.fileID}`)
     }
+
+    const startTime = Date.now()
 
     try {
         const res = await useWeblensAPI().FilesAPI.uploadFileChunk(
@@ -89,7 +93,11 @@ async function pushChunkNew(
     return {
         soFar: chunkHighByte,
         retriesRemaining: Math.min(MAX_RETRIES, remainingRetries + 1),
-        chunkSize: Math.min(chunkSize + chunkSize * 2, useUploadStore().uploadChunkSize),
+        // A proxy can hold a chunk until it is complete, so a chunk must not take long to send.
+        chunkSize: Math.min(
+            Math.ceil(chunkSize * Math.min(3, TARGET_CHUNK_MS / (Date.now() - startTime))),
+            useUploadStore().uploadChunkSize,
+        ),
     }
 }
 
@@ -129,7 +137,7 @@ function queueChunksNew(
         initCtx: {
             soFar: 0,
             retriesRemaining: MAX_RETRIES,
-            chunkSize: useUploadStore().uploadChunkSize,
+            chunkSize: FIRST_CHUNK_BYTES,
         },
         onFailure: (err) => {
             console.error(`Failed to upload chunk for ${uploadMeta.file?.name}:`, err)

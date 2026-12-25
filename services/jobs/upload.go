@@ -160,7 +160,7 @@ func HandleFileUploads(tsk *task.Task) {
 		}
 	})
 
-	timeoutTicker := time.NewTicker(time.Minute)
+	timeoutTicker := time.NewTicker(meta.IdleTimeout)
 
 	ctx := history.WithFileEvent(tsk.Ctx)
 
@@ -174,7 +174,7 @@ func HandleFileUploads(tsk *task.Task) {
 	// Run until at least one file was added, every file is finished, and no chunks are waiting.
 WriterLoop:
 	for len(topLevels) == 0 || len(fileMap) != 0 || len(meta.ChunkStream) != 0 {
-		timeoutTicker.Reset(time.Minute)
+		timeoutTicker.Reset(meta.IdleTimeout)
 
 		select {
 		case <-tsk.Ctx.Done(): // Listen for cancellation
@@ -189,6 +189,7 @@ WriterLoop:
 			timeout = true
 
 			return
+		case <-meta.Activity: // A chunk is still arriving, so wait again.
 		case chunk := <-meta.ChunkStream:
 			total := chunk.Total
 
