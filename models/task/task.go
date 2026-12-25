@@ -223,30 +223,14 @@ func (t *Task) Wait() {
 }
 
 // Cancel - Unknowable if this is the last operation of a task, so t.success()
-// will not have an effect after a task is cancelled. t.error() may
-// override the exit status in special cases, such as a timeout,
-// which is both an error and a reason for cancellation.
+// and t.error() will not have an effect after a task is cancelled.
 //
 // Cancellations are always external to the task. From within the
 // body of the task, either error or success should be called.
 // If a task finds itself not required to continue, and should exit early,
 // success should be returned instead of cancel.
 func (t *Task) Cancel() {
-	t.Log().Trace().Msgf("Cancelling task T[%s]", t.taskID)
-
-	t.updateMu.Lock()
-	defer t.updateMu.Unlock()
-
-	if t.exitStatus.Load() == TaskNoStatus {
-		t.exit(TaskCanceled)
-		t.markFinished()
-	}
-
-	t.cancelFunc(nil)
-
-	if t.childTaskPool != nil {
-		t.childTaskPool.Cancel()
-	}
+	t.cancel(ErrTaskCanceled)
 }
 
 // GetResult returns the task result.
@@ -360,7 +344,7 @@ func (t *Task) SetCleanup(cleanup HandlerFunc) {
 	t.cleanups = append(t.cleanups, cleanup)
 }
 
-// ReadError returns the error that caused the task to fail, if any.
+// ReadError returns the error that caused the task to fail, or the reason it was canceled, if any.
 func (t *Task) ReadError() error {
 	t.updateMu.RLock()
 	defer t.updateMu.RUnlock()
@@ -375,10 +359,14 @@ func (t *Task) ReadError() error {
 	}
 }
 
-// Success marks the task as successfully completed.
+// Success marks the task as successfully completed. A task that has already ended keeps its status.
 func (t *Task) Success(msg ...any) {
 	t.updateMu.Lock()
 	defer t.updateMu.Unlock()
+
+	if t.exitStatus.Load() != TaskNoStatus {
+		return
+	}
 
 	t.exit(TaskSuccess)
 
@@ -392,9 +380,14 @@ func (t *Task) QueueState() QueueState {
 	return t.queueState.Load()
 }
 
-// SetQueueState sets the queue state of the task.
+// SetQueueState sets the queue state of the task. A task that has already ended stays Exited.
 func (t *Task) SetQueueState(s QueueState) {
-	t.queueState.Set(s)
+	t.updateMu.Lock()
+	defer t.updateMu.Unlock()
+
+	if t.exitStatus.Load() == TaskNoStatus {
+		t.queueState.Set(s)
+	}
 }
 
 // SetTimeout sets a timeout for the task.
@@ -552,10 +545,29 @@ func (t *Task) setTaskPoolInternal(pool *Pool) {
 	})
 }
 
+// cancel ends the task as canceled, with the reason as its error.
+func (t *Task) cancel(reason error) {
+	t.Log().Trace().Msgf("Cancelling task T[%s]", t.taskID)
+
+	t.updateMu.Lock()
+	defer t.updateMu.Unlock()
+
+	if t.exitStatus.Load() == TaskNoStatus {
+		t.err = reason
+		t.exit(TaskCanceled)
+		t.markFinished()
+	}
+
+	t.cancelFunc(reason)
+
+	if t.childTaskPool != nil {
+		t.childTaskPool.Cancel()
+	}
+}
+
 // Set the error of the task. This *should* be the last operation performed before returning from the
 // However, sometimes that is not possible, so we must check if the task has been canceled before setting
 // the error, as errors occurring inside the task body, after a task is canceled, are not valid.
-// If an error has caused the task to be canceled, t.Cancel() must be called after t.error()
 func (t *Task) error(err error) {
 	t.updateMu.Lock()
 

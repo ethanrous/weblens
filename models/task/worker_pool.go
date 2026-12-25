@@ -733,8 +733,7 @@ func (wp *WorkerPool) reaper(ctx context.Context) {
 			timeout := task.GetTimeout()
 			if task.QueueState() != Exited && time.Until(timeout) <= 0 && timeout.Unix() != 0 {
 				wlog.GlobalLogger().Warn().Msgf("Sending timeout signal to T[%s]\n", task.taskID)
-				task.Cancel()
-				task.error(ErrTaskTimeout)
+				task.cancel(ErrTaskTimeout)
 			}
 		}
 	}
