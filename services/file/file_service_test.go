@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -1127,17 +1128,35 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		// Create folder
 		folder := createTestFolder(t, ctx, fs, userHome, "loadtest")
+		folderPath := folder.GetPortablePath().ToAbsolute()
 
-		// Create files inside the folder
-		_ = createTestFile(t, ctx, fs, folder, "child1.txt", []byte("content1"))
-		_ = createTestFile(t, ctx, fs, folder, "child2.txt", []byte("content2"))
+		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child1.txt"), []byte("content1"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child2.txt"), []byte("content2"), 0o600))
+		require.NoError(t, os.Symlink("missing", filepath.Join(folderPath, "broken-link")))
+		require.NoError(t, os.Mkdir(filepath.Join(folderPath, "locked"), 0o000))
 
-		// Get children - should include all
+		// Entries that cannot be read do not stop the others from loading
+		require.NoError(t, fs.RecursiveEnsureChildrenLoaded(ctx, folder))
+
 		children, err := fs.GetChildren(ctx, folder)
 		require.NoError(t, err)
-		assert.Len(t, children, 2)
+
+		names := []string{}
+		for _, child := range children {
+			names = append(names, child.Name())
+		}
+
+		assert.ElementsMatch(t, []string{"child1.txt", "child2.txt", "locked"}, names)
+
+		// Deleting the folder keeps what was never loaded
+		require.NoError(t, fs.DeleteFiles(ctx, folder))
+		assertFileNotExistsOnDisk(t, folder.GetPortablePath())
+
+		kept, err := os.ReadDir(file_model.RestoreDirPath.Child(folder.ID(), true).ToAbsolute())
+		require.NoError(t, err)
+		require.Len(t, kept, 1)
+		assert.Equal(t, "broken-link", kept[0].Name())
 	})
 }
 

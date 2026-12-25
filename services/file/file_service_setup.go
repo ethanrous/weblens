@@ -257,7 +257,11 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 	children := []*file_model.WeblensFileImpl{}
 
 	childPaths, err := getChildFilepaths(dir.GetPortablePath())
-	if err != nil {
+	if err != nil && isUnreadable(err) && !dir.GetPortablePath().IsRoot() {
+		ctx.Log().Warn().Err(err).Msgf("Cannot read folder [%s], skipping its children", dir.GetPortablePath())
+
+		return children, nil
+	} else if err != nil {
 		return nil, err
 	}
 
@@ -267,6 +271,10 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 		child, err := handleFileCreation(ctx, childPath, pathMap, doFileCreation)
 		if err != nil && wlerrors.Is(err, file_model.ErrFileHistoryMissing) {
 			ctx.Log().Warn().Msgf("File [%s] missing history entry, skipping", childPath)
+
+			continue
+		} else if err != nil && isUnreadable(err) {
+			ctx.Log().Warn().Err(err).Msgf("Cannot read file [%s], skipping", childPath)
 
 			continue
 		} else if err != nil {

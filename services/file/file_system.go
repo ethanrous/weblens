@@ -62,6 +62,13 @@ func exists(filepath wlfs.Filepath) bool {
 	return true
 }
 
+// isUnreadable reports whether err comes from reading a file or folder on disk.
+func isUnreadable(err error) bool {
+	var pathErr *os.PathError
+
+	return wlerrors.As(err, &pathErr)
+}
+
 // writeAtomic creates the file at filepath only once write has succeeded, replacing any existing file.
 func writeAtomic(filepath wlfs.Filepath, write func(dest io.Writer) error) error {
 	partial, err := os.Create(filepath.ToAbsolute() + "." + uuid.NewString())

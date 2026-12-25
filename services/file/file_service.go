@@ -1014,21 +1014,55 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 	return notifs, history.SaveActions(ctx, actions)
 }
 
-// discardFile removes a file from disk, then drops it and its descendants from the tree.
+// discardFile removes a file and its descendants from disk and from the tree. What is on disk but not in the tree moves to the restore tree.
 func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
-	err := remove(file.GetPortablePath())
-	if err != nil {
-		return err
-	}
+	files := []*file_model.WeblensFileImpl{}
 
-	err = file.GetParent().RemoveChild(file.GetPortablePath().Filename())
-	if err != nil {
-		return err
-	}
+	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		files = append(files, f)
 
-	return file.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
-		return fs.removeFileByID(ctx, wfi.ID())
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	// Children come after their parent, so a folder is empty by its turn, unless it holds entries that are not in the tree.
+	for _, f := range slices.Backward(files) {
+		err = os.Remove(f.GetPortablePath().ToAbsolute())
+		if wlerrors.Ignore(err, os.ErrNotExist, os.ErrExist) != nil {
+			return wlerrors.WithStack(err)
+		}
+	}
+
+	path := file.GetPortablePath()
+	if exists(path) {
+		keptPath, err := MakeUniqueChildName(file_model.RestoreDirPath, file.ID(), true)
+		if err != nil {
+			return err
+		}
+
+		err = rename(path, keptPath)
+		if err != nil {
+			return err
+		}
+
+		wlog.FromContext(ctx).Warn().Msgf("Deleted folder [%s] has files that are not in the file tree, keeping them in [%s]", path, keptPath)
+	}
+
+	err = file.GetParent().RemoveChild(path.Filename())
+	if err != nil {
+		return err
+	}
+
+	for _, f := range files {
+		err = fs.removeFileByID(ctx, f.ID())
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // notifyResized recomputes the size of a folder and tells clients about it.
