@@ -117,7 +117,7 @@ type Media struct {
 	imported bool
 }
 
-// SaveMedia persists a media item to the database, upserting by content ID.
+// SaveMedia persists a media item to the database, upserting by content ID. A media that exists keeps its ID, its files, and what users set on it.
 func SaveMedia(ctx context.Context, media *Media) error {
 	if media.MediaID.IsZero() {
 		media.MediaID = primitive.NewObjectID()
@@ -128,7 +128,32 @@ func SaveMedia(ctx context.Context, media *Media) error {
 		return err
 	}
 
-	_, err = col.ReplaceOne(ctx, bson.M{"contentID": media.ContentID}, media, options.Replace().SetUpsert(true))
+	doc, err := bson.Marshal(media)
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	fields := bson.M{}
+
+	err = bson.Unmarshal(doc, &fields)
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	delete(fields, "fileIDs")
+
+	fieldsOnInsert := bson.M{}
+
+	for _, key := range []string{"_id", "likedBy", "hidden"} {
+		fieldsOnInsert[key] = fields[key]
+		delete(fields, key)
+	}
+
+	_, err = col.UpdateOne(ctx, bson.M{"contentID": media.ContentID}, bson.M{
+		"$set":         fields,
+		"$setOnInsert": fieldsOnInsert,
+		"$addToSet":    bson.M{"fileIDs": bson.M{"$each": append([]string{}, media.FileIDs...)}},
+	}, options.Update().SetUpsert(true))
 	if err != nil {
 		return db.WrapError(err, "insert media")
 	}
