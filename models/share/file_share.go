@@ -76,7 +76,7 @@ func NewFileShare(_ context.Context, fileID string, owner *user_model.User, acce
 		permissions[u.GetUsername()] = NewPermissions() // default permissions
 	}
 
-	return &FileShare{
+	share := &FileShare{
 		FileID: fileID,
 		Owner:  owner.GetUsername(),
 		Accessors: wlslices.Map(
@@ -85,12 +85,17 @@ func NewFileShare(_ context.Context, fileID string, owner *user_model.User, acce
 			},
 		),
 		Permissions:  permissions,
-		Public:       public,
 		Wormhole:     wormhole,
 		TimelineOnly: timelineOnly,
 		Enabled:      true,
 		Updated:      time.Now(),
-	}, nil
+	}
+
+	if public {
+		share.setPublic(true)
+	}
+
+	return share, nil
 }
 
 // SaveFileShare saves a FileShare to the database.
@@ -202,19 +207,11 @@ func (s *FileShare) SetPublic(ctx context.Context, pub bool) error {
 		return err
 	}
 
-	s.Public = pub
-	newPublicPermissions := NewPermissions()
+	s.setPublic(pub)
 
-	if !pub {
-		// When flipping to private, clear the public user's permissions so nothing dangles;
-		// the public=false flag alone already denies access.
-		newPublicPermissions = NewEmptyPermissions()
-	}
-
-	s.Permissions[user_model.PublicUserName] = newPublicPermissions
 	publicUserPermissionsPath := "permissions." + user_model.PublicUserName
 
-	_, err = collection.UpdateOne(ctx, bson.M{"_id": s.ShareID}, bson.M{"$set": bson.M{"public": pub, publicUserPermissionsPath: newPublicPermissions}})
+	_, err = collection.UpdateOne(ctx, bson.M{"_id": s.ShareID}, bson.M{"$set": bson.M{"public": pub, publicUserPermissionsPath: s.Permissions[user_model.PublicUserName]}})
 	if err != nil {
 		return wlerrors.WithStack(err)
 	}
@@ -427,4 +424,15 @@ func (s *FileShare) UpdatedNow() {
 // LastUpdated returns the last modified timestamp of the share.
 func (s *FileShare) LastUpdated() time.Time {
 	return s.Updated
+}
+
+// setPublic sets the public flag and gives the PUBLIC user the default permissions, or none if pub is false.
+func (s *FileShare) setPublic(pub bool) {
+	s.Public = pub
+
+	if pub {
+		s.Permissions[user_model.PublicUserName] = NewPermissions()
+	} else {
+		s.Permissions[user_model.PublicUserName] = NewEmptyPermissions()
+	}
 }

@@ -59,6 +59,7 @@ func TestFileShare_Creation(t *testing.T) {
 		savedShare, err := share_model.GetShareByFileID(ctx, fileID)
 		assert.NoError(t, err)
 		assert.True(t, savedShare.Public)
+		assert.True(t, savedShare.HasPermission(user_model.PublicUserName, share_model.SharePermissionView))
 	})
 
 	t.Run("CreateWormholeShare", func(t *testing.T) {
