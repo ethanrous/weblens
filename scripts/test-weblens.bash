@@ -28,15 +28,20 @@ run_native_tests() {
 
     echo "Running tests with mongo [$WEBLENS_MONGODB_URI] and test target: [$target]"
 
-    # Ensure coverage directory exists
-    mkdir -p ./_build/cover/
+    local cover_flags=()
+    if [[ -z "${CI:-}" ]]; then
+        mkdir -p ./_build/cover/
+        cover_flags=(-cover -coverprofile=_build/cover/coverage.out -coverpkg ./...)
+    fi
 
     # Install gotestsum for better test output formatting
     go install gotest.tools/gotestsum@latest
 
-    gotestsum --packages="${target}" -- -cover -race -coverprofile=_build/cover/coverage.out -json -count=1 -timeout=1m -coverpkg ./... -tags=test -run "${run}"
+    gotestsum --packages="${target}" -- ${cover_flags[@]+"${cover_flags[@]}"} -race -json -count=1 -timeout=1m -tags=test -run "${run}"
 
-    portable_sed '/github\.com\/ethanrous\/weblens\/api/d' ./_build/cover/coverage.out
+    if [[ ${#cover_flags[@]} -gt 0 ]]; then
+        portable_sed '/github\.com\/ethanrous\/weblens\/api/d' ./_build/cover/coverage.out
+    fi
 }
 
 tests=""
