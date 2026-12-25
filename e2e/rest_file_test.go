@@ -294,6 +294,18 @@ func TestSearchFiles(t *testing.T) {
 		assert.Equal(t, 0, len(results))
 	})
 
+	t.Run("search with tag that has no files", func(t *testing.T) {
+		emptyTag, _, err := client.TagsAPI.CreateTag(t.Context()).Request(openapi.FileCreateTagParams{
+			Name:  openapi.PtrString("tag-empty"),
+			Color: openapi.PtrString("#0000ff"),
+		}).Execute()
+		require.NoError(t, err)
+
+		results, _, err := client.FilesAPI.SearchFiles(t.Context()).Search("searchable").Tags(emptyTag.GetId()).Execute()
+		require.NoError(t, err)
+		assert.Empty(t, results)
+	})
+
 	t.Run("tags-only search returns tagged files as neutral browse results", func(t *testing.T) {
 		results, resp, err := client.FilesAPI.SearchFiles(t.Context()).Search("").Tags(tag1.GetId()).Execute()
 		require.NoError(t, err)
