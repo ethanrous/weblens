@@ -273,24 +273,6 @@ func TestTask_ReadError(t *testing.T) {
 	})
 }
 
-func TestTask_Timeout(t *testing.T) {
-	t.Run("GetTimeout returns zero time initially", func(t *testing.T) {
-		tsk := task.NewTestTask("task-1", "TestJob", 0, task.TaskSuccess, nil, time.Now())
-
-		timeout := tsk.GetTimeout()
-		assert.True(t, timeout.IsZero())
-	})
-
-	t.Run("ClearTimeout sets timeout to zero", func(t *testing.T) {
-		tsk := task.NewTestTask("task-1", "TestJob", 0, task.TaskSuccess, nil, time.Now())
-
-		tsk.ClearTimeout()
-
-		timeout := tsk.GetTimeout()
-		assert.Equal(t, time.Unix(0, 0), timeout)
-	})
-}
-
 func TestTask_ExeTime(t *testing.T) {
 	t.Run("returns duration for finished task", func(t *testing.T) {
 		startTime := time.Now().Add(-10 * time.Second)
@@ -350,7 +332,6 @@ func TestTask_ConcurrentAccess(t *testing.T) {
 				_ = tsk.QueueState()
 				_, _ = tsk.Status()
 				_ = tsk.GetResults()
-				_ = tsk.GetTimeout()
 			})
 		}
 
@@ -1362,31 +1343,6 @@ func TestTask_QueueTimeDuration(t *testing.T) {
 	})
 }
 
-func TestTask_SetTimeout(t *testing.T) {
-	t.Run("sets timeout and triggers cancelation", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		wp.RegisterJob("timeout-job", func(tsk *task.Task) {
-			tsk.SetTimeout(time.Now().Add(100 * time.Millisecond))
-
-			// Wait for timeout
-			<-tsk.Ctx.Done()
-		})
-
-		meta := task.NewTestMetadata("timeout-job")
-		tsk, err := wp.DispatchJob(context.Background(), "timeout-job", meta, nil)
-		assert.NoError(t, err)
-
-		tsk.Wait()
-
-		done, status := tsk.Status()
-		assert.True(t, done)
-		assert.Equal(t, task.TaskCanceled, status)
-		assert.ErrorIs(t, tsk.ReadError(), task.ErrTaskTimeout)
-	})
-}
-
 func TestTask_ExeTime_Running(t *testing.T) {
 	t.Run("returns time since start for running task", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
@@ -1804,24 +1760,6 @@ func TestWorkerPool_DispatchJob_FullFlow(t *testing.T) {
 				require.Same(t, tasks[0], tsk)
 			}
 		}
-	})
-}
-
-func TestWorkerPool_AddHit(t *testing.T) {
-	t.Run("schedules timeout hit", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		wp.RegisterJob("hit-job", func(tsk *task.Task) {
-			wp.AddHit(time.Now().Add(100*time.Millisecond), tsk)
-			<-tsk.Ctx.Done()
-		})
-
-		meta := task.NewTestMetadata("hit-job")
-		tsk, err := wp.DispatchJob(context.Background(), "hit-job", meta, nil)
-		assert.NoError(t, err)
-
-		tsk.Wait()
 	})
 }
 

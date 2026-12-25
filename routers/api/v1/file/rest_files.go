@@ -1299,8 +1299,6 @@ func NewFileUpload(ctx context_service.RequestContext) {
 			return
 		}
 
-		uTask.ClearTimeout()
-
 		err = uTask.Manipulate(
 			func(meta task.Metadata) error {
 				uploadMeta := meta.(job.UploadFilesMeta)
