@@ -185,16 +185,20 @@ func GetBackupTowerByID(ctx context.Context, towerID string, remoteID string) (t
 	return
 }
 
-// DeleteTowerByID removes a tower by its public ID.
+// DeleteTowerByID removes a remote tower by its public ID. It never removes the local tower.
 func DeleteTowerByID(ctx context.Context, towerID string) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.DeleteOne(ctx, bson.M{"towerID": towerID})
+	res, err := col.DeleteOne(ctx, bson.M{"towerID": towerID, "isThisTower": false})
 	if err != nil {
 		return db.WrapError(err, "failed to delete tower")
+	}
+
+	if res.DeletedCount == 0 {
+		return wlerrors.WithStack(ErrTowerNotFound)
 	}
 
 	return nil

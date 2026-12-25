@@ -196,17 +196,12 @@ func AttachRemote(ctx context_service.RequestContext) {
 //	@Success	404
 //	@Router		/tower/{serverID} [delete]
 func DeleteRemote(ctx context_service.RequestContext) {
-	remoteID := ctx.Path("serverID")
-
-	_, err := tower_model.GetTowerByID(ctx, remoteID)
-	if err != nil {
+	err := tower_model.DeleteTowerByID(ctx, ctx.Path("serverID"))
+	if errors.Is(err, tower_model.ErrTowerNotFound) {
 		ctx.Error(http.StatusNotFound, err)
 
 		return
-	}
-
-	err = tower_model.DeleteTowerByID(ctx, remoteID)
-	if err != nil {
+	} else if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return

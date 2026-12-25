@@ -64,6 +64,15 @@ func TestGetRemotes(t *testing.T) {
 	// Fresh server should have no remotes
 	assert.Equal(t, 0, len(remotes))
 
+	t.Run("the local tower is not a remote that can be deleted", func(t *testing.T) {
+		resp, err := client.TowersAPI.DeleteRemote(t.Context(), coreSetup.ctx.LocalTowerID).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+		_, _, err = client.TowersAPI.GetServerInfo(t.Context()).Execute()
+		assert.NoError(t, err)
+	})
+
 	t.Run("a basic user cannot refresh a tower over the websocket", func(t *testing.T) {
 		autoActivate := true
 		_, err := client.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
