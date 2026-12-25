@@ -144,6 +144,9 @@ paths:
         "400":
           content: {}
           description: Bad Request
+        "403":
+          content: {}
+          description: Forbidden
         "404":
           content: {}
           description: Not Found
@@ -3627,6 +3630,7 @@ components:
         newParentID:
           type: string
         timestamp:
+          format: int64
           type: integer
       type: object
     RestoreFilesInfo:

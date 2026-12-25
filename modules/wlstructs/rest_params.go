@@ -160,7 +160,7 @@ type ScanBody struct {
 type RestoreFilesParams struct {
 	NewParentID string   `json:"newParentID"`
 	FileIDs     []string `json:"fileIDs"`
-	Timestamp   int64    `json:"timestamp"`
+	Timestamp   int64    `json:"timestamp" format:"int64"`
 } //	@name	RestoreFilesBody
 
 // RestoreCoreParams represents parameters for restoring core server configuration.

@@ -732,6 +732,7 @@ No authorization required
 |-------------|-------------|------------------|
 |**200** | Restore files info |  -  |
 |**400** | Bad Request |  -  |
+|**403** | Forbidden |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |
 
