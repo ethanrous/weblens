@@ -16,6 +16,7 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
+	takeout_model "github.com/ethanrous/weblens/models/takeout"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -552,6 +553,51 @@ func (fs *ServiceImpl) DeleteZips(ctx context.Context) error {
 	err = fs.DeleteFiles(ctx, children...)
 	if err != nil {
 		return err
+	}
+
+	return nil
+}
+
+// DeleteZipsWithPrefix permanently deletes the zip files whose name starts with prefix from the takeout cache.
+// It keeps zips without a takeout record, because those are still being written.
+func (fs *ServiceImpl) DeleteZipsWithPrefix(ctx context.Context, prefix string) error {
+	zipFolder, err := fs.GetFileByFilepath(ctx, file_model.ZipsDirPath)
+	if err != nil {
+		return err
+	}
+
+	zipPaths, err := getChildFilepaths(file_model.ZipsDirPath)
+	if err != nil {
+		return err
+	}
+
+	for _, zip := range zipFolder.GetChildren() {
+		if !strings.HasPrefix(zip.Name(), prefix) {
+			continue
+		}
+
+		_, err := takeout_model.GetZip(ctx, zip.ID())
+		if db.IsNotFound(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+
+		if err := fs.DeleteCacheFile(ctx, zip); err != nil {
+			return err
+		}
+	}
+
+	for _, zipPath := range zipPaths {
+		// Zips from before a restart are on disk, but not in the file tree.
+		_, err := zipFolder.GetChild(zipPath.Filename())
+		if err == nil || !strings.HasPrefix(zipPath.Filename(), prefix) {
+			continue
+		}
+
+		if err := remove(zipPath); err != nil {
+			return err
+		}
 	}
 
 	return nil

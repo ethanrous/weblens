@@ -3,6 +3,7 @@ package jobs
 import (
 	"archive/zip"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -66,30 +67,30 @@ func CreateZip(tsk *task.Task) {
 		},
 	)
 
-	paths := slices.Sorted(maps.Keys(filesInfoMap))
+	slices.Sort(topLevelFileIDs)
 
-	var takeoutKey string
-	if len(zipMeta.Files) == 1 {
-		takeoutKey = zipMeta.Files[0].GetPortablePath().Filename()
-	} else {
-		takeoutKey = cryptography.HashString(strings.Join(paths, ""))[:8]
+	selectionHash := cryptography.HashString(strings.Join(topLevelFileIDs, ""))
+
+	var contents strings.Builder
+
+	for _, path := range slices.Sorted(maps.Keys(filesInfoMap)) {
+		stat := filesInfoMap[path]
+		fmt.Fprintln(&contents, path, stat.Size(), stat.ModTime().UnixNano())
 	}
 
-	zipName := takeoutKey
+	// The second hash covers the path, size and modified time of every file, so changed content gets a new zip.
+	zipName := selectionHash + cryptography.HashString(contents.String()) + ".weblens.zip"
 
-	if !strings.HasSuffix(zipName, ".zip") {
-		if len(zipMeta.Files) > 1 {
-			zipName = zipName + ".weblens.zip"
-		} else {
-			zipName = zipName + ".zip"
-		}
+	filename := zipName
+	if len(zipMeta.Files) == 1 {
+		filename = strings.TrimSuffix(zipMeta.Files[0].Name(), ".zip") + ".zip"
 	}
 
 	ctx = ctx.WithValue(file_service.SkipJournalKey, true)
 
 	zipFile, err := ctx.FileService.GetZip(ctx, zipName)
 	if err == nil {
-		tsk.SetResult(task.Result{"takeoutID": zipFile.ID(), "filename": zipFile.GetPortablePath().Filename()})
+		tsk.SetResult(task.Result{"takeoutID": zipFile.ID(), "filename": filename})
 		// Let any client subscribers know we are done
 		notif := notify.NewTaskNotification(tsk, websocket.ZipCompleteEvent, tsk.GetResults())
 		ctx.Notify(ctx, notif)
@@ -200,13 +201,18 @@ func CreateZip(tsk *task.Task) {
 		}
 	}
 
+	// The new zip has no takeout record yet, so only older zips of the same selection are deleted.
+	if err := ctx.FileService.DeleteZipsWithPrefix(ctx, selectionHash); err != nil {
+		ctx.Log().Error().Stack().Err(err).Msg("Failed to delete older zips")
+	}
+
 	tsk.ReqNoErr(takeout_model.SaveZip(ctx, takeout_model.NewZip(topLevelFileIDs, zipFile.ID())))
 
 	tsk.ClearOnResult()
 
 	tsk.SetResult(task.Result{
 		"takeoutID":      zipFile.ID(),
-		"filename":       zipFile.GetPortablePath().Filename(),
+		"filename":       filename,
 		"completedFiles": totalFiles,
 		"bytesSoFar":     bytesTotal,
 	})

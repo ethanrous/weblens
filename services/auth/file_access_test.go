@@ -118,6 +118,10 @@ func (s *stubFileService) DeleteZips(_ context.Context) error {
 	panic("not implemented")
 }
 
+func (s *stubFileService) DeleteZipsWithPrefix(_ context.Context, _ string) error {
+	panic("not implemented")
+}
+
 // newTestFile creates a test file owned by the given username (via path convention).
 func newTestFile(owner, name string) *file_model.WeblensFileImpl {
 	fp := file_system.BuildFilePath(file_model.UsersTreeKey, owner+"/"+name)
