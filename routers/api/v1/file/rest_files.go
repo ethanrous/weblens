@@ -1462,6 +1462,13 @@ func GetUploadResult(ctx context_service.RequestContext) {
 	}
 
 	t.Wait()
+
+	if _, exitStatus := t.Status(); exitStatus != task.TaskSuccess {
+		ctx.Error(http.StatusInternalServerError, wlerrors.Errorf("upload ended with status [%s]", exitStatus))
+
+		return
+	}
+
 	ctx.Status(http.StatusOK)
 }
 
