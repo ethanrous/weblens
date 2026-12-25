@@ -98,7 +98,7 @@ func mockClientConnect(ctx context.Context, manager *notify.ClientManager) (*cli
 
 	usr := &usermodel.User{Username: "testuser"}
 
-	client, err := manager.ClientConnect(ctx, conn, usr)
+	client, err := manager.ClientConnect(ctx, conn, usr, client.Login{})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -465,8 +465,8 @@ func TestClientDisconnect(t *testing.T) {
 		newConn, _, err := mockDial()
 		require.NoError(t, err)
 
-		oldClient := m.RemoteConnect(appCtx, oldConn, remote)
-		newClient := m.RemoteConnect(appCtx, newConn, remote)
+		oldClient := m.RemoteConnect(appCtx, oldConn, remote, client.Login{})
+		newClient := m.RemoteConnect(appCtx, newConn, remote, client.Login{})
 
 		require.NoError(t, m.ClientDisconnect(appCtx, oldClient))
 		assert.Same(t, newClient, m.GetClientByTowerID(remote.TowerID))

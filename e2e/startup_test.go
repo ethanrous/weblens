@@ -75,6 +75,8 @@ func TestResetTowerRevokesCredentials(t *testing.T) {
 	userSession, err := session.Create(coreSetup.ctx, "resetuser")
 	require.NoError(t, err)
 
+	openSockets(t, coreSetup, client)
+
 	_, err = client.TowersAPI.ResetTower(t.Context()).Execute()
 	require.NoError(t, err)
 
@@ -84,4 +86,5 @@ func TestResetTowerRevokesCredentials(t *testing.T) {
 	apiKeys, err := auth.GetAllTokensByTowerID(coreSetup.ctx, coreSetup.ctx.LocalTowerID)
 	require.NoError(t, err)
 	assert.Empty(t, apiKeys)
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
 }

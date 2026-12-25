@@ -158,13 +158,14 @@ func Logout(ctx ctxservice.RequestContext) {
 		return
 	}
 
-	err := session_model.DeleteByID(ctx, ctx.SessionID)
+	err := session_model.DeleteByID(ctx, ctx.CredentialID)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
 
+	ctx.ClientService.DisconnectCredential(ctx, ctx.CredentialID)
 	ctx.ExpireCookie()
 	ctx.Status(http.StatusOK)
 }
@@ -342,6 +343,9 @@ func SetAdmin(ctx ctxservice.RequestContext) {
 		return
 	}
 
+	// A websocket keeps the permissions that its user had when it connected.
+	ctx.ClientService.DisconnectUser(ctx, username)
+
 	ctx.Status(http.StatusOK)
 }
 
@@ -404,6 +408,10 @@ func Activate(ctx ctxservice.RequestContext) {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
+	}
+
+	if !active {
+		ctx.ClientService.DisconnectUser(ctx, username)
 	}
 
 	ctx.Status(http.StatusOK)
@@ -506,6 +514,8 @@ func Delete(ctx ctxservice.RequestContext) {
 
 		return
 	}
+
+	ctx.ClientService.DisconnectUser(ctx, username)
 
 	ctx.Status(http.StatusOK)
 }

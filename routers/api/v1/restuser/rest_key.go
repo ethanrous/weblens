@@ -127,5 +127,7 @@ func DeleteToken(ctx ctxservice.RequestContext) {
 		return
 	}
 
+	ctx.ClientService.DisconnectCredential(ctx, objToken.Hex())
+
 	ctx.Status(http.StatusOK)
 }

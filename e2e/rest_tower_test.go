@@ -182,6 +182,12 @@ func TestGetRunningTasks(t *testing.T) {
 		ctx.Notify(ctx, notify.NewSystemNotification(websocket_mod.StartupProgressEvent, websocket_mod.WsData{"data": strings.Repeat("x", 32<<20)}))
 
 		requireCancel(t, conn, tsk)
+
+		// The stalled delivery does not delay a disconnect either
+		start := time.Now()
+
+		require.NoError(t, ctx.ClientService.DisconnectAll(ctx))
+		assert.Less(t, time.Since(start), 5*time.Second)
 	})
 
 	t.Run("a user can only reach tasks they started or that scan their files", func(t *testing.T) {

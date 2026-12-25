@@ -31,10 +31,23 @@ type WsClient struct {
 	connID        ID
 	subscriptions []websocket_mod.Subscription
 	updateMu      sync.RWMutex
-	subsMu        sync.Mutex
-	Active        atomic.Bool
+	// Send holds this for a whole write, which can take until writeTimeout.
+	writeMu sync.Mutex
+	subsMu  sync.Mutex
+	Active  atomic.Bool
+
+	// Login is empty if this server opened the connection.
+	Login Login
 
 	log zerolog.Logger
+}
+
+// Login is what a client authenticated with.
+type Login struct {
+	Username string
+
+	// CredentialID is the ID of the session or API key.
+	CredentialID string
 }
 
 const (
@@ -174,8 +187,8 @@ func (wsc *WsClient) Send(msg websocket_mod.WsResponseInfo) error {
 	}
 
 	if wsc != nil && wsc.Active.Load() {
-		wsc.updateMu.Lock()
-		defer wsc.updateMu.Unlock()
+		wsc.writeMu.Lock()
+		defer wsc.writeMu.Unlock()
 
 		wsc.log.Trace().Func(func(e *zerolog.Event) {
 			msgbs, err := json.Marshal(msg)
@@ -202,12 +215,9 @@ func (wsc *WsClient) Send(msg websocket_mod.WsResponseInfo) error {
 	return nil
 }
 
-// Disconnect closes the websocket connection and marks the client as inactive.
+// Disconnect closes the websocket connection and marks the client as inactive. It does not wait for a write, the close ends it.
 func (wsc *WsClient) Disconnect() error {
 	wsc.Active.Store(false)
-
-	wsc.updateMu.Lock()
-	defer wsc.updateMu.Unlock()
 
 	err := wsc.conn.Close()
 	if err != nil && !wlerrors.Is(err, net.ErrClosed) {

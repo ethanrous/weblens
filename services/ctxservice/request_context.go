@@ -44,8 +44,8 @@ type RequestContext struct {
 	Remote     tower_model.Instance
 	IsLoggedIn bool
 
-	// SessionID is empty unless the request authenticated with a session token.
-	SessionID string
+	// CredentialID is the ID of the session or API key that the request authenticated with.
+	CredentialID string
 
 	Share *share_model.FileShare
 	File  *file_model.WeblensFileImpl
