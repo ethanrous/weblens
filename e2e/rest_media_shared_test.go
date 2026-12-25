@@ -1,11 +1,9 @@
 package e2e_test
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -225,80 +223,7 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 	folderID := folder.GetId()
 
 	// Upload a small file into the folder to get a real file ID and content ID
-	cwd, err := os.Getwd()
-	require.NoError(t, err)
-
-	repoRoot := filepath.Dir(cwd)
-	imgPath := filepath.Join(repoRoot, "images", "testMedia", "IMG_3973.JPG")
-
-	imgStat, err := os.Stat(imgPath)
-	require.NoError(t, err)
-
-	uploadInfo, _, err := adminClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
-		RootFolderID: openapi.PtrString(folderID),
-		ChunkSize:    openapi.PtrInt64(imgStat.Size()),
-	}).Execute()
-	require.NoError(t, err)
-
-	uploadID := uploadInfo.GetUploadID()
-
-	filesInfo, _, err := adminClient.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
-		NewFiles: []openapi.NewFileParams{
-			{
-				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
-				ParentFolderID: openapi.PtrString(folderID),
-				FileSize:       openapi.PtrInt64(imgStat.Size()),
-				IsDir:          openapi.PtrBool(false),
-			},
-		},
-	}).Execute()
-	require.NoError(t, err)
-
-	uploadedFileIDs := filesInfo.GetFileIDs()
-	require.Len(t, uploadedFileIDs, 1)
-
-	uploadedFileID := uploadedFileIDs[0]
-
-	imgBytes, err := os.ReadFile(imgPath)
-	require.NoError(t, err)
-
-	var body bytes.Buffer
-
-	writer := multipart.NewWriter(&body)
-
-	part, err := writer.CreateFormFile("chunk", "IMG_3973.JPG")
-	require.NoError(t, err)
-
-	_, err = io.Copy(part, bytes.NewReader(imgBytes))
-	require.NoError(t, err)
-
-	err = writer.Close()
-	require.NoError(t, err)
-
-	chunkURL := fmt.Sprintf("%s/api/v1/upload/%s/file/%s", coreSetup.address, uploadID, uploadedFileID)
-	chunkReq, err := http.NewRequestWithContext(t.Context(), http.MethodPut, chunkURL, &body)
-	require.NoError(t, err)
-
-	chunkReq.Header.Set("Authorization", "Bearer "+coreSetup.token)
-	chunkReq.Header.Set("Content-Type", writer.FormDataContentType())
-	chunkReq.Header.Set("Content-Range", fmt.Sprintf("bytes=0-%d/%d", len(imgBytes)-1, len(imgBytes)))
-
-	chunkResp, err := http.DefaultClient.Do(chunkReq)
-	require.NoError(t, err)
-
-	defer func() { _ = chunkResp.Body.Close() }()
-
-	require.Equal(t, http.StatusOK, chunkResp.StatusCode)
-
-	_, err = adminClient.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
-	require.NoError(t, err)
-
-	// Get the uploaded file to read its content ID
-	uploadedFile, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, uploadedFileID)
-	require.NoError(t, err)
-
-	contentID := uploadedFile.GetContentID()
-	require.NotEmpty(t, contentID, "uploaded file should have a content ID")
+	uploadedFileID, contentID := uploadTestImage(t, coreSetup, adminClient, folderID)
 
 	// Directly insert a media document into MongoDB for this content ID.
 	// This bypasses image processing (which requires the agno Rust library)
