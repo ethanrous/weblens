@@ -1,16 +1,18 @@
 <template>
     <div :class="{ 'flex h-full w-full flex-col gap-3 p-4': true }">
-        <WeblensCheckbox
-            label="Search Recursively"
-            :checked="filesStore.searchRecursively"
-            @checked:changed="filesStore.setSearchRecurively"
-        />
+        <template v-if="locationStore.activeFolderID">
+            <WeblensCheckbox
+                label="Search Recursively"
+                :checked="filesStore.searchRecursively"
+                @checked:changed="filesStore.setSearchRecurively"
+            />
 
-        <WeblensCheckbox
-            label="Search using Regular Expressions"
-            :checked="filesStore.searchWithRegex"
-            @checked:changed="filesStore.setSearchWithRegex"
-        />
+            <WeblensCheckbox
+                label="Search using Regular Expressions"
+                :checked="filesStore.searchWithRegex"
+                @checked:changed="filesStore.setSearchWithRegex"
+            />
+        </template>
 
         <div
             v-if="tagsStore.tagsList.length > 0"
@@ -61,12 +63,14 @@
 
 <script setup lang="ts">
 import useFilesStore from '~/stores/files'
+import useLocationStore from '~/stores/location'
 import useTagsStore from '~/stores/tags'
 import WeblensButton from '../atom/WeblensButton.vue'
 import WeblensCheckbox from '../atom/WeblensCheckbox.vue'
 import TagPill from '../atom/TagPill.vue'
 
 const filesStore = useFilesStore()
+const locationStore = useLocationStore()
 const tagsStore = useTagsStore()
 
 defineEmits<{
