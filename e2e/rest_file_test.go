@@ -12,6 +12,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -574,15 +575,17 @@ func TestDownloadFile(t *testing.T) {
 	imgBytes, err := os.ReadFile(imgPath)
 	require.NoError(t, err)
 
-	// Upload in two chunks. An out of bounds range is rejected and does not affect the upload.
+	// Upload in two chunks. A chunk that is out of bounds, empty or not as long as its range is rejected and does not affect the upload.
 	size, half := len(imgBytes), len(imgBytes)/2
-	for _, c := range []struct{ start, end, wantStatus int }{
-		{0, size, http.StatusRequestedRangeNotSatisfiable},
-		{0, half - 1, http.StatusOK},
-		{half, size - 1, http.StatusOK},
+	for _, c := range []struct{ start, end, sendUntil, wantStatus int }{
+		{0, size, size, http.StatusRequestedRangeNotSatisfiable},
+		{0, half - 1, 0, http.StatusBadRequest},
+		{0, half - 1, size, http.StatusBadRequest},
+		{0, half - 1, half, http.StatusOK},
+		{half, size - 1, size, http.StatusOK},
 	} {
 		chunkPath := filepath.Join(t.TempDir(), "chunk")
-		require.NoError(t, os.WriteFile(chunkPath, imgBytes[c.start:min(c.end+1, size)], 0o600))
+		require.NoError(t, os.WriteFile(chunkPath, imgBytes[c.start:c.sendUntil], 0o600))
 
 		// The generated client closes the chunk file.
 		chunk, err := os.Open(chunkPath)
@@ -604,7 +607,11 @@ func TestDownloadFile(t *testing.T) {
 
 	written, err := os.ReadFile(uploadedFile.GetPortablePath().ToAbsolute())
 	require.NoError(t, err)
-	assert.True(t, bytes.HasPrefix(written, imgBytes), "chunks should be written at their offsets")
+	assert.True(t, bytes.Equal(written, imgBytes), "the stored file should equal the uploaded file")
+
+	contentID, err := file_model.GenerateContentID(t.Context(), file_model.NewWeblensFile(file_model.NewFileOptions{Path: uploadedFile.GetPortablePath()}))
+	require.NoError(t, err)
+	assert.Equal(t, contentID, uploadedFile.GetContentID())
 
 	// Table-driven subtests for the generated client
 	tests := []struct {

@@ -35,20 +35,14 @@ async function pushChunkNew(
         throw new Error(`File not found for upload: ${uploadMeta.parentID} ${uploadMeta.fileID}`)
     }
 
-    const headers = {
-        'Content-Range': `bytes=${chunkLowByte}-${chunkHighByte - 1}/${uploadMeta.file.size}`,
-        'Content-Type': 'application/octet-stream',
-    }
-
     try {
         const res = await useWeblensAPI().FilesAPI.uploadFileChunk(
             serverUploadID,
             uploadMeta.fileID,
-            headers['Content-Range'],
+            `bytes=${chunkLowByte}-${chunkHighByte - 1}/${uploadMeta.file.size}`,
             uploadMeta.file.slice(chunkLowByte, chunkHighByte) as File,
             shareID,
             {
-                headers: headers,
                 onUploadProgress: (e: AxiosProgressEvent) => {
                     useUploadStore().setUploadProgress(
                         localUploadID,

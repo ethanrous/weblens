@@ -2219,6 +2219,9 @@ paths:
         "200":
           content: {}
           description: OK
+        "400":
+          content: {}
+          description: Bad Request
         "401":
           content: {}
           description: Unauthorized
