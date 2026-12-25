@@ -5,8 +5,9 @@ import (
 	"context"
 
 	"github.com/ethanrous/weblens/models/db"
-	"github.com/ethanrous/weblens/modules/cache"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
@@ -41,43 +42,24 @@ func Default() Bundle {
 	}
 }
 
-// GetFlags retrieves the current flag set from cache or database.
+// GetFlags retrieves the saved flags, or the default flags if none are saved.
 func GetFlags(ctx context.Context) (Bundle, error) {
-	flags, ok := cache.GetOneAs[Bundle](ctx, FeatureFlagCollectionKey, FeatureFlagDocumentID)
-	if ok {
-		return flags, nil
-	}
-
-	col, err := db.GetCollection[Bundle](ctx, FeatureFlagCollectionKey)
+	col, err := db.GetCollection[*Bundle](ctx, FeatureFlagCollectionKey)
 	if err != nil {
 		return Bundle{}, err
 	}
 
-	flags, err = col.FindOneAs(ctx, bson.M{"_id": FeatureFlagDocumentID})
-	if err != nil {
-		if db.IsNotFound(err) {
-			defaultFlags := Default()
+	flags := Bundle{}
 
-			err = SaveFlags(ctx, defaultFlags)
-			if err != nil {
-				return Bundle{}, err
-			}
-
-			return defaultFlags, nil
-		}
-
-		return Bundle{}, err
+	err = col.FindOne(ctx, bson.M{"_id": FeatureFlagDocumentID}).Decode(&flags)
+	if wlerrors.Is(err, mongo.ErrNoDocuments) {
+		return Default(), nil
 	}
 
-	err = cache.SetOne(ctx, FeatureFlagCollectionKey, FeatureFlagDocumentID, flags)
-	if err != nil {
-		return Bundle{}, err
-	}
-
-	return flags, nil
+	return flags, db.WrapError(err, "failed to get feature flags")
 }
 
-// SaveFlags saves the flags to the database and updates the cache.
+// SaveFlags saves the flags to the database.
 func SaveFlags(ctx context.Context, ffs Bundle) error {
 	col, err := db.GetCollection[Bundle](ctx, FeatureFlagCollectionKey)
 	if err != nil {
@@ -85,14 +67,6 @@ func SaveFlags(ctx context.Context, ffs Bundle) error {
 	}
 
 	_, err = col.ReplaceOne(ctx, bson.M{"_id": FeatureFlagDocumentID}, ffs, options.Replace().SetUpsert(true))
-	if err != nil {
-		return db.WrapError(err, "update feature flag config")
-	}
 
-	err = cache.SetOne(ctx, FeatureFlagCollectionKey, FeatureFlagDocumentID, ffs)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return db.WrapError(err, "update feature flag config")
 }
