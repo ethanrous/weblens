@@ -1,5 +1,7 @@
 import json
+import numpy as np
 import pytest
+from PIL import Image
 import main
 
 
@@ -24,3 +26,14 @@ def test_encode_text_rejects_invalid_text(client, body):
     resp = client.post("/encode-text", data=json.dumps(body), content_type="application/json")
     assert resp.status_code == 400
     assert "error" in resp.get_json()
+
+
+@pytest.mark.parametrize("size", [(5000, 1), (1, 5000)])
+def test_encode_crops_thin_images(client, monkeypatch, tmp_path, size):
+    path = tmp_path / "thin.png"
+    Image.new("RGB", size).save(path)
+    encoded = []
+    monkeypatch.setattr(main.model, "encode_image", lambda images, **_: encoded.extend(images) or np.ones((1, 1)))
+
+    assert client.get("/encode", query_string={"img-path": str(path)}).status_code == 200
+    assert max(encoded[0].size) == main.MAX_ASPECT_RATIO

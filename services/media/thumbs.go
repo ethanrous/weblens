@@ -1,6 +1,8 @@
 package media
 
 import (
+	"math"
+
 	"github.com/ethanrous/agno/bindings/go/agno"
 	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
@@ -204,7 +206,10 @@ func resizeToFit(img *agno.Image, maxSize int) (*agno.Image, error) {
 		return img, nil
 	}
 
-	return img.Resize(max(float64(maxSize)/float64(max(w, h)), 1/float64(min(w, h))))
+	// The next float up, because x * (1 / x) can be just below 1.
+	minScale := math.Nextafter(1/float64(min(w, h)), 1)
+
+	return img.Resize(max(float64(maxSize)/float64(max(w, h)), minScale))
 }
 
 // GetCacheFile returns the cached thumbnail file for a media at the given quality and page.
