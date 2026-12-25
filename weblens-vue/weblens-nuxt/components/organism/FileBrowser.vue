@@ -39,7 +39,7 @@
             <MediaTimeline v-else-if="locationStore.isInTimeline" />
         </div>
 
-        <FileHistory />
+        <FileHistory v-if="canViewHistory" />
     </div>
 </template>
 
@@ -66,6 +66,13 @@ const noRequireParentMatch = computed(() => {
         filesStore.isSearching ||
         Boolean(locationStore.activeTagID) ||
         (locationStore.isInShare && !locationStore.activeShareID)
+    )
+})
+
+// There is no active file when the open folder did not exist yet at the rewind time.
+const canViewHistory = computed(() => {
+    return (
+        filesStore.activeFile?.CanViewHistory() ?? (Boolean(locationStore.activeFolderID) && !locationStore.isInShare)
     )
 })
 </script>

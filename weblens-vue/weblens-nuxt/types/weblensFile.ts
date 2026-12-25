@@ -5,6 +5,7 @@ import { useWeblensAPI } from '~/api/AllApi'
 import type { FileActionInfo, FileInfo, PermissionsInfo } from '@ethanrous/weblens-api'
 import useLocationStore from '~/stores/location'
 import { PortablePath } from './portablePath'
+import { UserPermissions } from './user'
 
 export class SelectedState {
     private selected: number
@@ -349,6 +350,15 @@ class WeblensFile implements FileInfo {
 
     public CanDownload(): boolean {
         return this.permissions?.canDownload === true
+    }
+
+    // Shares do not give access to the history of a file.
+    public CanViewHistory(): boolean {
+        if (this.IsShareRoot()) {
+            return false
+        }
+
+        return !this.IsSharedWithMe() || useUserStore().user.permissionLevel >= UserPermissions.ADMIN
     }
 
     // Share creates a new share for this file
