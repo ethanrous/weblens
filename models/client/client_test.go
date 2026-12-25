@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ethanrous/weblens/models/client"
@@ -307,6 +308,18 @@ func TestSend(t *testing.T) {
 		assert.Equal(t, websocket_mod.FileUpdatedEvent, received.EventTag)
 		assert.Equal(t, "test-key", received.SubscribeKey)
 		assert.NotZero(t, received.SentTime)
+	})
+
+	t.Run("send fails when the peer does not read", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			conn, _, err := wstest.NewDialer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			})).Dial("ws://whatever/ws", nil)
+			require.NoError(t, err)
+
+			c := client.NewClient(t.Context(), conn, &user_model.User{Username: "testuser"})
+			assert.Error(t, c.Send(websocket_mod.WsResponseInfo{EventTag: websocket_mod.FileUpdatedEvent}))
+		})
 	})
 
 	t.Run("send fails on closed client", func(t *testing.T) {

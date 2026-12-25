@@ -44,6 +44,9 @@ const (
 	websocketMessageContentLogKey = "websocket_message_content"
 )
 
+// writeTimeout is how long sending one message may take before the connection is closed.
+const writeTimeout = 10 * time.Second
+
 // NewClient creates a new websocket client instance.
 func NewClient(ctx context.Context, conn *websocket.Conn, socketUser SocketUser) *WsClient {
 	clientID := uuid.New().String()
@@ -182,6 +185,8 @@ func (wsc *WsClient) Send(msg websocket_mod.WsResponseInfo) error {
 
 			e.Str("websocket_event", string(msg.EventTag)).Str(websocketMessageContentLogKey, string(msgbs)).Msg("Sending websocket message")
 		})
+
+		_ = wsc.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 
 		err := wsc.conn.WriteJSON(msg)
 		if err != nil {
