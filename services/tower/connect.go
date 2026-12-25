@@ -3,6 +3,7 @@ package tower
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -77,107 +78,17 @@ func GetBackup(ctx context.Context, tower tower_model.Instance, since time.Time)
 		return nil, err
 	}
 
-	apiBackupInfo, resp, err := client.TowersAPI.GetBackupInfo(ctx).Timestamp(strconv.FormatInt(since.UnixMilli(), 10)).Execute()
+	_, resp, err := client.TowersAPI.GetBackupInfo(ctx).Timestamp(strconv.FormatInt(since.UnixMilli(), 10)).Execute()
 	if err != nil {
 		return nil, netwrk.ReadError(ctx, resp, wlerrors.WithStack(err))
 	}
 
-	// Convert API backup info to internal BackupInfo struct
+	// The core encodes this type, so it is decoded without the generated one in between
 	backupInfo := &wlstructs.BackupInfo{}
 
-	// Convert FileHistory
-	backupInfo.FileHistory = make([]wlstructs.FileActionInfo, len(apiBackupInfo.FileHistory))
-	for i, apiAction := range apiBackupInfo.FileHistory {
-		backupInfo.FileHistory[i] = wlstructs.FileActionInfo{
-			FileID:     apiAction.FileID,
-			ActionType: apiAction.ActionType,
-			EventID:    apiAction.EventID,
-			TowerID:    apiAction.TowerID,
-			Timestamp:  apiAction.Timestamp,
-			Size:       apiAction.Size,
-		}
-		// Handle optional pointer fields
-		if apiAction.Filepath != nil {
-			backupInfo.FileHistory[i].Filepath = *apiAction.Filepath
-		}
-
-		if apiAction.OriginPath != nil {
-			backupInfo.FileHistory[i].OriginPath = *apiAction.OriginPath
-		}
-
-		if apiAction.DestinationPath != nil {
-			backupInfo.FileHistory[i].DestinationPath = *apiAction.DestinationPath
-		}
-
-		if apiAction.ContentID != nil {
-			backupInfo.FileHistory[i].ContentID = *apiAction.ContentID
-		}
-	}
-
-	// Convert Users
-	backupInfo.Users = make([]wlstructs.UserInfoArchive, len(apiBackupInfo.Users))
-
-	for i, apiUser := range apiBackupInfo.Users {
-		isOnline := false
-		if apiUser.IsOnline != nil {
-			isOnline = *apiUser.IsOnline
-		}
-
-		token := ""
-		if apiUser.Token != nil {
-			token = *apiUser.Token
-		}
-
-		password := ""
-		if apiUser.Password != nil {
-			password = *apiUser.Password
-		}
-
-		backupInfo.Users[i] = wlstructs.UserInfoArchive{
-			UserInfo: wlstructs.UserInfo{
-				Activated:       apiUser.Activated,
-				FullName:        apiUser.FullName,
-				HomeID:          apiUser.HomeID,
-				PermissionLevel: int(apiUser.PermissionLevel),
-				Token:           token,
-				TrashID:         apiUser.TrashID,
-				Username:        apiUser.Username,
-				IsOnline:        isOnline,
-			},
-			Password: password,
-		}
-	}
-
-	// Convert Instances (towers)
-	backupInfo.Instances = make([]wlstructs.TowerInfo, len(apiBackupInfo.Instances))
-	for i, apiTower := range apiBackupInfo.Instances {
-		backupInfo.Instances[i] = wlstructs.TowerInfo{
-			ID:      apiTower.Id,
-			Name:    apiTower.Name,
-			Role:    apiTower.Role,
-			Address: apiTower.CoreAddress,
-			// UsingKey is not available from the API response, will need to be set separately if needed
-		}
-	}
-
-	// Convert Tokens
-	backupInfo.Tokens = make([]wlstructs.TokenInfo, len(apiBackupInfo.Tokens))
-	for i, apiToken := range apiBackupInfo.Tokens {
-		backupInfo.Tokens[i] = wlstructs.TokenInfo{
-			ID:          apiToken.Id,
-			CreatedTime: apiToken.CreatedTime,
-			LastUsed:    apiToken.LastUsed,
-			Nickname:    apiToken.Nickname,
-			Owner:       apiToken.Owner,
-			RemoteUsing: apiToken.RemoteUsing,
-			CreatedBy:   apiToken.CreatedBy,
-			Token:       apiToken.Token,
-		}
-	}
-
-	// Convert LifetimesCount
-	if apiBackupInfo.LifetimesCount != nil {
-		backupInfo.LifetimesCount = int(*apiBackupInfo.LifetimesCount)
+	err = json.NewDecoder(resp.Body).Decode(backupInfo)
+	if err != nil {
+		return nil, wlerrors.Wrap(err, "failed to read backup info")
 	}
 
 	return backupInfo, nil
