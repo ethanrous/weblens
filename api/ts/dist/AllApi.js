@@ -2610,12 +2610,13 @@ var MediaApiAxiosParamCreator = function(configuration) {
      * 
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo: async (mediaID, options = {}) => {
+    streamVideo: async (mediaID, shareID, options = {}) => {
       assertParamExists("streamVideo", "mediaID", mediaID);
-      const localVarPath = `/media/{mediaID}/video`.replace(`{${"mediaID"}}`, encodeURIComponent(String(mediaID)));
+      const localVarPath = `/media/{mediaID}/stream`.replace(`{${"mediaID"}}`, encodeURIComponent(String(mediaID)));
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
       let baseOptions;
       if (configuration) {
@@ -2624,6 +2625,9 @@ var MediaApiAxiosParamCreator = function(configuration) {
       const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
       const localVarHeaderParameter = {};
       const localVarQueryParameter = {};
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
+      }
       setSearchParams(localVarUrlObj, localVarQueryParameter);
       let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
       localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
@@ -2809,12 +2813,13 @@ var MediaApiFp = function(configuration) {
      * 
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async streamVideo(mediaID, options) {
+    async streamVideo(mediaID, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.streamVideo(mediaID, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.streamVideo(mediaID, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["MediaApi.streamVideo"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2952,11 +2957,12 @@ var MediaApiFactory = function(configuration, basePath, axios) {
      * 
      * @summary Stream a video
      * @param {string} mediaID ID of media
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    streamVideo(mediaID, options) {
-      return localVarFp.streamVideo(mediaID, options).then((request) => request(axios, basePath));
+    streamVideo(mediaID, shareID, options) {
+      return localVarFp.streamVideo(mediaID, shareID, options).then((request) => request(axios, basePath));
     }
   };
 };
@@ -3089,11 +3095,12 @@ var MediaApi = class extends BaseAPI {
    * 
    * @summary Stream a video
    * @param {string} mediaID ID of media
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  streamVideo(mediaID, options) {
-    return MediaApiFp(this.configuration).streamVideo(mediaID, options).then((request) => request(this.axios, this.basePath));
+  streamVideo(mediaID, shareID, options) {
+    return MediaApiFp(this.configuration).streamVideo(mediaID, shareID, options).then((request) => request(this.axios, this.basePath));
   }
 };
 var GetMediaSortEnum = {

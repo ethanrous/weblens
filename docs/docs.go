@@ -1704,7 +1704,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/media/{mediaID}/video": {
+        "/media/{mediaID}/stream": {
             "get": {
                 "security": [
                     {
@@ -1729,11 +1729,23 @@ const docTemplate = `{
                         "name": "mediaID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share ID",
+                        "name": "shareID",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden"
                     },
                     "404": {
                         "description": "Not Found"

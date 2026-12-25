@@ -1224,7 +1224,7 @@ paths:
       summary: Like a media
       tags:
       - Media
-  /media/{mediaID}/video:
+  /media/{mediaID}/stream:
     get:
       operationId: StreamVideo
       parameters:
@@ -1234,10 +1234,21 @@ paths:
         required: true
         schema:
           type: string
+      - description: Share ID
+        in: query
+        name: shareID
+        schema:
+          type: string
       responses:
         "200":
           content: {}
           description: OK
+        "401":
+          content: {}
+          description: Unauthorized
+        "403":
+          content: {}
+          description: Forbidden
         "404":
           content: {}
           description: Not Found

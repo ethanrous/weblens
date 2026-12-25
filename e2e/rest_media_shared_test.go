@@ -503,6 +503,28 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 		require.NotNil(t, resp)
 		assert.Equal(t, wantStatus, resp.StatusCode, "page %d", page)
 	}
+
+	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
+		ContentID: "shared-video",
+		Owner:     "admin",
+		MimeType:  "video/mp4",
+		FileIDs:   []string{fileID},
+	})
+	require.NoError(t, err)
+
+	streamDir := filepath.Join(thumbsDir, contentID+"-stream")
+	err = os.MkdirAll(streamDir, 0755)
+	require.NoError(t, err)
+
+	err = os.WriteFile(filepath.Join(streamDir, "list.m3u8"), []byte("#EXTM3U\n#EXTINF:2,\n000.ts\n#EXTINF:2,\n001.ts\n"), 0644)
+	require.NoError(t, err)
+
+	resp, err = viewerClient.MediaAPI.StreamVideo(t.Context(), "shared-video").ShareID(shareID).Execute()
+	require.NoError(t, err)
+
+	playlist, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("#EXTM3U\n#EXTINF:2,\n000.ts?shareID=%[1]s\n#EXTINF:2,\n001.ts?shareID=%[1]s\n", shareID), string(playlist))
 }
 
 func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {
@@ -571,6 +593,10 @@ func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {
 		Quality("thumbnail").
 		Execute()
 	assert.Error(t, err, "user without share should not be able to fetch another user's media image")
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
+	resp, err = outsiderClient.MediaAPI.StreamVideo(t.Context(), contentID).Execute()
+	assert.Error(t, err, "user without share should not be able to stream another user's media")
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
 

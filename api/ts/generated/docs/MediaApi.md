@@ -15,7 +15,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**getRandomMedia**](#getrandommedia) | **GET** /media/random | Get random media|
 |[**setMediaLiked**](#setmedialiked) | **PATCH** /media/{mediaID}/liked | Like a media|
 |[**setMediaVisibility**](#setmediavisibility) | **PATCH** /media/visibility | Set media visibility|
-|[**streamVideo**](#streamvideo) | **GET** /media/{mediaID}/video | Stream a video|
+|[**streamVideo**](#streamvideo) | **GET** /media/{mediaID}/stream | Stream a video|
 
 # **cleanupMedia**
 > cleanupMedia()
@@ -633,9 +633,11 @@ const configuration = new Configuration();
 const apiInstance = new MediaApi(configuration);
 
 let mediaID: string; //ID of media (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.streamVideo(
-    mediaID
+    mediaID,
+    shareID
 );
 ```
 
@@ -644,6 +646,7 @@ const { status, data } = await apiInstance.streamVideo(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **mediaID** | [**string**] | ID of media | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
@@ -664,6 +667,8 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | OK |  -  |
+|**401** | Unauthorized |  -  |
+|**403** | Forbidden |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |
 

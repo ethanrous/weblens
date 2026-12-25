@@ -66,6 +66,8 @@ const props = defineProps<{
     media: WeblensMedia
 }>()
 
+const videoUrl = computed(() => props.media.StreamVideoUrl())
+
 const paused = computed(() => {
     return !playing.value && !waiting.value && !seeking.value
 })
@@ -86,7 +88,7 @@ watchEffect(() => {
     if (videoRef.value!.canPlayType('application/vnd.apple.mpegurl')) {
         console.debug('Native playback is supported. Using native HLS playback')
 
-        videoRef.value!.src = props.media.StreamVideoUrl()
+        videoRef.value!.src = videoUrl.value
     } else if (Hls.isSupported()) {
         hls.value = new Hls({
             testBandwidth: false,
@@ -151,8 +153,6 @@ async function onLoadedData(): Promise<void> {
         // videoRef.value.currentTime = 0
     }
 }
-
-const videoUrl = computed(() => props.media.StreamVideoUrl())
 
 const { space } = useMagicKeys()
 
