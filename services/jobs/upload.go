@@ -75,13 +75,7 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 
 	notifs := notify.NewFileNotification(appCtx, fInfo, websocket.FileUpdatedEvent)
 
-	// Do not report that this task pool was created by this task, we want to detach
-	// and allow these scans to take place independently
-	newTp, err := tsk.GetTaskPool().GetWorkerPool().NewTaskPool(false, nil)
-	if err != nil {
-		return err
-	}
-
+	// The scans go to the global pool, so they do not depend on this task.
 	for _, tl := range topLevels {
 		fInfo, err := reshape.WeblensFileToFileInfo(appCtx, tl)
 		if err != nil {
@@ -97,7 +91,7 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 					File: tl,
 				}
 
-				_, err = appCtx.DispatchJob(job_model.ScanDirectoryTask, scanMeta, newTp)
+				_, err = appCtx.DispatchJob(job_model.ScanDirectoryTask, scanMeta, nil)
 				if err != nil {
 					tsk.Log().Error().Stack().Err(err).Msg("")
 
@@ -111,7 +105,7 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 					File: tl,
 				}
 
-				_, err = appCtx.DispatchJob(job_model.IndexFileTask, scanMeta, newTp)
+				_, err = appCtx.DispatchJob(job_model.IndexFileTask, scanMeta, nil)
 				if err != nil {
 					tsk.Log().Error().Stack().Err(err).Msg("")
 
@@ -124,7 +118,6 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 	}
 
 	appCtx.Notify(appCtx, notifs...)
-	newTp.SignalAllQueued()
 
 	return nil
 }

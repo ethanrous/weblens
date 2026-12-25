@@ -683,7 +683,7 @@ func TestPool_HandleTaskExit(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		canContinue := pool.HandleTaskExit(false)
+		canContinue := pool.HandleTaskExit()
 		assert.True(t, canContinue)
 	})
 }
@@ -1957,47 +1957,48 @@ func TestTask_Q_WithPool(t *testing.T) {
 // ==================== Pool GetRootPool Tests ====================
 
 func TestPool_GetRootPool_NestedPools(t *testing.T) {
-	t.Run("returns root for nested pools", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
+	t.Run("nested pools complete with a single worker", func(t *testing.T) {
+		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		var childPool, grandchildPool *task.Pool
+		waitForThree := func(jobName string) task.HandlerFunc {
+			return func(tsk *task.Task) {
+				pool, err := wp.NewTaskPool(true, tsk)
+				tsk.ReqNoErr(err)
 
-		wp.RegisterJob("root-pool-job", func(tsk *task.Task) {
-			var err error
-
-			childPool, err = wp.NewTaskPool(false, tsk)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			wp.RegisterJob("child-pool-job", func(childTsk *task.Task) {
-				grandchildPool, err = wp.NewTaskPool(false, childTsk)
-				if err != nil {
-					t.Fatal(err)
+				for range 3 {
+					_, err = wp.DispatchJob(context.Background(), jobName, newUniqueMeta(jobName), pool)
+					tsk.ReqNoErr(err)
 				}
 
-				childTsk.Success()
-			})
+				pool.SignalAllQueued()
+				pool.Wait(true, tsk)
+			}
+		}
 
-			childMeta := task.NewTestMetadata("child-pool-job")
-			childTsk, _ := wp.DispatchJob(context.Background(), "child-pool-job", childMeta, childPool)
-			childPool.SignalAllQueued()
-			childTsk.Wait()
+		wp.RegisterJob("root-pool-job", waitForThree("child-pool-job"))
+		wp.RegisterJob("child-pool-job", waitForThree("failing-job"))
+		wp.RegisterJob("failing-job", func(tsk *task.Task) { tsk.Fail(intentionalFailure) })
 
-			tsk.Success()
-		})
+		for range 20 {
+			tsk, err := wp.DispatchJob(context.Background(), "root-pool-job", newUniqueMeta("root-pool-job"), nil)
+			require.NoError(t, err)
 
-		meta := task.NewTestMetadata("root-pool-job")
-		tsk, err := wp.DispatchJob(context.Background(), "root-pool-job", meta, nil)
-		assert.NoError(t, err)
+			require.Eventually(t, func() bool {
+				done, _ := tsk.Status()
 
-		tsk.Wait()
+				return done
+			}, 2*time.Second, time.Millisecond)
 
-		// The grandchild pool's root should be the child pool (not global)
-		if grandchildPool != nil {
-			root := grandchildPool.GetRootPool()
-			assert.NotNil(t, root)
+			childPool := tsk.GetChildTaskPool()
+			assert.Equal(t, childPool.GetTotalTaskCount(), childPool.GetCompletedTaskCount())
+			assert.Len(t, childPool.Errors(), 9)
+
+			for _, childTsk := range childPool.GetTasks() {
+				grandchildPool := childTsk.GetChildTaskPool()
+				assert.Equal(t, childPool.ID(), grandchildPool.GetRootPool().ID())
+				assert.Len(t, grandchildPool.Errors(), 3)
+			}
 		}
 	})
 }

@@ -30,9 +30,9 @@ type Pool struct {
 	completedTasks atomic.Int64
 	createdAt      time.Time
 	createdBy      *Task
+	endQueueThread context.CancelFunc
 	erroredTasks   []*Task
 	exitLock       sync.Mutex
-	hasQueueThread bool
 	id             string
 	log            zerolog.Logger
 	parentTaskPool *Pool
@@ -123,7 +123,7 @@ func (tp *Pool) RemoveTask(taskID string) {
 }
 
 // HandleTaskExit processes task completion and determines if the worker should continue.
-func (tp *Pool) HandleTaskExit(isReplacementThread bool) (canContinue bool) {
+func (tp *Pool) HandleTaskExit() (canContinue bool) {
 	// Global queues do not finish and cannot be waited on. If this is NOT a global queue,
 	// we check if we are empty and finished, and if so, wake any waiters.
 	if !tp.treatAsGlobal {
@@ -132,13 +132,6 @@ func (tp *Pool) HandleTaskExit(isReplacementThread bool) (canContinue bool) {
 		if uncompletedTasks == 0 {
 			tp.handlePoolDeconstruction()
 		}
-	}
-
-	// If this is a replacement task, and we have more workers than the target for the pool, we exit
-	if isReplacementThread && tp.workerPool.currentWorkers.Load() > tp.workerPool.maxWorkers.Load() {
-		// Important to decrement alive workers inside the exitLock, so
-		// we don't have multiple workers exiting when we only need the 1
-		return false
 	}
 
 	// If we have already begun running the task,
@@ -155,16 +148,11 @@ func (tp *Pool) HandleTaskExit(isReplacementThread bool) (canContinue bool) {
 
 // GetRootPool returns the root task pool in the hierarchy.
 func (tp *Pool) GetRootPool() *Pool {
-	if tp.IsRoot() {
-		return tp
+	for !tp.IsRoot() {
+		tp = tp.parentTaskPool
 	}
 
-	tmpTp := tp
-	for !tmpTp.parentTaskPool.IsRoot() {
-		tmpTp = tmpTp.parentTaskPool
-	}
-
-	return tmpTp
+	return tp
 }
 
 // GetTasks returns a slice of all tasks currently attached to this pool.
@@ -221,12 +209,9 @@ func (tp *Pool) Wait(supplementWorker bool, task ...*Task) {
 		defer cancel()
 
 		tp.workerPool.busyCount.Add(-1)
-		tp.workerPool.addReplacementWorker(ctx)
+		defer tp.workerPool.busyCount.Add(1)
 
-		defer func() {
-			tp.workerPool.busyCount.Add(1)
-			tp.workerPool.removeWorker()
-		}()
+		tp.workerPool.execWorker(ctx)
 	}
 
 	tp.log.Trace().Func(func(e *zerolog.Event) {
@@ -286,12 +271,15 @@ func (tp *Pool) UnlockExit() {
 	tp.exitLock.Unlock()
 }
 
-// AddError adds a task that encountered an error to the pool's error list.
+// AddError adds a task that encountered an error to the error list of this pool and all parent pools.
 func (tp *Pool) AddError(t *Task) {
 	tp.taskLock.Lock()
-	defer tp.taskLock.Unlock()
-
 	tp.erroredTasks = append(tp.erroredTasks, t)
+	tp.taskLock.Unlock()
+
+	if tp.parentTaskPool != nil {
+		tp.parentTaskPool.AddError(t)
+	}
 }
 
 // AddCleanup registers a cleanup function to run when the pool completes.
@@ -377,9 +365,8 @@ func (tp *Pool) SignalAllQueued() {
 	tp.allQueuedFlag.Store(true)
 	tp.exitLock.Unlock()
 
-	if tp.hasQueueThread {
-		tp.workerPool.removeWorker()
-		tp.hasQueueThread = false
+	if tp.endQueueThread != nil {
+		tp.endQueueThread()
 	}
 }
 

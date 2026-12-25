@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
 	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -555,11 +557,23 @@ func TestDownloadFile(t *testing.T) {
 	uploadID := uploadInfo.GetUploadID()
 	require.NotEmpty(t, uploadID)
 
+	folderInfo, _, err := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
+		NewFiles: []openapi.NewFileParams{
+			{
+				NewFileName:    openapi.PtrString("album"),
+				ParentFolderID: openapi.PtrString(homeID),
+				IsDir:          openapi.PtrBool(true),
+			},
+		},
+	}).Execute()
+	require.NoError(t, err)
+	require.Len(t, folderInfo.GetFileIDs(), 1)
+
 	filesInfo, _, err := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
 		NewFiles: []openapi.NewFileParams{
 			{
 				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
-				ParentFolderID: openapi.PtrString(homeID),
+				ParentFolderID: openapi.PtrString(folderInfo.GetFileIDs()[0]),
 				FileSize:       openapi.PtrInt32(int32(imgStat.Size())),
 				IsDir:          openapi.PtrBool(false),
 			},
@@ -605,6 +619,18 @@ func TestDownloadFile(t *testing.T) {
 
 	_, err = client.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
 	require.NoError(t, err)
+
+	// The upload starts a scan of the new folder, which ends after its photo is indexed.
+	require.Eventually(t, func() bool {
+		scans := coreSetup.ctx.TaskService.GetTasksByJobName(job.ScanDirectoryTask)
+		if len(scans) != 1 {
+			return false
+		}
+
+		_, exitStatus := scans[0].Status()
+
+		return exitStatus == task.TaskSuccess
+	}, 10*time.Second, 10*time.Millisecond)
 
 	uploadedFile, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, uploadedFileID)
 	require.NoError(t, err)
