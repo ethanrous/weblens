@@ -672,7 +672,7 @@ func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 		Width:      1920,
 		Height:     1080,
 		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
+		CreateDate: time.Date(2024, 6, 25, 0, 0, 0, 0, time.UTC),
 		Enabled:    true,
 	}
 

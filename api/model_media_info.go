@@ -21,7 +21,7 @@ var _ MappedNullable = &MediaInfo{}
 type MediaInfo struct {
 	// Hash of the file content, to ensure that the same files don't get duplicated
 	ContentID *string `json:"contentID,omitempty"`
-	CreateDate *int32 `json:"createDate,omitempty"`
+	CreateDate *int64 `json:"createDate,omitempty"`
 	// Total time, in milliseconds, of a video
 	Duration *int32 `json:"duration,omitempty"`
 	// If the media disabled. This can happen when the backing file(s) are deleted, but the media stays behind because it can be re-used if needed.
@@ -96,9 +96,9 @@ func (o *MediaInfo) SetContentID(v string) {
 }
 
 // GetCreateDate returns the CreateDate field value if set, zero value otherwise.
-func (o *MediaInfo) GetCreateDate() int32 {
+func (o *MediaInfo) GetCreateDate() int64 {
 	if o == nil || IsNil(o.CreateDate) {
-		var ret int32
+		var ret int64
 		return ret
 	}
 	return *o.CreateDate
@@ -106,7 +106,7 @@ func (o *MediaInfo) GetCreateDate() int32 {
 
 // GetCreateDateOk returns a tuple with the CreateDate field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *MediaInfo) GetCreateDateOk() (*int32, bool) {
+func (o *MediaInfo) GetCreateDateOk() (*int64, bool) {
 	if o == nil || IsNil(o.CreateDate) {
 		return nil, false
 	}
@@ -122,8 +122,8 @@ func (o *MediaInfo) HasCreateDate() bool {
 	return false
 }
 
-// SetCreateDate gets a reference to the given int32 and assigns it to the CreateDate field.
-func (o *MediaInfo) SetCreateDate(v int32) {
+// SetCreateDate gets a reference to the given int64 and assigns it to the CreateDate field.
+func (o *MediaInfo) SetCreateDate(v int64) {
 	o.CreateDate = &v
 }
 

@@ -20,7 +20,7 @@ type MediaInfo struct {
 
 	LikedBy []string `json:"likedBy,omitempty"`
 
-	CreateDate int64 `json:"createDate"`
+	CreateDate int64 `json:"createDate" format:"int64"`
 
 	// Full-res image dimensions
 	Width  int `json:"width"`

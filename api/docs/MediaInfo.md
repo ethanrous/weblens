@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **ContentID** | Pointer to **string** | Hash of the file content, to ensure that the same files don&#39;t get duplicated | [optional] 
-**CreateDate** | Pointer to **int32** |  | [optional] 
+**CreateDate** | Pointer to **int64** |  | [optional] 
 **Duration** | Pointer to **int32** | Total time, in milliseconds, of a video | [optional] 
 **Enabled** | Pointer to **bool** | If the media disabled. This can happen when the backing file(s) are deleted, but the media stays behind because it can be re-used if needed. | [optional] 
 **FileIDs** | Pointer to **[]string** | Slices of files whos content hash to the contentId | [optional] 
@@ -66,20 +66,20 @@ HasContentID returns a boolean if a field has been set.
 
 ### GetCreateDate
 
-`func (o *MediaInfo) GetCreateDate() int32`
+`func (o *MediaInfo) GetCreateDate() int64`
 
 GetCreateDate returns the CreateDate field if non-nil, zero value otherwise.
 
 ### GetCreateDateOk
 
-`func (o *MediaInfo) GetCreateDateOk() (*int32, bool)`
+`func (o *MediaInfo) GetCreateDateOk() (*int64, bool)`
 
 GetCreateDateOk returns a tuple with the CreateDate field if it's non-nil, zero value otherwise
 and a boolean to check if the value has been set.
 
 ### SetCreateDate
 
-`func (o *MediaInfo) SetCreateDate(v int32)`
+`func (o *MediaInfo) SetCreateDate(v int64)`
 
 SetCreateDate sets CreateDate field to given value.
 
