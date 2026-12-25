@@ -161,14 +161,20 @@ export const useUploadStore = defineStore('upload', () => {
         triggerRef(uploads) // Trigger reactivity
     }
 
+    function finishUpload(uploadID: string) {
+        const upload = uploads.value.get(uploadID)
+        if (upload) {
+            uploads.value.set(uploadID, { ...upload, status: 'completed', progressPercent: 100, endTime: Date.now() })
+            triggerRef(uploads) // Trigger reactivity
+        }
+    }
+
     function failUpload(uploadID: string, error: Error) {
         console.error('Failing upload', uploadID, 'because', error)
         const upload = uploads.value.get(uploadID)
         if (upload) {
-            upload.status = 'failed'
-            upload.error = error
-            uploads.value.set(uploadID, upload)
-            uploads.value = new Map(uploads.value)
+            uploads.value.set(uploadID, { ...upload, status: 'failed', error })
+            triggerRef(uploads) // Trigger reactivity
         } else {
             console.warn(`Upload with ID ${uploadID} not found for failure update`)
         }
@@ -185,6 +191,7 @@ export const useUploadStore = defineStore('upload', () => {
         addFilesToUpload,
         clearUploads,
 
+        finishUpload,
         failUpload,
         resetChunk,
         finishChunk,
