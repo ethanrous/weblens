@@ -61,7 +61,6 @@ import { onClickOutside, onKeyDown, useElementBounding, useElementSize } from '@
 import ContextMenuActions from '../molecule/ContextMenuActions.vue'
 import ContextNameFile from '../molecule/ContextNameFile.vue'
 import TagSelector from '../molecule/TagSelector.vue'
-import useLocationStore from '~/stores/location'
 import ShareModal from './ShareModal.vue'
 import { useWeblensAPI } from '~/api/AllApi'
 import type WeblensFile from '~/types/weblensFile'
@@ -70,7 +69,6 @@ import FolderPickerModal from './FolderPickerModal.vue'
 
 const filesStore = useFilesStore()
 const menuStore = useContextMenuStore()
-const locationStore = useLocationStore()
 
 const menuRef = useTemplateRef('contextMenu')
 const menuSize = useElementSize(menuRef)
@@ -131,12 +129,14 @@ async function handleNameFile(newName: string) {
         return
     }
 
+    const shareID = filesStore.getShareID(targetFile.value.ID())
+
     if (menuStore.menuMode === 'rename') {
         const updateFileRequest = { newName }
-        await useWeblensAPI().FilesAPI.updateFile(targetFile.value.id, updateFileRequest, locationStore.activeShareID)
+        await useWeblensAPI().FilesAPI.updateFile(targetFile.value.id, updateFileRequest, shareID)
     } else if (menuStore.menuMode === 'newName') {
         const newFolderRequest = { newFolderName: newName, parentFolderID: targetFile.value.ID() }
-        await useWeblensAPI().FoldersAPI.createFolder(newFolderRequest)
+        await useWeblensAPI().FoldersAPI.createFolder(newFolderRequest, shareID)
     }
 
     menuStore.setMenuMode()
@@ -160,7 +160,11 @@ async function handleSelectFolder(folderID: string) {
     if (!coverTargetFile.value || !folderID) return
 
     try {
-        await useWeblensAPI().FoldersAPI.setFolderCover(folderID, coverTargetFile.value.contentID)
+        await useWeblensAPI().FoldersAPI.setFolderCover(
+            folderID,
+            coverTargetFile.value.contentID,
+            filesStore.getShareID(coverTargetFile.value.ID()),
+        )
     } catch (error) {
         console.error('Error setting cover:', error)
     } finally {

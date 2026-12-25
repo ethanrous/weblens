@@ -421,10 +421,13 @@ export async function HandleFileSelect(files: FileList, rootFolderID: string, is
                     return
                 }
 
-                const createRes = await useWeblensAPI().FoldersAPI.createFolder({
-                    parentFolderID: parentDirID,
-                    newFolderName: pathPart,
-                })
+                const createRes = await useWeblensAPI().FoldersAPI.createFolder(
+                    {
+                        parentFolderID: parentDirID,
+                        newFolderName: pathPart,
+                    },
+                    shareID,
+                )
 
                 const newDir = new WeblensFile(createRes.data)
 

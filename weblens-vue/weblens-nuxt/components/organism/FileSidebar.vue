@@ -228,7 +228,7 @@ defineProps<{
 }>()
 
 async function handleUpload(files: FileList) {
-    await HandleFileSelect(files, locationStore.activeFolderID, false, locationStore.activeShareID ?? '')
+    await HandleFileSelect(files, locationStore.activeFolderID, false, locationStore.activeShareID)
 }
 
 function handleNewFolder() {

@@ -493,6 +493,11 @@ const useFilesStore = defineStore('files', () => {
         return files.value.find((file) => file.ID() === id)
     }
 
+    // The share that gives access to a file: the open share, or on the "Shared" page the file's own share.
+    function getShareID(fileID: string): string | undefined {
+        return locationStore.inShareRoot ? getFileByID(fileID)?.shareID : locationStore.activeShareID
+    }
+
     function getFileByContentID(contentID: string): WeblensFile | undefined {
         if (!files.value) {
             return undefined
@@ -680,6 +685,7 @@ const useFilesStore = defineStore('files', () => {
         setMovedFile,
         removeFiles,
         getFileByID,
+        getShareID,
         getFileByContentID,
 
         setSelected,

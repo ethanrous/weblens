@@ -661,6 +661,11 @@ paths:
         required: true
         schema:
           type: string
+      - description: Share ID
+        in: query
+        name: shareID
+        schema:
+          type: string
       responses:
         "200":
           content: {}
@@ -692,6 +697,11 @@ paths:
         in: query
         name: contentID
         required: true
+        schema:
+          type: string
+      - description: Share ID
+        in: query
+        name: shareID
         schema:
           type: string
       responses:

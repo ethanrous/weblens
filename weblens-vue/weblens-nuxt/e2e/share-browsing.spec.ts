@@ -1,4 +1,4 @@
-import { test, expect, createFolderWithFile, createUser, login } from './fixtures'
+import { test, expect, createFolder, createFolderWithFile, createUser, login } from './fixtures'
 
 /**
  * Tests for browsing shared files via share links.
@@ -149,7 +149,11 @@ test.describe('Share Browsing', () => {
     }) => {
         await createUser(api, 'share_accessor', 'shareaccess1')
         const fileID = await createFolderWithFile(api, 'PrivateShareFolder', 'accessor-file.txt')
-        await api.shares.createFileShare({ fileID, users: ['share_accessor'] })
+        const { data: share } = await api.shares.createFileShare({ fileID, users: ['share_accessor'] })
+        await api.shares.updateShareAccessorPermissions(share.shareID!, 'share_accessor', {
+            canView: true,
+            canEdit: true,
+        })
 
         await login(page, 'share_accessor', 'shareaccess1')
 
@@ -169,5 +173,8 @@ test.describe('Share Browsing', () => {
 
         // The file inside the shared folder should be visible
         await expect(page.getByText('accessor-file.txt')).toBeVisible()
+
+        // An accessor with edit permission can change the shared folder
+        await createFolder(page, 'AccessorFolder')
     })
 })

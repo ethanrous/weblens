@@ -408,6 +408,13 @@ type ApiRemoveFolderCoverRequest struct {
 	ctx context.Context
 	ApiService *FolderAPIService
 	folderID string
+	shareID *string
+}
+
+// Share ID
+func (r ApiRemoveFolderCoverRequest) ShareID(shareID string) ApiRemoveFolderCoverRequest {
+	r.shareID = &shareID
+	return r
 }
 
 func (r ApiRemoveFolderCoverRequest) Execute() (*http.Response, error) {
@@ -449,6 +456,9 @@ func (a *FolderAPIService) RemoveFolderCoverExecute(r ApiRemoveFolderCoverReques
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 
@@ -620,11 +630,18 @@ type ApiSetFolderCoverRequest struct {
 	ApiService *FolderAPIService
 	folderID string
 	contentID *string
+	shareID *string
 }
 
 // Content ID of the media to use as cover
 func (r ApiSetFolderCoverRequest) ContentID(contentID string) ApiSetFolderCoverRequest {
 	r.contentID = &contentID
+	return r
+}
+
+// Share ID
+func (r ApiSetFolderCoverRequest) ShareID(shareID string) ApiSetFolderCoverRequest {
+	r.shareID = &shareID
 	return r
 }
 
@@ -671,6 +688,9 @@ func (a *FolderAPIService) SetFolderCoverExecute(r ApiSetFolderCoverRequest) (*h
 	}
 
 	parameterAddToHeaderOrQuery(localVarQueryParams, "contentID", r.contentID, "", "")
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 

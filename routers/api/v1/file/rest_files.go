@@ -404,6 +404,7 @@ func CreateFolder(ctx context_service.RequestContext) {
 //	@Tags		Folder
 //	@Param		folderID	path	string	true	"Folder ID"
 //	@Param		contentID	query	string	true	"Content ID of the media to use as cover"
+//	@Param		shareID		query	string	false	"Share ID"
 //	@Success	200
 //	@Failure	400
 //	@Failure	404
@@ -488,6 +489,7 @@ func SetFolderCover(ctx context_service.RequestContext) {
 //	@Summary	Remove the cover image of a folder
 //	@Tags		Folder
 //	@Param		folderID	path	string	true	"Folder ID"
+//	@Param		shareID		query	string	false	"Share ID"
 //	@Success	200
 //	@Failure	400
 //	@Failure	404

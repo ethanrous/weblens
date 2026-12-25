@@ -217,7 +217,7 @@ function handleDrop(event: DragEvent) {
         return
     }
 
-    HandleDrop(event.dataTransfer.items, locationStore.activeFolderID, false, '')
+    HandleDrop(event.dataTransfer.items, locationStore.activeFolderID, false, locationStore.activeShareID)
 }
 </script>
 

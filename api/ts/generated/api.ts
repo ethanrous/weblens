@@ -2487,10 +2487,11 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
          * 
          * @summary Remove the cover image of a folder
          * @param {string} folderID Folder ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        removeFolderCover: async (folderID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        removeFolderCover: async (folderID: string, shareID?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'folderID' is not null or undefined
             assertParamExists('removeFolderCover', 'folderID', folderID)
             const localVarPath = `/folder/{folderID}/cover`
@@ -2505,6 +2506,10 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
             const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (shareID !== undefined) {
+                localVarQueryParameter['shareID'] = shareID;
+            }
 
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -2565,10 +2570,11 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
          * @summary Set the cover image of a folder
          * @param {string} folderID Folder ID
          * @param {string} contentID Content ID of the media to use as cover
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setFolderCover: async (folderID: string, contentID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        setFolderCover: async (folderID: string, contentID: string, shareID?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'folderID' is not null or undefined
             assertParamExists('setFolderCover', 'folderID', folderID)
             // verify required parameter 'contentID' is not null or undefined
@@ -2588,6 +2594,10 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
 
             if (contentID !== undefined) {
                 localVarQueryParameter['contentID'] = contentID;
+            }
+
+            if (shareID !== undefined) {
+                localVarQueryParameter['shareID'] = shareID;
             }
 
 
@@ -2658,11 +2668,12 @@ export const FolderApiFp = function(configuration?: Configuration) {
          * 
          * @summary Remove the cover image of a folder
          * @param {string} folderID Folder ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async removeFolderCover(folderID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.removeFolderCover(folderID, options);
+        async removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.removeFolderCover(folderID, shareID, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['FolderApi.removeFolderCover']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2687,11 +2698,12 @@ export const FolderApiFp = function(configuration?: Configuration) {
          * @summary Set the cover image of a folder
          * @param {string} folderID Folder ID
          * @param {string} contentID Content ID of the media to use as cover
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.setFolderCover(folderID, contentID, options);
+        async setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.setFolderCover(folderID, contentID, shareID, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['FolderApi.setFolderCover']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2745,11 +2757,12 @@ export const FolderApiFactory = function (configuration?: Configuration, basePat
          * 
          * @summary Remove the cover image of a folder
          * @param {string} folderID Folder ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        removeFolderCover(folderID: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.removeFolderCover(folderID, options).then((request) => request(axios, basePath));
+        removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.removeFolderCover(folderID, shareID, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -2768,11 +2781,12 @@ export const FolderApiFactory = function (configuration?: Configuration, basePat
          * @summary Set the cover image of a folder
          * @param {string} folderID Folder ID
          * @param {string} contentID Content ID of the media to use as cover
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.setFolderCover(folderID, contentID, options).then((request) => request(axios, basePath));
+        setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.setFolderCover(folderID, contentID, shareID, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -2824,11 +2838,12 @@ export class FolderApi extends BaseAPI {
      * 
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public removeFolderCover(folderID: string, options?: RawAxiosRequestConfig) {
-        return FolderApiFp(this.configuration).removeFolderCover(folderID, options).then((request) => request(this.axios, this.basePath));
+    public removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig) {
+        return FolderApiFp(this.configuration).removeFolderCover(folderID, shareID, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -2849,11 +2864,12 @@ export class FolderApi extends BaseAPI {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig) {
-        return FolderApiFp(this.configuration).setFolderCover(folderID, contentID, options).then((request) => request(this.axios, this.basePath));
+    public setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig) {
+        return FolderApiFp(this.configuration).setFolderCover(folderID, contentID, shareID, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

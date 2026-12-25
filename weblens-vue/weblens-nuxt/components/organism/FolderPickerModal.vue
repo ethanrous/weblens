@@ -104,6 +104,9 @@ import WeblensButton from '../atom/WeblensButton.vue'
 import { useWeblensAPI } from '~/api/AllApi'
 import { PortablePath } from '~/types/portablePath'
 import WeblensInput from '../atom/WeblensInput.vue'
+import useLocationStore from '~/stores/location'
+
+const locationStore = useLocationStore()
 
 const props = defineProps<{
     suggestedPath?: PortablePath
@@ -168,7 +171,7 @@ async function fetchAutocomplete(portable: string) {
     loading.value = true
 
     try {
-        const res = await useWeblensAPI().FilesAPI.autocompletePath(portable)
+        const res = await useWeblensAPI().FilesAPI.autocompletePath(portable, locationStore.activeShareID)
         const data = res.data
 
         currentFolder.value = data.self

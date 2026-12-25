@@ -1898,10 +1898,11 @@ var FolderApiAxiosParamCreator = function(configuration) {
      * 
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover: async (folderID, options = {}) => {
+    removeFolderCover: async (folderID, shareID, options = {}) => {
       assertParamExists("removeFolderCover", "folderID", folderID);
       const localVarPath = `/folder/{folderID}/cover`.replace(`{${"folderID"}}`, encodeURIComponent(String(folderID)));
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -1912,6 +1913,9 @@ var FolderApiAxiosParamCreator = function(configuration) {
       const localVarRequestOptions = __spreadValues(__spreadValues({ method: "DELETE" }, baseOptions), options);
       const localVarHeaderParameter = {};
       const localVarQueryParameter = {};
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
+      }
       setSearchParams(localVarUrlObj, localVarQueryParameter);
       let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
       localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
@@ -1960,10 +1964,11 @@ var FolderApiAxiosParamCreator = function(configuration) {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover: async (folderID, contentID, options = {}) => {
+    setFolderCover: async (folderID, contentID, shareID, options = {}) => {
       assertParamExists("setFolderCover", "folderID", folderID);
       assertParamExists("setFolderCover", "contentID", contentID);
       const localVarPath = `/folder/{folderID}/cover`.replace(`{${"folderID"}}`, encodeURIComponent(String(folderID)));
@@ -1977,6 +1982,9 @@ var FolderApiAxiosParamCreator = function(configuration) {
       const localVarQueryParameter = {};
       if (contentID !== void 0) {
         localVarQueryParameter["contentID"] = contentID;
+      }
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
       }
       setSearchParams(localVarUrlObj, localVarQueryParameter);
       let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
@@ -2043,12 +2051,13 @@ var FolderApiFp = function(configuration) {
      * 
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async removeFolderCover(folderID, options) {
+    async removeFolderCover(folderID, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.removeFolderCover(folderID, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.removeFolderCover(folderID, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FolderApi.removeFolderCover"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2074,12 +2083,13 @@ var FolderApiFp = function(configuration) {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async setFolderCover(folderID, contentID, options) {
+    async setFolderCover(folderID, contentID, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.setFolderCover(folderID, contentID, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.setFolderCover(folderID, contentID, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FolderApi.setFolderCover"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2129,11 +2139,12 @@ var FolderApiFactory = function(configuration, basePath, axios) {
      * 
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover(folderID, options) {
-      return localVarFp.removeFolderCover(folderID, options).then((request) => request(axios, basePath));
+    removeFolderCover(folderID, shareID, options) {
+      return localVarFp.removeFolderCover(folderID, shareID, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -2152,11 +2163,12 @@ var FolderApiFactory = function(configuration, basePath, axios) {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover(folderID, contentID, options) {
-      return localVarFp.setFolderCover(folderID, contentID, options).then((request) => request(axios, basePath));
+    setFolderCover(folderID, contentID, shareID, options) {
+      return localVarFp.setFolderCover(folderID, contentID, shareID, options).then((request) => request(axios, basePath));
     }
   };
 };
@@ -2201,11 +2213,12 @@ var FolderApi = class extends BaseAPI {
    * 
    * @summary Remove the cover image of a folder
    * @param {string} folderID Folder ID
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  removeFolderCover(folderID, options) {
-    return FolderApiFp(this.configuration).removeFolderCover(folderID, options).then((request) => request(this.axios, this.basePath));
+  removeFolderCover(folderID, shareID, options) {
+    return FolderApiFp(this.configuration).removeFolderCover(folderID, shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 
@@ -2224,11 +2237,12 @@ var FolderApi = class extends BaseAPI {
    * @summary Set the cover image of a folder
    * @param {string} folderID Folder ID
    * @param {string} contentID Content ID of the media to use as cover
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  setFolderCover(folderID, contentID, options) {
-    return FolderApiFp(this.configuration).setFolderCover(folderID, contentID, options).then((request) => request(this.axios, this.basePath));
+  setFolderCover(folderID, contentID, shareID, options) {
+    return FolderApiFp(this.configuration).setFolderCover(folderID, contentID, shareID, options).then((request) => request(this.axios, this.basePath));
   }
 };
 var GetFolderSortPropEnum = {
