@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -66,7 +67,41 @@ func generateVideoThumbnail(filepath string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// readVideoMetadata sets the dimensions and duration of m. A duration of 0 is an error, because it marks a still image.
+// videoDateTags lists the tags that can hold the recording date, in order of preference.
+var videoDateTags = []struct{ name, layout string }{
+	{"com.apple.quicktime.creationdate", "2006-01-02T15:04:05-0700"},
+	{"creation_time", time.RFC3339},
+}
+
+func setRecordingDate(m *media_model.Media, tags map[string]string) {
+	for _, tag := range videoDateTags {
+		date, err := time.Parse(tag.layout, tags[tag.name])
+
+		// Containers count from 1904 or 1970, so these years mean that the date is not set.
+		if err == nil && date.Year() > 1970 {
+			m.CreateDate = date
+
+			return
+		}
+	}
+}
+
+func setRecordingLocation(m *media_model.Media, tags map[string]string) {
+	for _, name := range []string{"com.apple.quicktime.location.ISO6709", "location"} {
+		var lat, lon float64
+
+		// ISO 6709 with decimal degrees, such as +44.1478-072.9162+1007.463/
+		_, err := fmt.Sscanf(tags[name], "%f%f", &lat, &lon)
+		if err == nil && math.Abs(lat) <= 90 && math.Abs(lon) <= 180 {
+			m.Location = [2]float64{lat, lon}
+
+			return
+		}
+	}
+}
+
+// readVideoMetadata sets the dimensions and duration of m, and the recording date and location if the file has them.
+// A duration of 0 is an error, because it marks a still image.
 func readVideoMetadata(m *media_model.Media, filepath string) error {
 	probeJSON, err := ffmpeg.Probe(filepath, ffmpeg.KwArgs{"select_streams": "V:0"})
 	if err != nil {
@@ -79,7 +114,8 @@ func readVideoMetadata(m *media_model.Media, filepath string) error {
 			Height int `json:"height"`
 		} `json:"streams"`
 		Format struct {
-			Duration string `json:"duration"`
+			Duration string            `json:"duration"`
+			Tags     map[string]string `json:"tags"`
 		} `json:"format"`
 	}
 
@@ -104,6 +140,8 @@ func readVideoMetadata(m *media_model.Media, filepath string) error {
 	m.Width = probe.Streams[0].Width
 	m.Height = probe.Streams[0].Height
 	m.Duration = int(duration.Milliseconds())
+	setRecordingDate(m, probe.Format.Tags)
+	setRecordingLocation(m, probe.Format.Tags)
 
 	return nil
 }
