@@ -134,7 +134,22 @@ func TestBackupFiles(t *testing.T) {
 }
 
 func TestBackupFilesInDirectories(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start core test server")
+
+	// This backup server gets its role from the API, not from the config
+	backupSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+	require.NoError(t, err, "Failed to start backup test server")
+
+	_, _, err = getAPIClientFromConfig(backupSetup.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+		Name:        "backup",
+		Role:        string(tower.RoleBackup),
+		Username:    "admin",
+		Password:    "adminadmin1",
+		CoreAddress: &coreSetup.address,
+		CoreKey:     &coreSetup.token,
+	}).Execute()
+	require.NoError(t, err)
 
 	// Add a file to the core server
 	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
@@ -416,4 +431,11 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 	requireOneOwner("newowner")
+
+	_, err = restarted.ctx.FileService.GetFileByFilepath(restarted.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin"))
+	require.NoError(t, err)
+
+	restarted, err = startTestServer(t.Context(), t.Name(), cnf)
+	require.NoError(t, err)
+	launchBackupAndWait(t, restarted)
 }
