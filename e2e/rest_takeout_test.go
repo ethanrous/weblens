@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"archive/zip"
 	"encoding/base64"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -135,6 +136,15 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	awaitEvent(websocket_mod.TaskFailedEvent)
 
 	require.NoError(t, os.Chmod(sourcePath, 0o600))
+
+	// A zip that cannot be created fails with the reason
+	zipsPath := file_model.ZipsDirPath.ToAbsolute()
+	require.NoError(t, os.Chmod(zipsPath, 0o500))
+
+	zipTask := coreSetup.ctx.TaskService.GetTask(runTakeout(task.TaskError))
+	assert.ErrorIs(t, zipTask.ReadError(), fs.ErrPermission)
+
+	require.NoError(t, os.Chmod(zipsPath, 0o700))
 	runTakeout(task.TaskSuccess)
 	awaitEvent(websocket_mod.TaskCompleteEvent)
 

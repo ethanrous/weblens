@@ -439,7 +439,12 @@ func (fs *ServiceImpl) NewZip(ctx context.Context, zipName string, owner *user_m
 		return nil, err
 	}
 
-	newZip := file_model.NewWeblensFile(file_model.NewFileOptions{Path: newZipPath, CreateNow: true, GenerateID: true})
+	newZip := file_model.NewWeblensFile(file_model.NewFileOptions{Path: newZipPath, GenerateID: true})
+
+	err = newZip.CreateSelf()
+	if err != nil {
+		return nil, err
+	}
 
 	err = newZip.SetParent(zipsDir)
 	if err != nil {
