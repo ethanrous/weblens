@@ -361,7 +361,7 @@ func (wp *WorkerPool) Run(ctx context.Context) {
 	go wp.reaper(ctx)
 
 	// Spawn the buffer worker
-	go wp.taskScheduler(ctx)
+	spawn(ctx, func() { wp.taskScheduler(ctx) })
 
 	// Spawn the status printer
 	// go wp.statusReporter(ctx)
@@ -448,6 +448,27 @@ func (wp *WorkerPool) queueTask(t *Task, pool *Pool) *Task {
 	return t
 }
 
+// spawn runs fn in a new goroutine that has already joined the context's WaitGroup when spawn returns.
+func spawn(ctx context.Context, fn func()) {
+	err := context_mod.AddToWg(ctx)
+	if err != nil {
+		wlog.FromContext(ctx).Error().Stack().Err(err).Msg("Failed to add goroutine to wait group")
+
+		return
+	}
+
+	go func() {
+		defer func() {
+			err := context_mod.WgDone(ctx)
+			if err != nil {
+				wlog.FromContext(ctx).Error().Stack().Err(err).Msg("Failed to remove goroutine from wait group")
+			}
+		}()
+
+		fn()
+	}()
+}
+
 // execWorker is the "main" function for a worker. It spawns a worker and loops over the task channel
 // to pick up and execute tasks.
 //
@@ -455,7 +476,9 @@ func (wp *WorkerPool) queueTask(t *Task, pool *Pool) *Task {
 // task that is parking for a long time. Replacement workers behave slightly
 // differently in attempt to minimize parked time of the other task.
 func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) {
-	go func(workerID int64) {
+	workerID := wp.currentWorkers.Add(1) - 1
+
+	spawn(workerCtx, func() {
 		newl := wlog.FromContext(workerCtx).With().
 			Int("worker_id", int(workerID)).
 			Logger()
@@ -464,21 +487,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 
 		wlog.FromContext(wp.ctx).Debug().Msgf("Launching worker")
 
-		err := context_mod.AddToWg(workerCtx)
-		if err != nil {
-			wlog.FromContext(wp.ctx).Error().Stack().Err(err).Msg("Failed to add worker to wait group")
-
-			return
-		}
-
 		defer func() {
-			err = context_mod.WgDone(workerCtx)
-			if err != nil {
-				wlog.FromContext(wp.ctx).Error().Stack().Err(err).Msg("Failed to remove worker from wait group")
-
-				return
-			}
-
 			remainingWorkers := wp.currentWorkers.Add(-1)
 			wlog.FromContext(workerCtx).Trace().Int64("remaining_workers_count", remainingWorkers).Msgf("worker exiting")
 		}()
@@ -562,7 +571,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 				}
 			}
 		}
-	}(wp.currentWorkers.Add(1) - 1)
+	})
 }
 
 // completeTask runs the accounting/teardown tail shared by every path that
@@ -736,21 +745,7 @@ func (wp *WorkerPool) reaper(ctx context.Context) {
 }
 
 func (wp *WorkerPool) taskScheduler(ctx context.Context) {
-	err := context_mod.AddToWg(ctx)
-	if err != nil {
-		wlog.FromContext(ctx).Error().Stack().Err(err).Msg("Failed to add task scheduler to wait group")
-
-		return
-	}
-
-	defer func() {
-		err = context_mod.WgDone(ctx)
-		if err != nil {
-			wlog.FromContext(ctx).Error().Stack().Err(err).Msg("Failed to remove task scheduler from wait group")
-		}
-
-		wlog.FromContext(ctx).Debug().Msg("task scheduler exiting")
-	}()
+	defer func() { wlog.FromContext(ctx).Debug().Msg("task scheduler exiting") }()
 
 	ticker := time.NewTicker(time.Second * 60)
 	defer ticker.Stop()

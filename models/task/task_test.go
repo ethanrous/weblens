@@ -2307,6 +2307,17 @@ func TestWorkerPool_SchedulerShutdown(t *testing.T) {
 			t.Fatal("worker pool did not shut down cleanly; scheduler is likely blocked sending to the task stream")
 		}
 	})
+
+	t.Run("shutdown right after start waits for every worker", func(_ *testing.T) {
+		for range 100 {
+			ctx, cancel := task.NewTestContextWithCancel()
+
+			task.NewTestWorkerPool(4).Run(ctx)
+			cancel()
+
+			ctx.Value(context_mod.WgKey).(*sync.WaitGroup).Wait()
+		}
+	})
 }
 
 // ==================== Pool IsRoot Additional Tests ====================
