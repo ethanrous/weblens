@@ -4,9 +4,7 @@ set -euo pipefail
 source ./scripts/lib/all.bash
 
 lazy=false
-filter=""
-grep=""
-headed=
+playwright_args=(test)
 
 while [ "${1:-}" != "" ]; do
     case "$1" in
@@ -15,14 +13,15 @@ while [ "${1:-}" != "" ]; do
         ;;
     "--filter")
         shift
-        filter="$1"
+        playwright_args+=("$1")
         ;;
     "--grep")
         shift
-        grep="--grep '$1'"
+        playwright_args+=(--grep "$1")
         ;;
     "--headed")
-        headed="--headed"
+        echo "Running in headed mode (browser UI will be visible)..."
+        playwright_args+=(--headed)
         export PW_WORKERS=1
         ;;
     "-v")
@@ -75,11 +74,7 @@ PLAYWRIGHT_LOG_PATH=$(get_log_file --prefix "weblens-playwright-test" --subdir "
 
 # Run Playwright tests
 echo "Running Playwright tests... (logs will be saved to $PLAYWRIGHT_LOG_PATH)"
-if [[ $headed ]]; then
-    echo "Running in headed mode (browser UI will be visible)..."
-fi
-
-if ! show_as_subtask "Running Playwright tests" -v --color "green" -- bash -c "set -o pipefail; VITE_BUILD=true PW_WORKERS=${PW_WORKERS:-} pnpm exec playwright test ${filter} ${grep} ${headed} | tee \"$PLAYWRIGHT_LOG_PATH\""; then
+if ! show_as_subtask "Running Playwright tests" -v --color "green" -- bash -c 'set -o pipefail; VITE_BUILD=true pnpm exec playwright "$@" | tee "$0"' "$PLAYWRIGHT_LOG_PATH" "${playwright_args[@]}"; then
     echo "Playwright tests failed. Check logs for details."
     popd >/dev/null
 
