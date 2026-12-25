@@ -227,12 +227,12 @@ func DeleteRemote(ctx context_service.RequestContext) {
 //
 //	@Param		request	body	wlstructs.InitServerParams	true	"Server initialization body"
 //
-//	@Success	200		{array}		wlstructs.TowerInfo			"New server info"
+//	@Success	201		{object}	wlstructs.TowerInfo			"New server info"
 //	@Failure	403		{object}	wlstructs.WeblensErrorInfo	"Setup is only allowed from a private network"
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tower/init [post]
-func InitializeTower(ctx context_service.RequestContext) {
+func InitializeTower(ctx context_service.RequestContext, cnf config.Provider) {
 	// Retrieve the local tower instance
 	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
@@ -260,15 +260,22 @@ func InitializeTower(ctx context_service.RequestContext) {
 	// Note: No transaction wrapper - initialization is idempotent and can be retried
 	switch tower_model.Role(initBody.Role) {
 	case tower_model.RoleCore:
-		err = tower_service.InitializeCoreServer(ctx, initBody, config.GetConfig())
+		err = tower_service.InitializeCoreServer(ctx, initBody, cnf)
 	case tower_model.RoleBackup:
-		err = tower_service.InitializeBackupServer(ctx, initBody, config.GetConfig())
+		err = tower_service.InitializeBackupServer(ctx, initBody, cnf)
 	case tower_model.RoleRestore:
 		err = errors.New("restore server initialization not implemented")
 	default:
 		err = errors.New("invalid server role")
 	}
 
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	local, err = tower_model.GetLocal(ctx)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

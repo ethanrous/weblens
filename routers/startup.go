@@ -214,12 +214,14 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 		appCtx = appCtx.WithValue(file_service.SkipJournalKey, true)
 	}
 
-	if cnf.InitRole == "" {
-		cnf.InitRole = string(local.Role)
+	// The routes get cnf without this role, because the role can change while the server runs
+	startupCnf := cnf
+	if startupCnf.InitRole == "" {
+		startupCnf.InitRole = string(local.Role)
 	}
 
 	// Run setup functions for various services
-	err = startup.RunStartups(appCtx, cnf)
+	err = startup.RunStartups(appCtx, startupCnf)
 	if err != nil {
 		return appCtx, nil, err
 	}

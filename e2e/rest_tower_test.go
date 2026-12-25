@@ -40,10 +40,21 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 			client := getAPIClientFromConfig(setup.cnf, "")
 			client.GetConfig().AddDefaultHeader("X-Forwarded-For", "203.0.113.7")
 
-			// The handler rejects the unsupported role, so a request that passes the guard changes nothing.
-			_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{Role: "unsupported"}).Execute()
-			require.Error(t, err)
-			assert.Equal(t, !allowPublic, resp.StatusCode == http.StatusForbidden, "got status %d", resp.StatusCode)
+			towerInfo, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+				Name:     "core",
+				Role:     string(tower.RoleCore),
+				Username: "admin",
+				Password: "adminadmin1",
+			}).Execute()
+			if !allowPublic {
+				require.Error(t, err)
+				assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, string(tower.RoleCore), towerInfo.GetRole())
 		})
 	}
 }

@@ -127,38 +127,20 @@ func waitForHealthy(appCtx context_service.AppContext, cnf config.Provider, toke
 	return nil
 }
 
-// setupTestServer starts a test server with the given configuration and waits for it to become healthy before returning.
+// setupTestServer starts a test server with the given configuration and an empty database, and waits for it to become healthy before returning.
 func setupTestServer(ctx context.Context, name string, settings ...config.Provider) (setupResult, error) {
 	cnf := buildTestConfig(name, settings...)
-
-	// The server takes over this open listener, so nothing else can bind the port first.
-	listener, err := net.Listen("tcp", net.JoinHostPort(cnf.Host, "0"))
-	if err != nil {
-		return setupResult{}, wlerrors.Wrap(err, "failed to listen on a free port")
-	}
-
-	cnf.Port = strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-
-	ctx, cancel := context.WithCancel(ctx)
-	startedChan := make(chan context_service.AppContext)
-	failedChan := make(chan error, 1)
-
-	ctx = context.WithValue(ctx, cryptography.BcryptDifficultyCtxKey, bcrypt.MinCost)
 
 	logger := wlog.NewZeroLogger(wlog.CreateOpts{Level: logLevel, LogFile: cnf.LogPath}).With().Str("test", name).Logger()
 	appCtx := context_service.NewAppContext(context_service.NewBasicContext(ctx, &logger))
 
 	testDB, err := db.ConnectToMongo(appCtx, cnf.MongoDBUri, cnf.MongoDBName)
 	if err != nil {
-		cancel()
-
 		return setupResult{}, wlerrors.Wrapf(err, "failed to connect to test database [%s]", cnf.MongoDBName)
 	}
 
 	err = testDB.Drop(appCtx)
 	if err != nil {
-		cancel()
-
 		return setupResult{}, wlerrors.Wrapf(err, "failed to drop mongo test db: [%s]", cnf.MongoDBName)
 	}
 
@@ -180,6 +162,27 @@ func setupTestServer(ctx context.Context, name string, settings ...config.Provid
 		}
 	})
 
+	return startTestServer(ctx, name, cnf)
+}
+
+// startTestServer starts a test server on the database and files that cnf refers to.
+func startTestServer(ctx context.Context, name string, cnf config.Provider) (setupResult, error) {
+	// The server takes over this open listener, so nothing else can bind the port first.
+	listener, err := net.Listen("tcp", net.JoinHostPort(cnf.Host, "0"))
+	if err != nil {
+		return setupResult{}, wlerrors.Wrap(err, "failed to listen on a free port")
+	}
+
+	cnf.Port = strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+
+	ctx, cancel := context.WithCancel(ctx)
+	startedChan := make(chan context_service.AppContext)
+	failedChan := make(chan error, 1)
+
+	ctx = context.WithValue(ctx, cryptography.BcryptDifficultyCtxKey, bcrypt.MinCost)
+
+	logger := wlog.NewZeroLogger(wlog.CreateOpts{Level: logLevel, LogFile: cnf.LogPath}).With().Str("test", name).Logger()
+
 	go func() {
 		err := routers.Start(routers.StartupOpts{
 			Ctx:        ctx,
@@ -191,6 +194,8 @@ func setupTestServer(ctx context.Context, name string, settings ...config.Provid
 		})
 		failedChan <- err
 	}()
+
+	var appCtx context_service.AppContext
 
 	select {
 	case err := <-failedChan:

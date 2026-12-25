@@ -1921,13 +1921,11 @@ paths:
         description: Server initialization body
         required: true
       responses:
-        "200":
+        "201":
           content:
             application/json:
               schema:
-                items:
-                  $ref: "#/components/schemas/TowerInfo"
-                type: array
+                $ref: "#/components/schemas/TowerInfo"
           description: New server info
         "403":
           content:

@@ -2677,13 +2677,10 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "201": {
                         "description": "New server info",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/TowerInfo"
-                            }
+                            "$ref": "#/definitions/TowerInfo"
                         }
                     },
                     "403": {

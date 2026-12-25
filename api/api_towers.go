@@ -1058,7 +1058,7 @@ func (r ApiInitializeTowerRequest) Request(request WlstructsInitServerParams) Ap
 	return r
 }
 
-func (r ApiInitializeTowerRequest) Execute() ([]TowerInfo, *http.Response, error) {
+func (r ApiInitializeTowerRequest) Execute() (*TowerInfo, *http.Response, error) {
 	return r.ApiService.InitializeTowerExecute(r)
 }
 
@@ -1076,13 +1076,13 @@ func (a *TowersAPIService) InitializeTower(ctx context.Context) ApiInitializeTow
 }
 
 // Execute executes the request
-//  @return []TowerInfo
-func (a *TowersAPIService) InitializeTowerExecute(r ApiInitializeTowerRequest) ([]TowerInfo, *http.Response, error) {
+//  @return TowerInfo
+func (a *TowersAPIService) InitializeTowerExecute(r ApiInitializeTowerRequest) (*TowerInfo, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodPost
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  []TowerInfo
+		localVarReturnValue  *TowerInfo
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.InitializeTower")

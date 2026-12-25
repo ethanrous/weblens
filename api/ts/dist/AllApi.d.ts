@@ -2962,7 +2962,7 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<TowerInfo>>>;
+    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TowerInfo>>;
     /**
      *
      * @summary Launch backup on a tower
@@ -3067,7 +3067,7 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): AxiosPromise<Array<TowerInfo>>;
+    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): AxiosPromise<TowerInfo>;
     /**
      *
      * @summary Launch backup on a tower
@@ -3172,7 +3172,7 @@ declare class TowersApi extends BaseAPI {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<TowerInfo[], any, {}>>;
+    initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<TowerInfo, any, {}>>;
     /**
      *
      * @summary Launch backup on a tower

@@ -500,7 +500,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **initializeTower**
-> Array<TowerInfo> initializeTower(request)
+> TowerInfo initializeTower(request)
 
 
 ### Example
@@ -531,7 +531,7 @@ const { status, data } = await apiInstance.initializeTower(
 
 ### Return type
 
-**Array<TowerInfo>**
+**TowerInfo**
 
 ### Authorization
 
@@ -546,7 +546,7 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**200** | New server info |  -  |
+|**201** | New server info |  -  |
 |**403** | Setup is only allowed from a private network |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |
