@@ -1264,10 +1264,10 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 
 		fs := appCtx.GetFileService()
 
-		backupRoot, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
+		coreFolder, err := fs.InitBackupDirectory(ctx, tower_model.Instance{TowerID: "core-tower"})
 		require.NoError(t, err)
 
-		backupPath := createTestFolder(t, ctx, fs, backupRoot, "core-tower").GetPortablePath().Child("admin", true).Child("folder", true)
+		backupPath := coreFolder.GetPortablePath().Child("admin", true).Child("folder", true)
 		require.NoError(t, os.MkdirAll(backupPath.ToAbsolute(), os.ModePerm))
 
 		homePath := file_model.UsersRootPath.Child("admin", true)
