@@ -3,7 +3,6 @@ package jobs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -29,7 +28,6 @@ import (
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
 	tower_service "github.com/ethanrous/weblens/services/tower"
-	"github.com/rs/zerolog"
 )
 
 func init() {
@@ -180,14 +178,6 @@ func DoBackup(tsk *task.Task) {
 
 		return
 	}
-
-	ctx.Log().Debug().Func(func(e *zerolog.Event) {
-		res, _ := json.Marshal(backupResponse)
-		e.Msgf("Received backup response from core [%s]: %s",
-			meta.Core.Name,
-			res,
-		)
-	})
 
 	err = applyBackup(ctx, tsk, meta, storedActions, backupResponse)
 	if err != nil {

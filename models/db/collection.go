@@ -3,7 +3,6 @@ package db
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -158,16 +157,7 @@ func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
 
 // InsertOne inserts a single document into the collection and invalidates the cache.
 func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any, opts ...*options.InsertOneOptions) (*mongo.InsertOneResult, error) {
-	wlog.FromContext(c.ctx).Trace().Func(func(e *zerolog.Event) {
-		docStr, err := json.Marshal(document)
-		if err == nil {
-			if len(docStr) > 256 {
-				docStr = append(docStr[:256], []byte("...")...)
-			}
-
-			e.CallerSkipFrame(4).Msgf("Insert on collection [%s] with document %v", c.collection.Name(), string(docStr))
-		}
-	})
+	wlog.FromContext(c.ctx).Trace().Msgf("Insert on collection [%s]", c.collection.Name())
 
 	defer c.clearCache()
 
@@ -250,7 +240,7 @@ func (c *ContextualizedCollection[T]) FindOne(_ context.Context, filter any, opt
 
 // FindOneAs finds a single document matching the filter and decodes it into the result type.
 func (c *ContextualizedCollection[T]) FindOneAs(_ context.Context, filter any, opts ...*options.FindOneOptions) (T, error) {
-	wlog.FromContext(c.ctx).Trace().Msgf("FindOneAs on collection [%s] with filter %v", c.collection.Name(), filter)
+	wlog.FromContext(c.ctx).Trace().Msgf("FindOneAs on collection [%s]", c.collection.Name())
 
 	var result T
 

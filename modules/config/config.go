@@ -2,6 +2,7 @@
 package config
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,7 +44,8 @@ type Provider struct {
 	ProxyAddress string
 
 	// Database settings //
-	MongoDBUri  string
+	// The URI can contain credentials, so it is left out of logs.
+	MongoDBUri  string `json:"-"`
 	MongoDBName string
 
 	// External resource identifiers //
@@ -70,7 +72,7 @@ type Provider struct {
 	// The address of the Core tower to connect to when initializing as a Backup tower.
 	CoreAddress string
 	// The API token to use when connecting to the Core tower during initialization as a Backup tower.
-	CoreToken string
+	CoreToken string `json:"-"`
 	// Whether to generate an initial admin API token on first startup (Core server only). Useful for automated testing that uses the API, but should be used with extreme caution (see: never) in production environments.
 	GenerateAdminAPIToken bool
 	// DangerouslyInsecurePasswordHashing is a flag that, when set to true, will use a much faster bcrypt hashing cost for password hashing. This is intended for testing purposes only, as it significantly reduces the security of stored passwords. It should never be enabled in production environments.
@@ -222,8 +224,11 @@ func getEnvOverride(config *Provider) {
 	}
 
 	err := godotenv.Load(env)
-	if err != nil {
-		log.Trace().Msgf("No .env file found, using default config: %s", err.Error())
+	if wlerrors.Is(err, fs.ErrNotExist) {
+		log.Trace().Msgf("No .env file found at [%s], using default config", env)
+	} else if err != nil {
+		// The error can quote the content of the file.
+		log.Warn().Msgf("Failed to read [%s], all settings in it are ignored", env)
 	}
 
 	if logLevel := os.Getenv("WEBLENS_LOG_LEVEL"); logLevel != "" {
@@ -297,7 +302,8 @@ func getEnvOverride(config *Provider) {
 	}
 
 	if mongoDBUri := os.Getenv("WEBLENS_MONGODB_URI"); mongoDBUri != "" {
-		log.Trace().Msgf("Overriding MongoDBUri with WEBLENS_MONGODB_URI: %s", mongoDBUri)
+		log.Trace().Msg("Overriding MongoDBUri with WEBLENS_MONGODB_URI")
+
 		config.MongoDBUri = mongoDBUri
 	}
 

@@ -108,7 +108,8 @@ async function handleClick(e: MouseEvent) {
             await maybePromise
         }
     } catch (error) {
-        console.error('Error during button click:', error)
+        // A request error also holds the request, which can have a password in it.
+        console.error('Error during button click:', (error as Error | undefined)?.message)
 
         if (!errorText) {
             buttonError.value = 'Error'
