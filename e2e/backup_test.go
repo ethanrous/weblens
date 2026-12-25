@@ -148,6 +148,13 @@ func TestBackupFilesInDirectories(t *testing.T) {
 		TowerID:    coreSetup.ctx.GetTowerID(),
 	}))
 
+	// A file that was edited on the disk of the core does not change another file with the same content ID
+	editedFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "edited-file", []byte("This is the first version."))
+	require.NoError(t, err)
+	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "intact-file", []byte("This is the first version."))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(editedFile.GetPortablePath().ToAbsolute(), []byte("This is the second version, which is longer."), 0o600))
+
 	// Cached zips are not user files, so clearing them must not reach the backup
 	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
 	clearZips := func() []os.DirEntry {
@@ -179,15 +186,22 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	// Launch the backup task on the backup server
 	launchBackupAndWait(t, backupSetup)
 
-	// A folder that is lost on the backup server is restored by the next backup
 	backupFolder := file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-folder")
+
+	for filename, content := range map[string]string{
+		"empty-file":  "",
+		"edited-file": "This is the second version, which is longer.",
+		"intact-file": "This is the first version.",
+	} {
+		backupContent, err := os.ReadFile(backupFolder.Child(filename, false).ToAbsolute())
+		if assert.NoError(t, err) {
+			assert.Equal(t, content, string(backupContent))
+		}
+	}
+
+	// A folder that is lost on the backup server is restored by the next backup
 	require.NoError(t, os.RemoveAll(backupFolder.ToAbsolute()))
 	launchBackupAndWait(t, backupSetup)
-
-	emptyFile, err := os.Stat(backupFolder.Child("empty-file", false).ToAbsolute())
-	if assert.NoError(t, err) {
-		assert.Zero(t, emptyFile.Size())
-	}
 
 	// Verify that the file was copied to the backup server
 	createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupFolder.Child("test-file", false))

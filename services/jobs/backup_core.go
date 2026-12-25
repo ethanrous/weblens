@@ -22,7 +22,6 @@ import (
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
@@ -366,15 +365,15 @@ func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 	}
 
 	missing := map[string][]history_model.FileState{}
-	incomplete := set.New[wlfs.Filepath]()
+	complete := make([]history_model.FileState, 0, len(files))
 
 	for _, f := range files {
 		placed, err := file_service.PlaceBackup(ctx, f)
 		if err != nil {
 			errs = append(errs, err)
-
-			incomplete.Add(f.Path)
-		} else if !placed {
+		} else if placed {
+			complete = append(complete, f)
+		} else {
 			missing[f.ContentID] = append(missing[f.ContentID], f)
 		}
 	}
@@ -390,24 +389,20 @@ func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 			errs = append(errs, err)
 		}
 
-		if err != nil || copyTask.GetResult()["skipped"] == true {
-			for _, f := range copyTask.GetMeta().(job.BackupCoreFileMeta).Files {
-				incomplete.Add(f.Path)
-			}
-		}
+		copied, _ := copyTask.GetResult()["copied"].([]history_model.FileState)
+		complete = append(complete, copied...)
 	}
 
-	files = slices.DeleteFunc(files, func(f history_model.FileState) bool {
-		if file_service.IsBackedUp(f) {
-			return false
-		} else if !incomplete.Has(f.Path) {
+	complete = slices.DeleteFunc(complete, func(f history_model.FileState) bool {
+		isLost := !file_service.IsBackedUp(f)
+		if isLost {
 			errs = append(errs, wlerrors.Errorf("[%s] is not at its place on the backup", f.Path))
 		}
 
-		return true
+		return isLost
 	})
 
-	err = file_service.RefreshBackupTree(ctx, coreFolder, files)
+	err = file_service.RefreshBackupTree(ctx, coreFolder, complete)
 	if err != nil {
 		errs = append(errs, err)
 	}

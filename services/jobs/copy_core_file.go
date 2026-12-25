@@ -2,9 +2,9 @@ package jobs
 
 import (
 	"io"
+	"os"
 	"time"
 
-	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -42,16 +42,17 @@ func CopyFileFromCore(tsk *task.Task) {
 		),
 	)
 
-	err := file_service.CopyToBackup(ctx, meta.Files, func(fileID string, dest io.Writer) error {
-		return tower_service.DownloadFileFromCore(ctx, meta.Core, fileID, dest)
+	copied, err := file_service.CopyToBackup(ctx, meta.Files, func(fileID string, current os.FileInfo, dest io.Writer) (time.Time, error) {
+		return tower_service.DownloadFileFromCore(ctx, meta.Core, fileID, current, dest)
 	})
-	if wlerrors.Is(err, file_model.ErrFileNotFound) {
-		tsk.Log().Warn().Msgf("Skipping [%s], it is in the history of the core but no longer on the core", file.Path)
-		tsk.SetResult(task.Result{"skipped": true})
-	} else if err != nil {
+	tsk.SetResult(task.Result{"copied": copied})
+
+	if err != nil {
 		tsk.Fail(err)
 
 		return
+	} else if len(copied) != len(meta.Files) {
+		tsk.Log().Warn().Msgf("Skipping %d files like [%s], they are in the history of the core but no longer on the core", len(meta.Files)-len(copied), file.Path)
 	}
 
 	tsk.GetTaskPool().CreatedInTask().AtomicSetResult(func(result task.Result) task.Result {

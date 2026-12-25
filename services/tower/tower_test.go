@@ -1,15 +1,26 @@
 package tower_test
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 
+	file_model "github.com/ethanrous/weblens/models/file"
+	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestInitializeCoreServer_Validation(t *testing.T) {
@@ -72,4 +83,60 @@ func TestInitializeCoreServer_Validation(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required fields")
 	})
+}
+
+func TestDownloadFileFromCore(t *testing.T) {
+	firstPart, secondPart := []byte("first part, "), []byte("second part")
+	received := make(chan struct{})
+
+	// The core only sends the second part once the first one has arrived
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Last-Modified", time.Unix(1700000000, 0).UTC().Format(http.TimeFormat))
+		w.Header().Set("Content-Length", strconv.Itoa(len(firstPart)+len(secondPart)))
+
+		_, _ = w.Write(firstPart)
+		_ = http.NewResponseController(w).Flush()
+
+		select {
+		case <-received:
+			_, _ = w.Write(secondPart)
+		case <-time.After(time.Second):
+			panic(http.ErrAbortHandler)
+		}
+	}))
+	defer core.Close()
+
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
+	reader, writer := io.Pipe()
+
+	var version time.Time
+
+	go func() {
+		var err error
+
+		version, err = tower.DownloadFileFromCore(appCtx, tower_model.Instance{Address: core.URL}, "file-id", nil, writer)
+		_ = writer.CloseWithError(err)
+	}()
+
+	content := make([]byte, len(firstPart))
+	_, err := io.ReadFull(reader, content)
+	require.NoError(t, err)
+	close(received)
+
+	rest, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	assert.Equal(t, append(firstPart, secondPart...), append(content, rest...))
+
+	// The same version is not downloaded again
+	path := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(path, append(content, rest...), 0o600))
+	require.NoError(t, os.Chtimes(path, version, version))
+
+	current, err := os.Stat(path)
+	require.NoError(t, err)
+
+	downloaded := &bytes.Buffer{}
+	_, err = tower.DownloadFileFromCore(appCtx, tower_model.Instance{Address: core.URL}, "file-id", current, downloaded)
+	require.ErrorIs(t, err, file_model.ErrFileNotModified)
+	assert.Zero(t, downloaded.Len())
 }
