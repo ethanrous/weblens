@@ -182,6 +182,21 @@ func TestDoesFileExistInHistory_Restore(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, action, "DoesFileExistInHistory should find fileRestore action")
 	assert.Equal(t, fileID, action.FileID)
+
+	// A file can be deleted in the millisecond it arrived in
+	_, err = col.InsertOne(ctx, bson.M{
+		"actionType": "fileDelete",
+		"fileID":     fileID,
+		"filepath":   fp.ToPortable(),
+		"eventID":    primitive.NewObjectID().Hex(),
+		"towerID":    "test-tower",
+		"timestamp":  now,
+	})
+	require.NoError(t, err)
+
+	action, err = history.DoesFileExistInHistory(ctx, fp)
+	require.NoError(t, err)
+	assert.Nil(t, action)
 }
 
 func TestDoesFileExistInHistory_NoMatch(t *testing.T) {

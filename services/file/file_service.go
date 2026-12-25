@@ -294,6 +294,22 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		return wlerrors.New("failed to get app context from context")
 	}
 
+	// Only files in memory are journaled and linked to the restore tree
+	loadCtx := appCtx.WithValue(doFileCreationContextKey{}, true)
+
+	for _, file := range files {
+		err = file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+			if !f.IsDir() {
+				return nil
+			}
+
+			return f.WithLock(func() error { return addMissingChildren(loadCtx, f) })
+		})
+		if err != nil {
+			return err
+		}
+	}
+
 	var notifs [][]websocket_mod.WsResponseInfo
 
 	err = db.WithTransaction(ctx, func(ctx context.Context) (err error) {

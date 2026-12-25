@@ -46,6 +46,7 @@ func init() {
 const FileHistoryCollectionKey = "fileHistory"
 
 // DoesFileExistInHistory checks if a file exists at the given filepath according to the file history.
+// A file ID is not used again after its delete, so a delete counts whatever its time.
 func DoesFileExistInHistory(ctx context.Context, filepath file_system.Filepath) (*FileAction, error) {
 	pipe := bson.A{
 		bson.D{
@@ -98,20 +99,16 @@ func DoesFileExistInHistory(ctx context.Context, filepath file_system.Filepath) 
 															},
 														},
 														bson.D{
-															{Key: "$gt",
+															{Key: "$or",
 																Value: bson.A{
-																	"$timestamp",
-																	"$$arrivalTime",
-																},
-															},
-														},
-														bson.D{
-															{Key: "$in",
-																Value: bson.A{
-																	"$actionType",
-																	bson.A{
-																		"fileMove",
-																		"fileDelete",
+																	bson.D{{Key: "$eq", Value: bson.A{"$actionType", "fileDelete"}}},
+																	bson.D{
+																		{Key: "$and",
+																			Value: bson.A{
+																				bson.D{{Key: "$eq", Value: bson.A{"$actionType", "fileMove"}}},
+																				bson.D{{Key: "$gt", Value: bson.A{"$timestamp", "$$arrivalTime"}}},
+																			},
+																		},
 																	},
 																},
 															},

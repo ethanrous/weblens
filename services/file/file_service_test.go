@@ -1830,6 +1830,18 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		folderID := folder.ID()
 		childID := childFile.ID()
 
+		// Files that are on disk but not in memory, in a loaded and in an unloaded folder
+		_, err = fs.GetChildren(ctx, folder)
+		require.NoError(t, err)
+
+		onDisk := make(map[wlfs.Filepath][]byte)
+
+		for _, dir := range []*file_model.WeblensFileImpl{folder, createTestFolder(t, ctx, fs, folder, "unloaded")} {
+			path := dir.GetPortablePath().Child("on-disk.txt", false)
+			onDisk[path] = []byte("content in " + dir.Name())
+			require.NoError(t, os.WriteFile(path.ToAbsolute(), onDisk[path], 0o600))
+		}
+
 		restoreTime := time.Now()
 
 		time.Sleep(10 * time.Millisecond)
@@ -1839,6 +1851,16 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 
 		assertFileNotInService(t, ctx, fs, folderID)
 		assertFileNotInService(t, ctx, fs, childID)
+
+		// Their content is in the restore tree, under the content ID in their history
+		for path, content := range onDisk {
+			action, err := history.GetActionAtFilepath(ctx, path)
+			require.NoError(t, err)
+
+			kept, err := os.ReadFile(file_model.RestoreDirPath.Child(action.ContentID, false).ToAbsolute())
+			assert.NoError(t, err)
+			assert.Equal(t, content, kept)
+		}
 
 		// Restore the directory
 		err = fs.RestoreFiles(ctx, []string{folderID}, userHome, restoreTime)
