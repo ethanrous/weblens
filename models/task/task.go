@@ -238,8 +238,7 @@ func (t *Task) Cancel() {
 	defer t.updateMu.Unlock()
 
 	if t.exitStatus.Load() == TaskNoStatus {
-		t.queueState.Set(Exited)
-		t.exitStatus.Set(TaskCanceled)
+		t.exit(TaskCanceled)
 		t.markFinished()
 	}
 
@@ -381,8 +380,7 @@ func (t *Task) Success(msg ...any) {
 	t.updateMu.Lock()
 	defer t.updateMu.Unlock()
 
-	t.queueState.Set(Exited)
-	t.exitStatus.Set(TaskSuccess)
+	t.exit(TaskSuccess)
 
 	if len(msg) != 0 {
 		t.Log().Info().Msgf("Task succeeded with a message: %s", fmt.Sprint(msg...))
@@ -570,11 +568,16 @@ func (t *Task) error(err error) {
 
 	t.err = err
 
-	t.queueState.Set(Exited)
-	t.exitStatus.Set(TaskError)
+	t.exit(TaskError)
 	t.markFinished()
 
 	t.updateMu.Unlock()
+}
+
+// exit ends the task. It sets the exit status first, so a task in the Exited state always has one.
+func (t *Task) exit(status ExitStatus) {
+	t.exitStatus.Set(status)
+	t.queueState.Set(Exited)
 }
 
 func globbyHash(charLimit int, dataToHash ...any) string {

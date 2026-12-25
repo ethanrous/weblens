@@ -824,4 +824,18 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 		_, exitStatus := coreSetup.ctx.TaskService.GetTask(uploadID).Status()
 		assert.Equal(t, task.TaskSuccess, exitStatus)
 	})
+
+	t.Run("the result of an upload that did not succeed is an error", func(t *testing.T) {
+		uploadInfo, _, err := attackerClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
+			RootFolderID: openapi.PtrString(attackerHomeID),
+			ChunkSize:    openapi.PtrInt32(1024),
+		}).Execute()
+		require.NoError(t, err)
+
+		coreSetup.ctx.TaskService.GetTask(uploadInfo.GetUploadID()).Cancel()
+
+		resp, _ := attackerClient.FilesAPI.GetUploadResult(t.Context(), uploadInfo.GetUploadID()).Execute()
+		require.NotNil(t, resp)
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	})
 }
