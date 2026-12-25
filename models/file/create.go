@@ -58,7 +58,8 @@ func NewWeblensFile(params NewFileOptions) *WeblensFileImpl {
 		modifyDate: params.ModifiedDate.GetOr(time.Now()),
 	}
 
-	if params.Size > 0 {
+	// The size of a past file cannot be loaded from disk later.
+	if params.Size > 0 || params.IsPastFile {
 		f.size.Store(params.Size)
 	} else {
 		f.size.Store(-1)
@@ -89,6 +90,11 @@ func HashToContentID(contentHash hash.Hash) string {
 	return base64.URLEncoding.EncodeToString(contentHash.Sum(nil))[:20]
 }
 
+// IsEmptyContentID returns true if a file with this content ID had no content when it was recorded.
+func IsEmptyContentID(contentID string) bool {
+	return contentID == "" || contentID == HashToContentID(sha256.New())
+}
+
 // GenerateContentID computes and returns a content hash for the file.
 func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) {
 	l := wlog.FromContext(ctx)
@@ -102,10 +108,6 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 	}
 
 	l.Trace().Msgf("Generating content id for [%s]", f.GetPortablePath())
-
-	if f.Size() == 0 {
-		return "", wlerrors.WithStack(ErrEmptyFile)
-	}
 
 	newHash := sha256.New()
 

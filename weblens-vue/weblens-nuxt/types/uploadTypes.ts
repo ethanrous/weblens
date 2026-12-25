@@ -37,6 +37,7 @@ export type FileUploadMetadata = {
     fileID?: string
 
     uploadedSoFar?: number
+    finished?: boolean
     chunks: Record<number, UploadChunkInfo>
 }
 
@@ -68,7 +69,7 @@ export function fileUploadedSoFar(fileUpload: FileUploadMetadata): number {
 
 export function recomputeSoFar(upload: UploadInfo) {
     upload.uploadedSoFar = Object.values(upload.files).reduce((sum, file) => sum + fileUploadedSoFar(file), 0)
-    upload.progressPercent = Math.round((upload.uploadedSoFar / upload.totalSize) * 100)
+    upload.progressPercent = upload.totalSize ? Math.round((upload.uploadedSoFar / upload.totalSize) * 100) : 100
 }
 
 export function addRate(upload: UploadInfo) {

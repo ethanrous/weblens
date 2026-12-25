@@ -870,16 +870,16 @@ func TestWeblensFile_ContentID(t *testing.T) {
 		assert.Error(t, err)
 	})
 
-	t.Run("GenerateContentID for empty file returns error", func(t *testing.T) {
+	t.Run("GenerateContentID for empty file", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{
 			Path:      file_system.BuildFilePath(TestRoot, "empty_contentid.txt"),
 			CreateNow: true,
 		})
 
 		ctx := t.Context()
-		_, err := file.GenerateContentID(ctx, f)
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file.ErrEmptyFile)
+		contentID, err := file.GenerateContentID(ctx, f)
+		assert.NoError(t, err)
+		assert.True(t, file.IsEmptyContentID(contentID))
 	})
 }
 
