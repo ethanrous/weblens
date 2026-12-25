@@ -122,7 +122,8 @@ type WeblensFileImpl struct {
 	// If this file is a directory, these are the files that are housed by this directory.
 	childLock sync.RWMutex
 
-	// General RW lock on file updates to prevent data races
+	// General RW lock on file updates to prevent data races.
+	// It can be taken while holding childLock, but not the other way around.
 	updateLock sync.RWMutex
 
 	// Lock to atomize long file events
@@ -882,17 +883,14 @@ func (f *WeblensFileImpl) IsReadOnly() bool {
 // size of the file changes, LoadStat will return the newSize. If the size does not change,
 // LoadStat will return -1 for the newSize. To get the current size of the file, use Size() instead.
 func (f *WeblensFileImpl) LoadStat() (newSize int64, err error) {
-	f.updateLock.Lock()
-	defer f.updateLock.Unlock()
-
 	origSize := f.size.Load()
 
-	stat, err := os.Stat(f.portablePath.ToAbsolute())
+	stat, err := os.Stat(f.GetPortablePath().ToAbsolute())
 	if err != nil {
 		return -1, wlerrors.WithStack(err)
 	}
 
-	f.modifyDate = stat.ModTime()
+	f.setModifyDate(stat.ModTime())
 
 	if f.IsDir() {
 		newSize = f.dirComputeSize()

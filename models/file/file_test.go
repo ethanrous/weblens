@@ -519,6 +519,32 @@ func TestWeblensFile_FileInfo(t *testing.T) {
 		assert.Equal(t, int64(len(data)), newSize)
 	})
 
+	t.Run("LoadStat while children change", func(t *testing.T) {
+		dir := file.NewWeblensFile(file.NewFileOptions{
+			Path:      file_system.BuildFilePath(TestRoot, "stat_concurrent/"),
+			CreateNow: true,
+		})
+		child := file.NewWeblensFile(file.NewFileOptions{Path: dir.GetPortablePath().Child("child.txt", false), Size: 1})
+
+		var wg sync.WaitGroup
+
+		wg.Go(func() {
+			for range 1000 {
+				_, err := dir.LoadStat()
+				assert.NoError(t, err)
+			}
+		})
+
+		wg.Go(func() {
+			for range 1000 {
+				assert.NoError(t, dir.AddChild(child))
+				assert.NoError(t, dir.RemoveChild(child.Name()))
+			}
+		})
+
+		wg.Wait()
+	})
+
 	t.Run("LoadStat for non-existent file returns error", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{
 			Path: file_system.BuildFilePath(TestRoot, "nonexistent_loadstat.txt"),
