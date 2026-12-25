@@ -34,7 +34,7 @@ run_native_tests() {
     # Install gotestsum for better test output formatting
     go install gotest.tools/gotestsum@latest
 
-    gotestsum --packages="${target}" -- -cover -race -coverprofile=_build/cover/coverage.out -json -timeout=1m -coverpkg ./... -tags=test -run "${run}"
+    gotestsum --packages="${target}" -- -cover -race -coverprofile=_build/cover/coverage.out -json -count=1 -timeout=1m -coverpkg ./... -tags=test -run "${run}"
 
     portable_sed '/github\.com\/ethanrous\/weblens\/api/d' ./_build/cover/coverage.out
 }

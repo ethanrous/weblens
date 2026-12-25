@@ -34,9 +34,7 @@ jobs:
 
       - uses: docker/setup-docker-action@v4
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
 
       - uses: pnpm/action-setup@v4
         with:
@@ -92,9 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
 
       - uses: pnpm/action-setup@v4
         with:
@@ -120,9 +116,7 @@ jobs:
 
       - uses: docker/setup-docker-action@v4
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
 
       - uses: pnpm/action-setup@v4
         with:

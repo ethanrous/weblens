@@ -1,0 +1,33 @@
+name: Set up Go
+description: Installs Go and restores the build cache of the calling job. Jobs build with different flags, so each has its own cache.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    - id: date
+      shell: bash
+      run: echo "today=$(date +%F)" >> "$GITHUB_OUTPUT"
+
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ steps.date.outputs.today }}
+        restore-keys: go-${{ github.job }}-
+
+    # Only main saves, once a day. Caches of every PR would exceed the 10 GB limit of the repository.
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ steps.date.outputs.today }}
+        restore-keys: go-${{ github.job }}-
