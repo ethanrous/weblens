@@ -62,6 +62,13 @@ func exists(filepath wlfs.Filepath) bool {
 	return true
 }
 
+// isTaken reports whether anything on disk has the name of the path: a file, a folder or a symlink, also a broken one.
+func isTaken(filepath wlfs.Filepath) bool {
+	_, err := os.Lstat(filepath.AsFile().ToAbsolute())
+
+	return !os.IsNotExist(err)
+}
+
 // isUnreadable reports whether err comes from reading a file or folder on disk.
 func isUnreadable(err error) bool {
 	var pathErr *os.PathError

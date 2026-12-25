@@ -971,6 +971,13 @@ func TestMakeUniqueChildName(t *testing.T) {
 		uniquePath, err := MakeUniqueChildName(userHome.GetPortablePath(), "conflict.txt", false)
 		require.NoError(t, err)
 		assert.Equal(t, "conflict.txt (1)", uniquePath.Filename())
+
+		// A broken symlink also takes a name
+		require.NoError(t, os.Symlink("missing", userHome.GetPortablePath().Child("link.txt", false).ToAbsolute()))
+
+		uniquePath, err = MakeUniqueChildName(userHome.GetPortablePath(), "link.txt", false)
+		require.NoError(t, err)
+		assert.Equal(t, "link.txt (1)", uniquePath.Filename())
 	})
 
 	t.Run("handles multiple conflicts", func(t *testing.T) {
@@ -1003,12 +1010,15 @@ func TestMakeUniqueChildName(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		// Create a folder that will conflict
+		// Create a folder and a file that will conflict
 		_ = createTestFolder(t, ctx, fs, userHome, "myfolder")
+		_ = createTestFile(t, ctx, fs, userHome, "myfile", []byte("content"))
 
-		uniquePath, err := MakeUniqueChildName(userHome.GetPortablePath(), "myfolder", true)
-		require.NoError(t, err)
-		assert.Equal(t, "myfolder (1)", uniquePath.Filename())
+		for _, name := range []string{"myfolder", "myfile"} {
+			uniquePath, err := MakeUniqueChildName(userHome.GetPortablePath(), name, true)
+			require.NoError(t, err)
+			assert.Equal(t, name+" (1)", uniquePath.Filename())
+		}
 	})
 }
 

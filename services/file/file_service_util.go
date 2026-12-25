@@ -32,7 +32,7 @@ func MakeUniqueChildName(parent file_system.Filepath, childName string, childIsD
 
 	// Check if the child already exists
 	childPath = parent.Child(childName, childIsDir)
-	for exists(childPath) {
+	for isTaken(childPath) {
 		dupeCount++
 		tmpName := fmt.Sprintf("%s (%d)", childName, dupeCount)
 		childPath = parent.Child(tmpName, childIsDir)
