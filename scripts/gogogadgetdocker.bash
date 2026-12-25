@@ -11,7 +11,7 @@ mkdir -p ./_build/bin
 mkdir -p ./_build/logs
 
 docker_tag=devel_$(git rev-parse --abbrev-ref HEAD)
-arch=$(uname -m)
+arch=$(dockerc version -f '{{.Server.Arch}}' 2>/dev/null)
 
 # Once the image is built, push it to docker hub
 do_push=false
