@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/ethanrous/weblens/models/auth"
-	file_model "github.com/ethanrous/weblens/models/file"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
@@ -18,16 +17,8 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-func init() {
-	startup.RegisterHook(initTower)
-}
-
-func initTower(ctx context.Context, cnf config.Provider) error {
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return context_service.ErrNoContext
-	}
-
+// InitializeFromConfig sets up a new server if the config has a role for it.
+func InitializeFromConfig(ctx context.Context, cnf config.Provider) error {
 	localTower, err := tower_model.GetLocal(ctx)
 	if err != nil {
 		return err
@@ -39,21 +30,13 @@ func initTower(ctx context.Context, cnf config.Provider) error {
 
 	params := wlstructs.InitServerParams{Username: "admin", Password: "adminadmin1", Role: cnf.InitRole}
 
-	var rootKey string
-
 	switch tower_model.Role(cnf.InitRole) {
 	case tower_model.RoleCore:
-		rootKey, params.Name, params.FullName = file_model.UsersTreeKey, "Weblens Core", "Weblens Admin"
+		params.Name, params.FullName = "Weblens Core", "Weblens Admin"
 	case tower_model.RoleBackup:
-		rootKey, params.Name, params.FullName = file_model.BackupTreeKey, "Weblens Backup", "Weblens Backup Admin"
+		params.Name, params.FullName = "Weblens Backup", "Weblens Backup Admin"
 	default:
 		return nil
-	}
-
-	// The setup needs the root folder of the role. If it is not present, defer initialization.
-	_, err = appCtx.FileService.GetFileByID(appCtx, rootKey)
-	if err != nil {
-		return startup.ErrDeferStartup
 	}
 
 	return Initialize(ctx, params, cnf)
@@ -117,19 +100,24 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 
 	if local.IsCore() {
 		local.Address = initBody.CoreAddress
-		cnf.InitRole = initBody.Role
 
 		// The home folder of the owner needs the file service of a core
 		steps = []setupStep{saveRole, startServices, createOwner, createCredentials}
 	} else {
-		core, err := findCore(ctx, initBody, cnf)
+		core, known, err := findCore(ctx, initBody, cnf)
 		if err != nil {
 			return err
 		}
 
 		saveCore := setupStep{
-			run:  func() error { return tower_model.SaveTower(ctx, &core) },
-			undo: func() error { return tower_model.DeleteTowerByID(ctx, core.TowerID) },
+			run: func() error { return tower_model.SaveTower(ctx, &core) },
+			undo: func() error {
+				if known.DbID.IsZero() {
+					return tower_model.DeleteTowerByID(ctx, core.TowerID)
+				}
+
+				return tower_model.SaveTower(ctx, &known)
+			},
 		}
 		attach := setupStep{
 			run:  func() error { return AttachToCore(ctx, core) },
@@ -167,34 +155,43 @@ func runSetupSteps(ctx context.Context, steps []setupStep) error {
 }
 
 // findCore returns the core tower that a new backup tower connects to, after a check that it is reachable.
-func findCore(ctx context.Context, initBody wlstructs.InitServerParams, cnf config.Provider) (tower_model.Instance, error) {
-	core := tower_model.Instance{
+// It also returns the record that this server already has of the core, which is empty if there is none.
+func findCore(ctx context.Context, initBody wlstructs.InitServerParams, cnf config.Provider) (core, known tower_model.Instance, err error) {
+	core = tower_model.Instance{
 		Role:        tower_model.RoleCore,
 		Address:     cmp.Or(cnf.CoreAddress, initBody.CoreAddress),
 		OutgoingKey: cmp.Or(cnf.CoreToken, initBody.CoreKey),
 	}
 
 	if core.Address == "" {
-		return core, wlerrors.New("core address is required for backup server initialization")
+		return core, known, wlerrors.New("core address is required for backup server initialization")
 	}
 
 	if core.OutgoingKey == "" {
-		return core, wlerrors.New("core token is required for backup server initialization")
+		return core, known, wlerrors.New("core token is required for backup server initialization")
 	}
 
 	coreInfo, err := Ping(ctx, core)
 	if err != nil {
-		return core, err
+		return core, known, err
 	}
 
 	if tower_model.Role(coreInfo.GetRole()) != tower_model.RoleCore {
-		return core, tower_model.ErrNotCore
+		return core, known, tower_model.ErrNotCore
 	}
 
 	core.TowerID = coreInfo.GetId()
 	core.Name = coreInfo.GetName()
 
-	return core, nil
+	// A reset keeps the record of the core. The new record replaces it, so that the core is not backed up twice.
+	known, err = tower_model.GetTowerByID(ctx, core.TowerID)
+	if err == nil {
+		core.DbID = known.DbID
+	} else if !wlerrors.Is(err, tower_model.ErrTowerNotFound) {
+		return core, known, err
+	}
+
+	return core, known, nil
 }
 
 // saveOwner saves the owner in place of any user with the same username. On a core, it creates the home folder too.
