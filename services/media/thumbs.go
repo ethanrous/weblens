@@ -1,6 +1,8 @@
 package media
 
 import (
+	"math"
+
 	"github.com/ethanrous/agno/bindings/go/agno"
 	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
@@ -196,6 +198,7 @@ func handleNewHighRes(ctx context_service.AppContext, m *media_model.Media, img 
 }
 
 // resizeToFit scales img so its largest dimension fits within maxSize, preserving aspect ratio.
+// The short side stays at 1 pixel or more, so the long side of a very thin image can exceed maxSize.
 // Returns the original img unchanged if it already fits. The receiver is consumed if resizing occurs.
 func resizeToFit(img *agno.Image, maxSize int) (*agno.Image, error) {
 	w, h := img.Dimensions()
@@ -203,14 +206,10 @@ func resizeToFit(img *agno.Image, maxSize int) (*agno.Image, error) {
 		return img, nil
 	}
 
-	var targetH int
-	if w > h {
-		targetH = int(float64(maxSize) * float64(h) / float64(w))
-	} else {
-		targetH = maxSize
-	}
+	// The next float up, because x * (1 / x) can be just below 1.
+	minScale := math.Nextafter(1/float64(min(w, h)), 1)
 
-	return img.Resize(float64(targetH) / float64(h))
+	return img.Resize(max(float64(maxSize)/float64(max(w, h)), minScale))
 }
 
 // GetCacheFile returns the cached thumbnail file for a media at the given quality and page.

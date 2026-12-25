@@ -13,6 +13,7 @@ EMBEDDING_DIM = 1024
 CHUNK_TOKENS = 500
 CHUNK_OVERLAP = 50
 SNIPPET_CHARS = 400
+MAX_ASPECT_RATIO = 4
 
 print("Loading model...", flush=True)
 cache_path = (
@@ -51,6 +52,15 @@ if len(sys.argv) > 1 and "--preload" in sys.argv:
 app = Flask(__name__)
 
 
+def _crop_long_side(image: Image.Image) -> Image.Image:
+    """Center-crops thin images. The model scales the short side up to a fixed size, and then crops to a center square."""
+    width, height = image.size
+    max_side = MAX_ASPECT_RATIO * min(width, height)
+    crop_width, crop_height = min(width, max_side), min(height, max_side)
+    left, top = (width - crop_width) // 2, (height - crop_height) // 2
+    return image.crop((left, top, left + crop_width, top + crop_height))
+
+
 @app.route("/encode", methods=["GET"])
 def encode():
     img_path = request.args.get("img-path")
@@ -60,7 +70,7 @@ def encode():
     img_path = img_path.replace("CACHES:", cache_path)
 
     try:
-        image = Image.open(img_path).convert("RGB")
+        image = _crop_long_side(Image.open(img_path).convert("RGB"))
     except Exception as e:
         return f"Error processing image: {str(e)}", 404
 
