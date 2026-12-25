@@ -364,6 +364,20 @@ func TestFileService_MoveFiles_Integration(t *testing.T) {
 		// Verify filesystem matches - the file still has correct parent chain
 		assert.Equal(t, movedSubfolder.ID(), movedFile.GetParent().ID())
 		assert.Equal(t, movedFolder.ID(), movedSubfolder.GetParent().ID())
+
+		// Verify: IDs are kept when the tree is loaded again, also in a folder that has only a new file in memory during a move
+		ctx, fs = reloadFileService(t, ctx)
+		movedSubfolder, err = fs.GetFileByID(ctx, movedSubfolder.ID())
+		require.NoError(t, err)
+		createTestFile(t, ctx, fs, movedSubfolder, "new.txt", []byte("new"))
+
+		movedFolder = movedSubfolder.GetParent()
+		require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{movedFolder}, movedFolder.GetParent().GetParent()))
+
+		ctx, fs = reloadFileService(t, ctx)
+		movedFile, err = fs.GetFileByID(ctx, movedFile.ID())
+		require.NoError(t, err)
+		assert.Equal(t, file_model.UsersRootPath.Child("testuser/folder/subfolder/file.txt", false), movedFile.GetPortablePath())
 	})
 }
 

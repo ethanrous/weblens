@@ -3,7 +3,6 @@ package file
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -1062,9 +1061,7 @@ func MoveFiles(ctx context_service.RequestContext) {
 		files = append(files, f)
 	}
 
-	err = db.WithTransaction(ctx, func(sessCtx context.Context) error {
-		return ctx.FileService.MoveFiles(sessCtx, files, newParent)
-	})
+	err = ctx.FileService.MoveFiles(ctx, files, newParent)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

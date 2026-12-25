@@ -249,6 +249,14 @@ func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.Weblen
 		return err
 	}
 
+	for _, file := range files {
+		// Only children in memory get a history entry
+		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
+		if err != nil {
+			return err
+		}
+	}
+
 	return destFolder.WithLock(func() error {
 		for _, file := range files {
 			if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
