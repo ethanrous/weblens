@@ -1,16 +1,11 @@
 export type Task<R = void, A = R> = (args: A) => Promise<R>
 
 export default class TaskQueue {
-    queue: Task[] = []
-    groupQueue: Map<string, Task[]> = new Map()
-    noCollide: (string | undefined)[] = []
-    activeRunnerCount: number = 0
-    maxConcurrentRunners: number = 1
-    waitingGroups: string[] = []
+    // The waiting tasks of each group, with the group that has waited longest first.
+    private groups: Map<string, Task[]> = new Map()
+    private activeRunnerCount: number = 0
 
-    constructor(maxConcurrentRunners?: number) {
-        this.maxConcurrentRunners = maxConcurrentRunners ?? 1
-    }
+    constructor(private maxConcurrentRunners: number) {}
 
     private async runWithNextRunner<T>({
         getNext,
@@ -38,60 +33,42 @@ export default class TaskQueue {
         }
     }
 
-    private getTask(taskGroupID?: string): Task | undefined {
-        if (taskGroupID) {
-            return this.groupQueue.get(taskGroupID)?.shift()
-        }
+    // A runner stays with its group while tasks of it wait, so a group that has started always has a runner.
+    private async run() {
+        this.activeRunnerCount++
 
-        return this.queue.shift()
-    }
-
-    async addTask(task: Task, taskGroupID?: string) {
-        if (taskGroupID !== undefined) {
-            let groupQueue = this.groupQueue.get(taskGroupID)
-            if (!groupQueue) {
-                groupQueue = []
+        let groupID: string | undefined
+        while (this.groups.size !== 0) {
+            if (!groupID || !this.groups.has(groupID)) {
+                groupID = this.groups.keys().next().value!
             }
 
-            groupQueue.push(task)
-            this.groupQueue.set(taskGroupID, groupQueue)
-        } else {
-            this.queue.push(task)
+            const group = this.groups.get(groupID)!
+            const task = group.shift()!
+            if (group.length === 0) {
+                this.groups.delete(groupID)
+            }
+
+            try {
+                await task()
+            } catch (err) {
+                console.error('Task failed:', err)
+            }
         }
 
-        if (taskGroupID && this.noCollide.includes(taskGroupID)) {
-            return
+        this.activeRunnerCount--
+    }
+
+    async addTask(groupID: string, task: Task) {
+        const group = this.groups.get(groupID)
+        if (group) {
+            group.push(task)
+        } else {
+            this.groups.set(groupID, [task])
         }
 
         if (this.activeRunnerCount < this.maxConcurrentRunners) {
-            this.noCollide[this.activeRunnerCount] = taskGroupID
-            this.activeRunnerCount++
-            await this.run(this.activeRunnerCount - 1, taskGroupID)
-        } else if (taskGroupID) {
-            this.waitingGroups.push(taskGroupID)
-        }
-    }
-
-    async run(runnerID: number, taskGroupID?: string) {
-        const task = this.getTask(taskGroupID)
-        if (!task) {
-            if (this.waitingGroups.length !== 0) {
-                taskGroupID = this.waitingGroups.shift()
-                await this.run(runnerID, taskGroupID)
-                return
-            } else {
-                this.activeRunnerCount--
-                this.noCollide[runnerID] = undefined
-                return
-            }
-        }
-
-        try {
-            await task()
-        } catch (err) {
-            console.error('Task failed:', err)
-        } finally {
-            await this.run(runnerID, taskGroupID)
+            await this.run()
         }
     }
 
@@ -104,8 +81,8 @@ export default class TaskQueue {
         getNext: (ctx: T) => Task<T, void> | undefined
         initCtx: T
         onFailure?: (err: Error) => void
-        groupID?: string
+        groupID: string
     }) {
-        await this.addTask(() => this.runWithNextRunner({ getNext, onFailure, initCtx }), groupID)
+        await this.addTask(groupID, () => this.runWithNextRunner({ getNext, onFailure, initCtx }))
     }
 }
