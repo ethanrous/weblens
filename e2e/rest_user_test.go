@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +96,15 @@ func TestCreateUser(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
+// undeclaredLength is a transport that sends the body without its length.
+type undeclaredLength struct{}
+
+func (undeclaredLength) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.ContentLength = -1
+
+	return http.DefaultTransport.RoundTrip(req)
+}
+
 func TestLoginUser(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
@@ -151,6 +161,31 @@ func TestLoginUser(t *testing.T) {
 
 	_, resp, _ = second.UsersAPI.GetUser(t.Context()).Execute()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	t.Run("body that is too large", func(t *testing.T) {
+		login := openapi.LoginBody{Username: "loginuser", Password: strings.Repeat("a", 100<<10)}
+		unknownLength := &http.Client{Transport: undeclaredLength{}}
+
+		for name, tt := range map[string]struct {
+			token  string
+			client *http.Client
+			status int
+		}{
+			"declared length":        {"", http.DefaultClient, http.StatusRequestEntityTooLarge},
+			"no declared length":     {"", unknownLength, http.StatusRequestEntityTooLarge},
+			"allowed when logged in": {coreSetup.token, unknownLength, http.StatusUnauthorized},
+		} {
+			t.Run(name, func(t *testing.T) {
+				client := getAPIClientFromConfig(coreSetup.cnf, tt.token)
+				client.GetConfig().HTTPClient = tt.client
+
+				_, resp, err := client.UsersAPI.LoginUser(t.Context()).LoginParams(login).Execute()
+				require.Error(t, err)
+				require.NotNil(t, resp)
+				assert.Equal(t, tt.status, resp.StatusCode)
+			})
+		}
+	})
 }
 
 func TestCheckUserExists(t *testing.T) {

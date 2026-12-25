@@ -1,6 +1,8 @@
 package router
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -304,6 +306,49 @@ func WeblensAuth(next Handler) Handler {
 		wlog.FromContext(ctx).UpdateContext(func(c zerolog.Context) zerolog.Context {
 			return c.Str("requester", ctx.Requester.Username)
 		})
+
+		next.ServeHTTP(ctx)
+	})
+}
+
+const (
+	// maxBodySize has room for the upload of a folder with 100,000 files that all have the longest possible name.
+	maxBodySize = 64 << 20
+	// maxAnonymousBodySize applies without a login. Such requests only send credentials or the server setup.
+	maxAnonymousBodySize = 64 << 10
+)
+
+// LimitBody returns a middleware that answers a request with a 413 if its body is too large. It needs to run after WeblensAuth.
+func LimitBody(next Handler) Handler {
+	return HandlerFunc(func(ctx context_service.RequestContext) {
+		limit := int64(maxAnonymousBodySize)
+		if ctx.IsLoggedIn {
+			limit = maxBodySize
+		}
+
+		if ctx.Req.ContentLength > limit {
+			ctx.Error(http.StatusRequestEntityTooLarge, &http.MaxBytesError{Limit: limit})
+
+			return
+		}
+
+		// The size of a body without a declared length is only known after reading it
+		if ctx.Req.ContentLength < 0 {
+			body, err := io.ReadAll(http.MaxBytesReader(ctx.W, ctx.Req.Body, limit))
+
+			var tooLarge *http.MaxBytesError
+			if wlerrors.As(err, &tooLarge) {
+				ctx.Error(http.StatusRequestEntityTooLarge, err)
+
+				return
+			} else if err != nil {
+				ctx.Error(http.StatusBadRequest, err)
+
+				return
+			}
+
+			ctx.Req.Body = io.NopCloser(bytes.NewReader(body))
+		}
 
 		next.ServeHTTP(ctx)
 	})

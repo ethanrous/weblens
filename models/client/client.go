@@ -60,6 +60,9 @@ const (
 // writeTimeout is how long sending one message may take before the connection is closed.
 const writeTimeout = 10 * time.Second
 
+// maxMessageSize is far above the size of the messages that web clients and other towers send.
+const maxMessageSize = 1 << 20
+
 // NewClient creates a new websocket client instance.
 func NewClient(ctx context.Context, conn *websocket.Conn, socketUser SocketUser) *WsClient {
 	clientID := uuid.New().String()
@@ -71,6 +74,7 @@ func NewClient(ctx context.Context, conn *websocket.Conn, socketUser SocketUser)
 		subsMu:   sync.Mutex{},
 	}
 	newClient.Active.Store(true)
+	conn.SetReadLimit(maxMessageSize)
 
 	if socketUser.SocketType() == websocket_mod.WebClient {
 		newClient.user = socketUser.(*user_model.User)
