@@ -1367,7 +1367,14 @@ func (b chunkBody) Read(p []byte) (int, error) {
 }
 
 // readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
-func readChunk(req *http.Request) ([]byte, error) {
+// It returns a http.MaxBytesError if the request is larger than maxChunkRequestSize.
+func readChunk(w http.ResponseWriter, req *http.Request) ([]byte, error) {
+	if req.ContentLength > maxChunkRequestSize {
+		return nil, &http.MaxBytesError{Limit: maxChunkRequestSize}
+	}
+
+	req.Body = http.MaxBytesReader(w, req.Body, maxChunkRequestSize)
+
 	var body io.Reader = req.Body
 
 	form, err := req.MultipartReader()
@@ -1390,6 +1397,9 @@ func readChunk(req *http.Request) ([]byte, error) {
 	return chunk.Bytes(), nil
 }
 
+// maxChunkRequestSize is well above the 25.6 MB chunks of the web client.
+const maxChunkRequestSize = 128 << 20
+
 // HandleUploadChunk godoc
 //
 //	@ID	UploadFileChunk
@@ -1408,6 +1418,7 @@ func readChunk(req *http.Request) ([]byte, error) {
 //	@Failure	400
 //	@Failure	401
 //	@Failure	404
+//	@Failure	413
 //	@Failure	416
 //	@Failure	500
 //	@Router		/upload/{uploadID}/file/{fileID} [put]
@@ -1441,7 +1452,15 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 
 	ctx.Req.Body = chunkBody{ctx.Req.Body, http.NewResponseController(ctx.W), t.GetMeta().(job.UploadFilesMeta)}
 
-	chunk, err := readChunk(ctx.Req)
+	chunk, err := readChunk(ctx.W, ctx.Req)
+
+	var tooLarge *http.MaxBytesError
+	if wlerrors.As(err, &tooLarge) {
+		ctx.Error(http.StatusRequestEntityTooLarge, err)
+
+		return
+	}
+
 	if err != nil {
 		ctx.Error(http.StatusBadRequest, err)
 

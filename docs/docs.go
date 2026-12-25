@@ -3148,6 +3148,9 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found"
                     },
+                    "413": {
+                        "description": "Request Entity Too Large"
+                    },
                     "416": {
                         "description": "Requested Range Not Satisfiable"
                     },

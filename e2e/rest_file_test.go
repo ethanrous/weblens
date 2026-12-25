@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -539,6 +540,16 @@ func TestDeleteFiles(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 }
 
+// declaredLength is a transport that declares a body of this length. It only sends the body if the server asks for it.
+type declaredLength int64
+
+func (l declaredLength) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.ContentLength = int64(l)
+	req.Header.Set("Expect", "100-continue")
+
+	return (&http.Transport{ExpectContinueTimeout: time.Minute}).RoundTrip(req)
+}
+
 func TestDownloadFile(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
@@ -602,6 +613,19 @@ func TestDownloadFile(t *testing.T) {
 
 	imgBytes, err := os.ReadFile(imgPath)
 	require.NoError(t, err)
+
+	hugeChunk, err := os.Open(imgPath)
+	require.NoError(t, err)
+
+	hugeClient := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+	hugeClient.GetConfig().HTTPClient = &http.Client{Transport: declaredLength(math.MaxInt64)}
+
+	resp, _ := hugeClient.FilesAPI.UploadFileChunk(t.Context(), uploadID, uploadedFileID).
+		Chunk(hugeChunk).
+		ContentRange(fmt.Sprintf("bytes=0-%d/%d", len(imgBytes)-1, len(imgBytes))).
+		Execute()
+	require.NotNil(t, resp)
+	require.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
 
 	// A chunk that is out of bounds, empty or not as long as its range is rejected and does not affect the upload.
 	// A client that gets no response sends the same bytes again in smaller chunks, so chunks can repeat or overlap.
