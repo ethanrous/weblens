@@ -33,12 +33,14 @@ RUN --mount=type=cache,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod --offline;
 RUN pnpm generate;
 
+# Empty, so the server is built with the agno release of go.mod. A build context
+# with the name agno replaces it, see `gogogadgetdocker.bash --local-agno`.
+FROM scratch AS agno
+
 # Build server binary
 FROM --platform=linux/${ARCHITECTURE} golang:${GO_VERSION}-bookworm AS backend
 
 ARG ARCHITECTURE
-
-RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*;
 
 WORKDIR /src
 
@@ -57,20 +59,17 @@ COPY services/ ./services/
 # lockstep with the Go bindings. This stage runs on the target platform, so
 # uname gives the architecture of the library.
 ARG AGNO_URL_OVERRIDE
-# ARG GH_TOKEN
 
-# If AGNO_URL has actions/runs in it, we need to unzip the artifact instead of downloading it directly to the final location
-RUN AGNO_VERSION=$(awk '/github.com\/ethanrous\/agno\/bindings\/go\/agno / {print $2}' go.mod); \
+COPY --from=agno / /agno/
+
+RUN if [ -f /agno/libagno.a ]; then \
+        cp /agno/libagno.a /usr/local/lib/ && \
+        go mod edit -replace github.com/ethanrous/agno/bindings/go/agno=/agno/bindings; \
+        exit; \
+    fi; \
+    AGNO_VERSION=$(awk '/github.com\/ethanrous\/agno\/bindings\/go\/agno / {print $2}' go.mod); \
     AGNO_URL=${AGNO_URL_OVERRIDE:-https://github.com/ethanrous/agno/releases/download/${AGNO_VERSION}/libagno-linux-$(uname -m)-gpu.a}; \
-    if echo ${AGNO_URL} | grep -q "/zip"; then \
-        curl -fL -H "Authorization: Bearer ${GH_TOKEN}" \
-        -H "Accept: application/vnd.github.v3+json" \
-        ${AGNO_URL} -o /tmp/agno.zip && \
-        unzip /tmp/agno.zip -d /usr/local/lib/ && \
-        rm /tmp/agno.zip; \
-    else \
-        curl -fL ${AGNO_URL} -o /usr/local/lib/libagno.a; \
-    fi;
+    curl -fL ${AGNO_URL} -o /usr/local/lib/libagno.a;
 
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 CGO_CFLAGS_ALLOW='-Xpreprocessor' \
