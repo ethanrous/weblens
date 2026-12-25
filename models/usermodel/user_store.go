@@ -14,8 +14,9 @@ import (
 )
 
 // SaveUser validates and saves a new user to the database, hashing the password before storage.
+// It accepts reserved usernames, because a backup keeps every user that the core has.
 func SaveUser(ctx context.Context, u *User) (err error) {
-	if err := ValidateUser(ctx, u); err != nil {
+	if err := validateUser(ctx, u); err != nil {
 		return err
 	}
 

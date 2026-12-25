@@ -102,7 +102,7 @@ func CanUserAccessFile(ctx context.Context, user *user_model.User, file *file_mo
 
 	// The "system" user has access to everything. Users cannot authenticate as the system user, so
 	// this is only used for internal system operations that need to bypass permission checks.
-	if user.IsSystemUser() && user.Username == "WEBLENS" {
+	if user.IsSystemUser() && user.Username == user_model.SystemUserName {
 		return share_model.NewFullPermissions(), nil
 	}
 
