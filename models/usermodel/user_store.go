@@ -15,48 +15,70 @@ import (
 )
 
 // SaveUser validates and saves a new user to the database, hashing the password before storage.
-// It accepts reserved usernames, because a backup keeps every user that the core has.
+// The user of another tower is valid and hashed already. It replaces the stored one with the same name, if something changed.
 func SaveUser(ctx context.Context, u *User) (err error) {
-	if err := validateUser(ctx, u); err != nil {
-		return err
-	}
+	if u.TowerID == "" {
+		if err := ValidateUser(ctx, u); err != nil {
+			return err
+		}
 
-	// FIXME: This smells
-	if u.Password, err = cryptography.HashUserPassword(ctx, u.Password); err != nil {
-		return err
+		// FIXME: This smells
+		if u.Password, err = cryptography.HashUserPassword(ctx, u.Password); err != nil {
+			return err
+		}
+
+		u.UpdatedAt = time.Now().UnixMilli()
+	} else {
+		stored, err := getUser(ctx, bson.D{{Key: "username", Value: u.Username}, {Key: "towerID", Value: u.TowerID}})
+		if err == nil {
+			u.ID = stored.ID
+
+			if *u == *stored {
+				return nil
+			}
+		} else if !db.IsNotFound(err) {
+			return err
+		}
 	}
 
 	if u.ID.IsZero() {
 		u.ID = primitive.NewObjectID()
 	}
 
-	u.UpdatedAt = time.Now().UnixMilli()
-
-	if col, dberr := db.GetCollection[any](ctx, UserCollectionKey); dberr == nil {
-		_, err = col.InsertOne(ctx, u)
-	} else {
-		return dberr
-	}
-
-	return
-}
-
-// GetUserByUsername retrieves a user from the database by their username.
-func GetUserByUsername(ctx context.Context, username string) (u *User, err error) {
 	col, err := db.GetCollection[any](ctx, UserCollectionKey)
 	if err != nil {
-		return
+		return err
 	}
 
-	u = &User{}
-	filter := bson.M{"username": username}
+	_, err = col.ReplaceOne(ctx, bson.M{"_id": u.ID}, u, options.Replace().SetUpsert(true))
+
+	return err
+}
+
+// localAccounts limits a filter to the accounts of this server. The collection also has the users of the cores that it backs up, who can have the same names.
+func localAccounts(filter ...bson.E) bson.D {
+	return append(filter, bson.E{Key: "towerID", Value: nil})
+}
+
+func getUser(ctx context.Context, filter bson.D) (*User, error) {
+	col, err := db.GetCollection[any](ctx, UserCollectionKey)
+	if err != nil {
+		return nil, err
+	}
+
+	u := &User{}
 
 	err = col.FindOne(ctx, filter).Decode(u)
 	if err != nil {
-		return nil, db.WrapError(err, "failed to get user by username [%s]", username)
+		return nil, db.WrapError(err, "failed to get user")
 	}
 
-	return
+	return u, nil
+}
+
+// GetUserByUsername retrieves an account of this server from the database by its username.
+func GetUserByUsername(ctx context.Context, username string) (*User, error) {
+	return getUser(ctx, localAccounts(bson.E{Key: "username", Value: username}))
 }
 
 // DoesUserExist checks if a user with the given username exists in the database.
@@ -66,7 +88,7 @@ func DoesUserExist(ctx context.Context, username string) (bool, error) {
 		return false, err
 	}
 
-	filter := bson.M{"username": username}
+	filter := localAccounts(bson.E{Key: "username", Value: username})
 
 	count, err := col.CountDocuments(ctx, filter)
 	if err != nil {
@@ -76,14 +98,14 @@ func DoesUserExist(ctx context.Context, username string) (bool, error) {
 	return count > 0, nil
 }
 
-// GetAllUsers retrieves all users from the database.
+// GetAllUsers retrieves all accounts of this server from the database.
 func GetAllUsers(ctx context.Context) (us []*User, err error) {
 	col, err := db.GetCollection[any](ctx, UserCollectionKey)
 	if err != nil {
 		return
 	}
 
-	res, err := col.Find(ctx, bson.M{})
+	res, err := col.Find(ctx, localAccounts())
 	if err != nil {
 		return
 	}
@@ -94,23 +116,8 @@ func GetAllUsers(ctx context.Context) (us []*User, err error) {
 }
 
 // GetServerOwner retrieves the user with owner permissions from the database.
-func GetServerOwner(ctx context.Context) (u *User, err error) {
-	col, err := db.GetCollection[any](ctx, UserCollectionKey)
-	if err != nil {
-		return
-	}
-
-	u = &User{}
-
-	// Find all users with Owner permissions
-	filter := bson.M{"userPerms": UserPermissionOwner}
-
-	err = col.FindOne(ctx, filter).Decode(u)
-	if err != nil {
-		return nil, db.WrapError(err, "failed to get server owner")
-	}
-
-	return
+func GetServerOwner(ctx context.Context) (*User, error) {
+	return getUser(ctx, localAccounts(bson.E{Key: "userPerms", Value: UserPermissionOwner}))
 }
 
 // UpdatePassword validates and updates the user's password, hashing it before storage.
@@ -262,7 +269,7 @@ func (u *User) Delete(ctx context.Context) (err error) {
 		return
 	}
 
-	_, err = col.DeleteOne(ctx, bson.M{"username": u.Username})
+	_, err = col.DeleteOne(ctx, localAccounts(bson.E{Key: "username", Value: u.Username}))
 	if err != nil {
 		return wlerrors.WithStack(err)
 	}
@@ -279,7 +286,7 @@ func SearchByUsername(ctx context.Context, partialUsername string) ([]*User, err
 
 	opts := options.Find().SetLimit(10)
 
-	ret, err := col.Find(context.Background(), bson.M{"username": bson.M{"$regex": partialUsername, "$options": "i"}}, opts)
+	ret, err := col.Find(context.Background(), localAccounts(bson.E{Key: "username", Value: bson.M{"$regex": partialUsername, "$options": "i"}}), opts)
 	if err != nil {
 		return nil, err
 	}

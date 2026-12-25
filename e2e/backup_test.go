@@ -8,6 +8,7 @@ import (
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
@@ -22,6 +23,9 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
@@ -155,6 +159,74 @@ func TestBackupFiles(t *testing.T) {
 			assert.Equal(t, coreAction.Doer, backupAction.Doer)
 		}
 	}
+}
+
+func TestBackupUsers(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+
+	// Both servers have an owner with this name
+	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
+	require.NoError(t, err)
+
+	user := &usermodel.User{Username: "coreuser", Password: "InitialPass0", DisplayName: "Core User", Activated: true, UserPerms: usermodel.UserPermissionBasic}
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, user))
+
+	// An older version saved the users of a core as accounts, and somebody can use one of them
+	account := &usermodel.User{Username: user.Username, Password: "LocalPass3", Activated: true, UserPerms: usermodel.UserPermissionBasic, CreatedBy: coreSetup.ctx.LocalTowerID}
+	require.NoError(t, usermodel.SaveUser(backupSetup.ctx, account))
+
+	users, err := db.GetCollection[any](backupSetup.ctx, usermodel.UserCollectionKey)
+	require.NoError(t, err)
+
+	storedIDs := map[string]primitive.ObjectID{}
+
+	// The backup has the current users of the core, also after they change
+	for _, password := range []string{"FirstPass1", "SecondPass2"} {
+		for _, u := range []*usermodel.User{coreOwner, user} {
+			require.NoError(t, u.UpdatePassword(coreSetup.ctx, password))
+		}
+
+		launchBackupAndWait(t, backupSetup)
+
+		cursor, err := users.Find(backupSetup.ctx, bson.M{"towerID": coreSetup.ctx.LocalTowerID}, options.Find().SetSort(bson.M{"username": 1}))
+		require.NoError(t, err)
+
+		var stored []*usermodel.User
+		require.NoError(t, cursor.All(backupSetup.ctx, &stored))
+		require.Len(t, stored, 2)
+
+		for i, u := range []*usermodel.User{coreOwner, user} {
+			assert.Equal(t, u.Username, stored[i].Username)
+			assert.Equal(t, u.DisplayName, stored[i].DisplayName)
+			assert.Equal(t, min(u.UserPerms, usermodel.UserPermissionAdmin), stored[i].UserPerms)
+			assert.True(t, stored[i].CheckLogin(password))
+
+			if id, ok := storedIDs[u.Username]; ok {
+				assert.Equal(t, id, stored[i].ID)
+			}
+
+			storedIDs[u.Username] = stored[i].ID
+		}
+	}
+
+	// They have no account on the backup server, which can have accounts with the same names
+	signIn(t, backupSetup.cnf, "admin", "adminadmin1")
+	signIn(t, backupSetup.cnf, account.Username, "LocalPass3")
+
+	for _, username := range []string{coreOwner.Username, user.Username} {
+		_, _, err = getAPIClientFromConfig(backupSetup.cnf, "").UsersAPI.LoginUser(t.Context()).LoginParams(openapi.LoginBody{Username: username, Password: "SecondPass2"}).Execute()
+		require.Error(t, err)
+	}
+
+	require.NoError(t, account.Delete(backupSetup.ctx))
+
+	accounts, err := usermodel.GetAllUsers(backupSetup.ctx)
+	require.NoError(t, err)
+	require.Len(t, accounts, 1)
+
+	count, err := users.CountDocuments(backupSetup.ctx, bson.M{"towerID": coreSetup.ctx.LocalTowerID})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, count)
 }
 
 func TestBackupFilesInDirectories(t *testing.T) {
@@ -428,7 +500,7 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 		assert.Equal(t, username, owners[0].Username)
 	}
 
-	// The backup copies the users of the core, but not the role of its owner
+	// The owner of the core is not an owner of the backup
 	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{
 		Username: "coreowner", Password: "TestPass123", DisplayName: "Core Owner", UserPerms: usermodel.UserPermissionOwner,
 	}))

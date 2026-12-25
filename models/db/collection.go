@@ -141,13 +141,18 @@ func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
 		return ""
 	}
 
-	// Several fields have no fixed order
-	fields, ok := filter.(bson.M)
-	if !ok || len(fields) != 1 {
+	switch fields := filter.(type) {
+	case bson.D:
+	case bson.M:
+		// Several fields have no fixed order
+		if len(fields) != 1 {
+			return ""
+		}
+	default:
 		return ""
 	}
 
-	filterBytes, err := bson.Marshal(fields)
+	filterBytes, err := bson.Marshal(filter)
 	if err != nil {
 		return ""
 	}

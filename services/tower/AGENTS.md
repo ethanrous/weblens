@@ -4,7 +4,8 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 
 - Local and remote are relative: for a backup, its core is a remote. `GetLocal` in `models/tower` has the role of this server.
 - Only a backup knows the address of the other side. A core asks for a backup over the websocket that the backup opened, see `LaunchBackup`.
-- On a backup, users and towers that came from a core have the tower ID of the core in `CreatedBy`.
+- A backup stores the data of a core in the same collections as its own data. Users and file actions have the tower ID of the core in `TowerID`, towers have it in `CreatedBy`.
+- The users of a core have no account on the backup, and can have the same names as its accounts. Queries in `models/usermodel` use `localAccounts` to leave them out.
 - `getAPIClient` sets the token and the header `Weblens-TowerID`. Leave out the header with `noTowerIDHeader` as long as the core does not know this tower.
 - Core and backup can run different versions, so new response fields have to be optional. The generated Go client ignores fields that it does not know, `scripts/swaggo.bash` takes the check out.
 - Decode a response into the `wlstructs` type that the other server encodes, as `GetBackup` does.

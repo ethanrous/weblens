@@ -359,6 +359,18 @@ func TestWritesInvalidateCache(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 3, getValue(collection))
+
+	// A bson.D has a fixed order, so its results are cached. The driver collection does not clear the cache.
+	ordered := bson.D{{Key: "_id", Value: doc.ID}, {Key: "name", Value: doc.Name}}
+	require.NoError(t, collection.FindOne(ctx, ordered).Decode(&found))
+
+	_, err = collection.GetCollection().UpdateOne(ctx, bson.M{"_id": doc.ID}, bson.M{"$set": bson.M{"value": found.Value + 1}})
+	require.NoError(t, err)
+
+	var cached TestDocument
+
+	require.NoError(t, collection.FindOne(ctx, ordered).Decode(&cached))
+	assert.Equal(t, found.Value, cached.Value)
 }
 
 func TestContextualizedCollection_EdgeCases(t *testing.T) {
