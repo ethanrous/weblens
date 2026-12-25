@@ -6,7 +6,7 @@
 - Focus on behavior and logic, not constant definitions or struct assignments
 - Always run via `./scripts/test-weblens.bash` (sets up MongoDB, env vars, build tags)
 - Single package: `./scripts/test-weblens.bash ./path/to/package/...`
-- Tests use `-tags=test`, `-race`, and `-cover`
+- Tests use `-tags=test` and `-race`, and `-cover` outside CI
 - Each linked git worktree gets its own MongoDB containers and ports, so tests can run in several worktrees at once. After removing a worktree, run `./scripts/envdown.bash` from another checkout to stop its containers (this also stops that checkout's own stacks)
 - Check coverage: `make cover` (text) or `make cover-view` (HTML)
 

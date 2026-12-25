@@ -15,6 +15,8 @@ on:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  # A directory in memory. Every index the test servers create waits for a disk sync.
+  WEBLENS_DB_ROOT: /dev/shm/weblens-db
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   test-server:
@@ -30,21 +32,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - name: Pull mongo image in the background
+        run: docker pull -q mongodb/mongodb-atlas-local:8.2.5 >/dev/null 2>&1 &
 
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/setup-go
+
+      - name: Create an empty UI
+        run: |
+          # The server reads index.html at start. The Go tests do not use the UI.
+          mkdir -p weblens-vue/weblens-nuxt/.output/public
+          echo '<!doctype html>' > weblens-vue/weblens-nuxt/.output/public/index.html
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run Tests
+        run: ./scripts/test-weblens.bash
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          go-version-file: go.mod
+          name: server-test-logs
+          path: |
+            _build/logs/
+          retention-days: 7
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-go
 
       - uses: pnpm/action-setup@v4
         with:
           version: 10.18.3
           run_install: |
-            - cwd: weblens-vue/weblens-nuxt
             - cwd: api/ts
+            - cwd: weblens-vue/weblens-nuxt
 
-      # - name: Set up Homebrew
-      #   uses: Homebrew/actions/setup-homebrew@main
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+
+      - name: pnpm lint
+        run: |
+          cd weblens-vue/weblens-nuxt
+          pnpm lint
 
       - name: Cache openapi generator
         uses: actions/cache@v4
@@ -66,63 +102,15 @@ jobs:
             exit 1
           fi
 
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-
-      - name: Run Tests
-        run: |
-          # Restart docker to fix networking bug...
-          sudo systemctl restart docker
-
-          ./scripts/test-weblens.bash
-
-      - name: Upload test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: server-test-logs
-          path: |
-            _build/logs/
-          retention-days: 7
-
-  lint:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.18.3
-          run_install: |
-            - cwd: api/ts
-            - cwd: weblens-vue/weblens-nuxt
-
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12
-
-      - name: pnpm lint
-        run: |
-          source ./scripts/lib/all.bash && build_frontend
-          cd weblens-vue/weblens-nuxt
-          pnpm lint
-          exit $?
-
   test-frontend:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - name: Pull mongo image in the background
+        run: docker pull -q mongodb/mongodb-atlas-local:8.2.5 >/dev/null 2>&1 &
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
 
       - uses: pnpm/action-setup@v4
         with:
@@ -130,17 +118,8 @@ jobs:
           run_install: |
             - cwd: weblens-vue/weblens-nuxt
 
-      - name: Install Playwright browsers
-        working-directory: weblens-vue/weblens-nuxt
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Preload mongo image
-        run: docker pull mongodb/mongodb-atlas-local:8.2.5
-
       - name: Run E2E tests
         run: |
-          sudo systemctl restart docker
-
           export WEBLENS_VERBOSE=true
 
           ./scripts/test-playwright.bash
@@ -163,8 +142,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
-
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -175,18 +152,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: GoGoGadgetDocker
-        run: |
-          sudo systemctl restart docker
-
-          ./scripts/gogogadgetdocker.bash -s -t devel -a amd64
-
-          REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker tag ghcr.io/ethanrous/weblens:devel ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
+        run: ./scripts/gogogadgetdocker.bash -s -t devel -a amd64 --extras "${{ github.event_name == 'pull_request' && '--output=type=cacheonly' || '' }}"
 
       - name: Push image
         if: github.event_name != 'pull_request'
         run: |
           REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
+          docker tag ghcr.io/ethanrous/weblens:devel ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
           docker push ghcr.io/ethanrous/weblens:devel-$REF-$GITHUB_SHA
 
           echo "Built and pushed image:" >> $GITHUB_STEP_SUMMARY
@@ -201,7 +173,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-docker-action@v4
+      - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
@@ -213,17 +185,19 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build embed image
-        run: |
-          sudo systemctl restart docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/embed.Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ghcr.io/ethanrous/weblens_embed:devel-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          # Written by image-build.yml on main.
+          cache-from: type=gha,scope=embed
 
-          REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker build -f docker/embed.Dockerfile -t ghcr.io/ethanrous/weblens_embed:devel-$REF-$GITHUB_SHA .
-
-      - name: Push embed image
+      - name: Show pushed embed image
         if: github.event_name != 'pull_request'
         run: |
           REF=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
-          docker push ghcr.io/ethanrous/weblens_embed:devel-$REF-$GITHUB_SHA
 
           echo "Built and pushed embed image:" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
