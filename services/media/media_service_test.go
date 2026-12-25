@@ -195,6 +195,12 @@ func TestImportMediaFromFile_Video(t *testing.T) {
 			[2]float64{},
 		},
 		{
+			"upper case names of Matroska",
+			`"COM.APPLE.QUICKTIME.CREATIONDATE": "2023-03-06T12:37:39-0500", "creation_time": "2024-05-06T07:08:09.000000Z", "COM.APPLE.QUICKTIME.LOCATION.ISO6709": "+44.1478-072.9162+1007.463/"`,
+			time.Date(2023, 3, 6, 17, 37, 39, 0, time.UTC),
+			[2]float64{44.1478, -72.9162},
+		},
+		{
 			"clock not set",
 			`"creation_time": "1904-01-01T00:00:00.000000Z", "location": "+52.5200+013.4050/"`,
 			f.ModTime(),
