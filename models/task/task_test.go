@@ -570,7 +570,7 @@ func TestPool_AddError(t *testing.T) {
 		assert.Len(t, errors, 1)
 	})
 
-	t.Run("can add multiple errors", func(t *testing.T) {
+	t.Run("can add multiple errors while they are read", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
@@ -582,11 +582,15 @@ func TestPool_AddError(t *testing.T) {
 		tsk1 := task.NewTestTask("task-1", "TestJob", 0, task.TaskError, nil, time.Now())
 		tsk2 := task.NewTestTask("task-2", "TestJob", 0, task.TaskError, nil, time.Now())
 
-		pool.AddError(tsk1)
-		pool.AddError(tsk2)
+		var wg sync.WaitGroup
 
-		errors := pool.Errors()
-		assert.Len(t, errors, 2)
+		wg.Go(func() { pool.AddError(tsk1) })
+		wg.Go(func() { pool.AddError(tsk2) })
+
+		_ = pool.Errors()
+
+		wg.Wait()
+		assert.Len(t, pool.Errors(), 2)
 	})
 }
 
