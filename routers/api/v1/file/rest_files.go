@@ -556,6 +556,10 @@ func GetSharedFiles(ctx context_service.RequestContext) {
 			return
 		}
 
+		if file_model.IsFileInTrash(f) {
+			continue
+		}
+
 		children = append(children, f)
 	}
 
