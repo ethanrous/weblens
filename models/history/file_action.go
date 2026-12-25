@@ -531,7 +531,7 @@ func GetActionsPage(ctx context.Context, pageSize, pageNum int, _ string) ([]Fil
 		// 		Value: bson.D{{Key: "serverID", Value: serverID}},
 		// 	},
 		// },
-		bson.D{{Key: "$sort", Value: bson.D{{Key: "actions.timestamp", Value: -1}}}},
+		bson.D{{Key: "$sort", Value: bson.D{{Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}}}},
 		bson.D{{Key: "$skip", Value: skip}},
 		bson.D{{Key: "$limit", Value: pageSize}},
 	}

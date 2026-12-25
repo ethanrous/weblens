@@ -1,13 +1,17 @@
 package journal_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/journal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -68,7 +72,7 @@ func TestGetActionsPage(t *testing.T) {
 	baseTime := time.Now()
 	for i := range 10 {
 		actions[i] = *createTestAction(t, testActionOptions{
-			Timestamp:  baseTime.Add(time.Duration(i) * time.Minute),
+			Timestamp:  baseTime.Add(time.Duration(i/4) * time.Minute),
 			ActionType: history.FileCreate,
 			Filepath:   wlfs.BuildFilePath("USERS", "testuser/file"+string(rune('0'+i))+".txt"),
 			TowerID:    "tower1",
@@ -82,38 +86,17 @@ func TestGetActionsPage(t *testing.T) {
 		t.Fatalf("failed to save actions: %v", err)
 	}
 
-	t.Run("get first page", func(t *testing.T) {
-		result, err := journal.GetActionsPage(ctx, 5, 0)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(result) != 5 {
-			t.Errorf("expected 5 actions, got %d", len(result))
-		}
-	})
-
-	t.Run("get second page", func(t *testing.T) {
-		result, err := journal.GetActionsPage(ctx, 5, 1)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(result) != 5 {
-			t.Errorf("expected 5 actions, got %d", len(result))
-		}
-	})
-
-	t.Run("get page beyond data", func(t *testing.T) {
-		result, err := journal.GetActionsPage(ctx, 5, 10)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(result) != 0 {
-			t.Errorf("expected 0 actions, got %d", len(result))
-		}
-	})
+	for page, want := range [][]string{
+		{"file9", "file8", "file7", "file6", "file5"},
+		{"file4", "file3", "file2", "file1", "file0"},
+		{},
+	} {
+		t.Run(fmt.Sprintf("page %d", page), func(t *testing.T) {
+			result, err := journal.GetActionsPage(ctx, 5, page)
+			require.NoError(t, err)
+			assert.Equal(t, want, wlslices.Map(result, func(a history.FileAction) string { return a.FileID }))
+		})
+	}
 }
 
 func TestGetAllActionsByTowerID(t *testing.T) {
