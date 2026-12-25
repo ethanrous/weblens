@@ -117,6 +117,18 @@ func (c *ContextualizedCollection[T]) NewSearchIndex(model mongo.SearchIndexMode
 	return nil
 }
 
+// clearCache drops all cached query results of the collection.
+func (c *ContextualizedCollection[T]) clearCache() {
+	if !config.GetConfig().DoCache {
+		return
+	}
+
+	cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
+	for _, key := range cache.ScanKeys() {
+		cache.Delete(key)
+	}
+}
+
 // InsertOne inserts a single document into the collection and invalidates the cache.
 func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any, opts ...*options.InsertOneOptions) (*mongo.InsertOneResult, error) {
 	wlog.FromContext(c.ctx).Trace().Func(func(e *zerolog.Event) {
@@ -130,19 +142,16 @@ func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any,
 		}
 	})
 
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	return c.collection.InsertOne(c.ctx, document, opts...)
 }
 
-// InsertMany inserts multiple documents into the collection.
+// InsertMany inserts multiple documents into the collection and invalidates the cache.
 func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []any, opts ...*options.InsertManyOptions) (*mongo.InsertManyResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("Insert many on collection [%s] with %d documents", c.collection.Name(), len(documents))
+
+	c.clearCache()
 
 	return c.collection.InsertMany(c.ctx, documents, opts...)
 }
@@ -151,12 +160,7 @@ func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []
 func (c *ContextualizedCollection[T]) UpdateOne(_ context.Context, filter, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("UpdateOne on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	res, err := c.collection.UpdateOne(c.ctx, filter, update, opts...)
 	if err != nil {
@@ -174,12 +178,7 @@ func (c *ContextualizedCollection[T]) UpdateOne(_ context.Context, filter, updat
 func (c *ContextualizedCollection[T]) UpdateMany(_ context.Context, filter, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("UpdateMany on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	res, err := c.collection.UpdateMany(c.ctx, filter, update, opts...)
 	if err != nil {
@@ -193,12 +192,7 @@ func (c *ContextualizedCollection[T]) UpdateMany(_ context.Context, filter, upda
 func (c *ContextualizedCollection[T]) ReplaceOne(_ context.Context, filter, replacement any, opts ...*options.ReplaceOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("ReplaceOne on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	return c.collection.ReplaceOne(c.ctx, filter, replacement, opts...)
 }
@@ -258,24 +252,14 @@ func (c *ContextualizedCollection[T]) CountDocuments(_ context.Context, filter a
 
 // DeleteOne deletes a single document matching the filter.
 func (c *ContextualizedCollection[T]) DeleteOne(_ context.Context, filter any, opts ...*options.DeleteOptions) (*mongo.DeleteResult, error) {
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	return c.collection.DeleteOne(c.ctx, filter, opts...)
 }
 
 // DeleteMany deletes all documents matching the filter.
 func (c *ContextualizedCollection[T]) DeleteMany(_ context.Context, filter any, opts ...*options.DeleteOptions) (*mongo.DeleteResult, error) {
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	return c.collection.DeleteMany(c.ctx, filter, opts...)
 }
@@ -305,12 +289,7 @@ func (c *ContextualizedCollection[T]) Drop(ctx context.Context) error {
 		ctx = c.ctx
 	}
 
-	if config.GetConfig().DoCache {
-		cache := context_mod.ToZ(c.ctx).GetCache(c.collection.Name())
-		for _, key := range cache.ScanKeys() {
-			cache.Delete(key)
-		}
-	}
+	c.clearCache()
 
 	return c.collection.Drop(ctx)
 }
