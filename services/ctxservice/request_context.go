@@ -103,11 +103,15 @@ func (c RequestContext) WithValue(key, value any) RequestContext {
 	return c
 }
 
-// Path returns the value of a URL parameter, or an empty string if the parameter is not found.
+// Path returns the decoded value of a URL parameter, or an empty string if it is missing or not a valid file name.
 func (c RequestContext) Path(paramName string) string {
 	q, err := url.QueryUnescape(chi.URLParam(c.Req, paramName))
+	if err == nil && q != "" {
+		err = cryptography.ValidateFilename(q)
+	}
+
 	if err != nil {
-		c.Log().Error().Err(err).Msgf("Failed to unescape URL parameter '%s'", paramName)
+		c.Log().Error().Err(err).Msgf("Invalid URL parameter '%s'", paramName)
 
 		return ""
 	}

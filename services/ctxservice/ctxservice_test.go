@@ -8,6 +8,7 @@ import (
 
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -270,5 +271,27 @@ func TestRequestContext_ContentRange(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, []int64{start, end, total})
 		})
+	}
+}
+
+func TestRequestContext_Path(t *testing.T) {
+	var got string
+
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
+	router := chi.NewRouter()
+	router.Get("/{name}", func(w http.ResponseWriter, r *http.Request) {
+		got = ctxservice.RequestContext{AppContext: appCtx, Req: r, W: w}.Path("name")
+	})
+
+	for target, want := range map[string]string{
+		"/photo.jpg":      "photo.jpg",
+		"/my%20photo.jpg": "my photo.jpg",
+		"/..":             "",
+		"/a%2Fb":          "",
+		"/a%252Fb":        "",
+		"/a%255Cb":        "",
+	} {
+		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil))
+		assert.Equal(t, want, got, target)
 	}
 }
