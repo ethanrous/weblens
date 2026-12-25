@@ -33,60 +33,30 @@ func initTower(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
-	// If no init role is set, skip automatic initialization.
 	if localTower.Role != tower_model.RoleUninitialized {
 		return nil
 	}
 
-	// Check if initialization is needed based on the configured role. If the
-	// config has an init role, and the tower is uninitialized, we set up the server automatically.
-	initRole := tower_model.Role(cnf.InitRole)
+	params := wlstructs.InitServerParams{Username: "admin", Password: "adminadmin1", Role: cnf.InitRole}
 
-	// Check for required files based on the init role. If they are not present, defer initialization.
-	switch initRole {
+	var rootKey string
+
+	switch tower_model.Role(cnf.InitRole) {
 	case tower_model.RoleCore:
-		_, err := appCtx.FileService.GetFileByID(appCtx, file_model.UsersTreeKey)
-		if err != nil {
-			return startup.ErrDeferStartup
-		}
+		rootKey, params.Name, params.FullName = file_model.UsersTreeKey, "Weblens Core", "Weblens Admin"
 	case tower_model.RoleBackup:
-		_, err := appCtx.FileService.GetFileByID(appCtx, file_model.BackupTreeKey)
-		if err != nil {
-			return startup.ErrDeferStartup
-		}
-	}
-
-	if localTower.Role == initRole {
+		rootKey, params.Name, params.FullName = file_model.BackupTreeKey, "Weblens Backup", "Weblens Backup Admin"
+	default:
 		return nil
 	}
 
-	// Perform initialization based on the configured role.
-	switch initRole {
-	case tower_model.RoleCore:
-		err = Initialize(ctx, wlstructs.InitServerParams{
-			Name:     "Weblens Core",
-			Username: "admin",
-			Password: "adminadmin1",
-			FullName: "Weblens Admin",
-			Role:     string(tower_model.RoleCore),
-		}, cnf)
-		if err != nil {
-			return err
-		}
-	case tower_model.RoleBackup:
-		err = Initialize(ctx, wlstructs.InitServerParams{
-			Name:     "Weblens Backup",
-			Username: "admin",
-			Password: "adminadmin1",
-			FullName: "Weblens Backup Admin",
-			Role:     string(tower_model.RoleBackup),
-		}, cnf)
-		if err != nil {
-			return err
-		}
+	// The setup needs the root folder of the role. If it is not present, defer initialization.
+	_, err = appCtx.FileService.GetFileByID(appCtx, rootKey)
+	if err != nil {
+		return startup.ErrDeferStartup
 	}
 
-	return nil
+	return Initialize(ctx, params, cnf)
 }
 
 // setupStep is one step of the setup of a tower. undo reverts a completed run, and is nil if a run leaves nothing to revert.
@@ -163,7 +133,7 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		}
 		attach := setupStep{
 			run:  func() error { return AttachToCore(ctx, core) },
-			undo: func() error { return DetachFromCore(ctx, core) },
+			undo: func() error { return DetachFromCore(ctx, core, local.TowerID) },
 		}
 
 		// The services of a backup start the first backup, which needs all of the other steps
