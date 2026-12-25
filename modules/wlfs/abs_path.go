@@ -69,3 +69,15 @@ func (wf Filepath) ToAbsolute() string {
 
 	return absPrefix + wf.RelPath
 }
+
+// HideAbsolutePaths replaces the absolute paths in a text with portable ones.
+func HideAbsolutePaths(text string) string {
+	pathMapLock.RLock()
+	defer pathMapLock.RUnlock()
+
+	for alias, root := range absPathMap {
+		text = strings.ReplaceAll(text, root, alias+":")
+	}
+
+	return text
+}

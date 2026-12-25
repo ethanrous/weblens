@@ -14,6 +14,7 @@ import (
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -134,7 +135,7 @@ func (wsc *WsClient) Error(err error) {
 		wsc.log.Error().Stack().Err(err).Msg("Websocket error")
 	}
 
-	err = wsc.Send(websocket_mod.WsResponseInfo{EventTag: websocket_mod.ErrorEvent, Error: err.Error()})
+	err = wsc.Send(websocket_mod.WsResponseInfo{EventTag: websocket_mod.ErrorEvent, Error: wlfs.HideAbsolutePaths(err.Error())})
 	if err != nil {
 		wsc.log.Error().Stack().Err(err).Msg("Failed to send error message")
 	}

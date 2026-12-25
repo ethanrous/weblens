@@ -1,7 +1,6 @@
 package file
 
 import (
-	"net/http"
 	"os"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -17,7 +16,7 @@ func isCacheFile(filepath wlfs.Filepath) bool {
 func touch(filepath wlfs.Filepath, ifExists int) (f *file_model.WeblensFileImpl, err error) {
 	osf, err := os.OpenFile(filepath.ToAbsolute(), os.O_RDWR|os.O_CREATE|ifExists, 0o666)
 	if os.IsExist(err) {
-		return nil, wlerrors.WrapStatus(http.StatusConflict, wlerrors.Wrap(file_model.ErrFileAlreadyExists, filepath.String()))
+		return nil, wlerrors.Wrap(file_model.ErrFileAlreadyExists, filepath.String())
 	} else if err != nil {
 		return nil, wlerrors.WithStack(err)
 	}
@@ -33,10 +32,10 @@ func touch(filepath wlfs.Filepath, ifExists int) (f *file_model.WeblensFileImpl,
 }
 
 func mkdir(filepath wlfs.Filepath) (f *file_model.WeblensFileImpl, err error) {
-	err = os.Mkdir(filepath.ToAbsolute(), os.ModePerm)
+	err = os.Mkdir(filepath.AsFile().ToAbsolute(), os.ModePerm)
 	if err != nil {
 		if os.IsExist(err) {
-			return nil, wlerrors.Wrap(file_model.ErrDirectoryAlreadyExists, filepath.ToAbsolute())
+			return nil, wlerrors.Wrap(file_model.ErrDirectoryAlreadyExists, filepath.String())
 		}
 
 		return

@@ -110,6 +110,25 @@ func TestCreateFolder(t *testing.T) {
 
 	selfInfo := folderInfo.GetSelf()
 	assert.Equal(t, fileInfo.GetId(), selfInfo.GetId())
+
+	// Errors do not contain the location of the folder on the server
+	failToCreate := func(parentID string, status int) {
+		_, resp, err := client.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+			ParentFolderID: parentID,
+			NewFolderName:  "test-folder",
+		}).Execute()
+		assert.Error(t, err)
+		assert.Equal(t, status, resp.StatusCode)
+
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.NotContains(t, string(body), coreSetup.cnf.DataPath)
+	}
+
+	failToCreate(homeID, http.StatusConflict)
+
+	require.NoError(t, os.Remove(path.ToAbsolute()))
+	failToCreate(fileInfo.GetId(), http.StatusInternalServerError)
 }
 
 func TestGetFile(t *testing.T) {
@@ -481,6 +500,13 @@ func TestUpdateFile(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "renamed-folder", path.Filename())
+
+	// The name is taken now
+	resp, err = client.FilesAPI.UpdateFile(t.Context(), createdFolder.GetId()).Request(openapi.UpdateFileParams{
+		NewName: &newName,
+	}).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 }
 
 func TestMoveFiles(t *testing.T) {

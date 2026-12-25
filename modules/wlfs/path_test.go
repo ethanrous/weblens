@@ -484,6 +484,8 @@ func TestToAbsolute(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+
+	assert.Equal(t, "open test:foo/bar.txt: denied", wlfs.HideAbsolutePaths("open "+tests[0].want+": denied"))
 }
 
 func TestFilepathIsParentOf(t *testing.T) {
