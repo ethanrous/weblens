@@ -64,7 +64,7 @@ const open = computed(() => {
 
 const uploadStore = useUploadStore()
 
-const totalProgress = computed((prev?: { percent: number; soFar: string; total: string }) => {
+const totalProgress = computed(() => {
     let soFar = 0,
         total = 0
 
@@ -73,17 +73,13 @@ const totalProgress = computed((prev?: { percent: number; soFar: string; total: 
         total += upload.totalSize ?? 0
     }
 
-    const newVal = {
-        percent: (soFar / total) * 100,
+    const finished = uploads.value.length > 0 && uploads.value.every((upload) => upload.status === 'completed')
+
+    return {
+        percent: finished ? 100 : (soFar / total) * 100,
         soFar: humanBytes(soFar).join(''),
         total: humanBytes(total).join(''),
     }
-
-    if (prev && prev.soFar === newVal.soFar && prev.total === newVal.total) {
-        return prev
-    }
-
-    return newVal
 })
 
 const height = computed(() => {

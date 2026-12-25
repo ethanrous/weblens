@@ -43,7 +43,7 @@ async function pushChunkNew(
         const res = await useWeblensAPI().FilesAPI.uploadFileChunk(
             serverUploadID,
             uploadMeta.fileID,
-            `bytes=${chunkLowByte}-${chunkHighByte - 1}/${uploadMeta.file.size}`,
+            `bytes=${chunkLowByte}-${Math.max(chunkHighByte - 1, 0)}/${uploadMeta.file.size}`,
             uploadMeta.file.slice(chunkLowByte, chunkHighByte) as File,
             shareID,
             {
@@ -66,6 +66,7 @@ async function pushChunkNew(
         }
 
         useUploadStore().finishChunk(localUploadID, uploadMeta.fileID, chunkLowByte, chunkHighByte - chunkLowByte)
+        uploadMeta.finished = chunkHighByte === uploadMeta.file.size
     } catch (err) {
         if (useUploadStore().uploads.get(localUploadID)?.error) {
             throw new Error(`Upload ${localUploadID} cancelled. This shouldn't happen.`)
@@ -114,7 +115,7 @@ function queueChunksNew(
     useUploadStore().uploadTaskQueue.runWithNext<ChunkUploadContext>({
         groupID: localUploadID,
         getNext: (ctx) => {
-            if (ctx.soFar >= uploadMeta.file!.size) {
+            if (uploadMeta.finished) {
                 return
             }
 

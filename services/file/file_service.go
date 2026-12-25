@@ -1091,23 +1091,34 @@ func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_m
 
 	if !pastFile.IsDir() {
 		contentID := pastFile.GetContentID()
-		if contentID == "" {
-			return nil, action, wlerrors.Errorf("cannot restore file [%s]: no content ID recorded in history", pastFile.ID())
+
+		// An empty file has no kept content, but its live file can have content that was written outside of Weblens.
+		wasEmpty := pastFile.Size() == 0 && file_model.IsEmptyContentID(contentID)
+		if wasEmpty {
+			contentID = ""
 		}
 
 		// Finding the source can load other folders, so it comes before the lock.
 		sourcePath, err := fs.findRestoreSource(ctx, pastFile.ID(), contentID)
-		if err != nil {
+		if err != nil && !wasEmpty {
 			return nil, action, wlerrors.Wrapf(err, "failed to find restore source for file [%s]", pastFile.ID())
 		}
 
 		create = func(destPath file_system.Filepath) (*file_model.WeblensFileImpl, error) {
-			err := os.Link(sourcePath, destPath.ToAbsolute())
-			if err != nil {
-				return nil, wlerrors.Wrapf(err, "failed to hard-link restore content from [%s] to [%s]", sourcePath, destPath.ToAbsolute())
+			if sourcePath == "" {
+				_, err = touch(destPath, os.O_EXCL)
+			} else {
+				err = wlerrors.Wrapf(os.Link(sourcePath, destPath.ToAbsolute()), "failed to hard-link restore content from [%s] to [%s]", sourcePath, destPath.ToAbsolute())
 			}
 
-			return file_model.NewWeblensFile(file_model.NewFileOptions{Path: destPath, ContentID: contentID, Size: pastFile.Size()}), nil
+			if err != nil {
+				return nil, err
+			}
+
+			f := file_model.NewWeblensFile(file_model.NewFileOptions{Path: destPath, ContentID: contentID, Size: pastFile.Size()})
+			_, err = file_model.GenerateContentID(ctx, f)
+
+			return f, err
 		}
 	}
 
@@ -1144,7 +1155,7 @@ func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_m
 // checking the RESTORE tree first, then falling back to the live USERS tree.
 func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID string) (string, error) {
 	restorePath := file_system.BuildFilePath(file_model.RestoreTreeKey, contentID)
-	if exists(restorePath) {
+	if contentID != "" && exists(restorePath) {
 		return restorePath.ToAbsolute(), nil
 	}
 
@@ -1152,7 +1163,7 @@ func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID 
 	liveFile, err := fs.GetFileByID(ctx, fileID)
 	if err == nil && liveFile != nil {
 		livePath := liveFile.GetPortablePath().ToAbsolute()
-		if _, statErr := os.Stat(livePath); statErr == nil {
+		if info, statErr := os.Stat(livePath); statErr == nil && (contentID != "" || liveFile.ID() == fileID && info.Size() != 0) {
 			return livePath, nil
 		}
 	}

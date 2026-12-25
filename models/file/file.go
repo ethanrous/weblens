@@ -55,9 +55,6 @@ var ErrNoContentID = wlerrors.New("file has no content id")
 // ErrFileTreeNotFound is returned when a requested file tree cannot be found.
 var ErrFileTreeNotFound = wlerrors.New("file tree not found")
 
-// ErrEmptyFile is returned when an operation cannot be performed on an empty file.
-var ErrEmptyFile = wlerrors.New("file is empty")
-
 // ErrFileAlreadyHasTask is returned when attempting to assign a task to a file that already has one.
 var ErrFileAlreadyHasTask = wlerrors.New("file already has task")
 

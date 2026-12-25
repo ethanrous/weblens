@@ -2,6 +2,7 @@ package file //nolint:testpackage
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/journal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -1266,12 +1268,25 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 
 		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child1.txt"), []byte("content1"), 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child2.txt"), []byte("content2"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child3.txt"), []byte("content3"), 0o600))
 		require.NoError(t, os.Symlink("missing", filepath.Join(folderPath, "broken-link")))
 		require.NoError(t, os.Mkdir(filepath.Join(folderPath, "locked"), 0o000))
 
 		// A lookup does not add new files, and leaves them for the next load
 		_, err = fs.GetFileByFilepath(ctx, folder.GetPortablePath().Child("child1.txt", false))
 		require.ErrorIs(t, err, file_model.ErrFileNotFound)
+
+		// Files that were empty when they were added to the history. Only an upload records the content ID of an empty file.
+		for name, contentID := range map[string]string{"child2.txt": "", "child3.txt": file_model.HashToContentID(sha256.New())} {
+			require.NoError(t, history.SaveAction(ctx, &history.FileAction{
+				ActionType: history.FileCreate,
+				FileID:     name,
+				ContentID:  contentID,
+				TowerID:    appCtx.LocalTowerID,
+				Filepath:   folder.GetPortablePath().Child(name, false),
+				Timestamp:  time.Now(),
+			}))
+		}
 
 		// Entries that cannot be read do not stop the others from loading
 		require.NoError(t, fs.RecursiveEnsureChildrenLoaded(ctx, folder))
@@ -1284,7 +1299,14 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 			names = append(names, child.Name())
 		}
 
-		assert.ElementsMatch(t, []string{"child1.txt", "child2.txt", "locked"}, names)
+		assert.ElementsMatch(t, []string{"child1.txt", "child2.txt", "child3.txt", "locked"}, names)
+
+		for _, name := range []string{"child2.txt", "child3.txt"} {
+			filled, err := history.GetLastActionByFileIDBefore(ctx, name, time.Now())
+			require.NoError(t, err)
+			assert.False(t, file_model.IsEmptyContentID(filled.ContentID))
+			assert.EqualValues(t, len("content2"), filled.Size)
+		}
 
 		// Deleting the folder keeps what was never loaded
 		require.NoError(t, fs.DeleteFiles(ctx, folder))
@@ -1930,45 +1952,57 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		// Create, delete, then create again with same name
-		file := createTestFile(t, ctx, fs, userHome, "conflict.txt", []byte("original"))
-		fileID := file.ID()
+		for name, test := range map[string]struct {
+			past    [][]byte
+			deleted bool
+			want    string
+		}{
+			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, want: "original"},
+			"deleted-empty.txt": {deleted: true, want: ""},
+			"filled-empty.txt":  {want: "new content"},
+		} {
+			file, err := fs.CreateFile(ctx, userHome, name, test.past...)
+			require.NoError(t, err)
 
-		restoreTime := time.Now()
+			// The history can have the size from before a file had content
+			action, err := history.GetLastActionByFileIDBefore(ctx, file.ID(), time.Now())
+			require.NoError(t, err)
 
-		time.Sleep(10 * time.Millisecond)
+			action.Size = 0
+			require.NoError(t, history.UpdateAction(ctx, &action))
 
-		err = fs.DeleteFiles(ctx, file)
-		require.NoError(t, err)
+			fileID := file.ID()
+			restoreTime := time.Now()
 
-		// Create a new file with the same name
-		_ = createTestFile(t, ctx, fs, userHome, "conflict.txt", []byte("new content"))
+			time.Sleep(10 * time.Millisecond)
 
-		// Restore the original - should get a unique name
-		err = fs.RestoreFiles(ctx, []string{fileID}, userHome, restoreTime)
-		require.NoError(t, err)
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
+			if test.deleted {
+				require.NoError(t, fs.DeleteFiles(ctx, file))
 
-		// NewRestoreAction assigns a new ID, so find the restored file by checking
-		// children of userHome for the conflict-renamed entry
-		children, err := fs.GetChildren(ctx, userHome)
-		require.NoError(t, err)
-
-		var restoredFile *file_model.WeblensFileImpl
-
-		for _, child := range children {
-			name := child.GetPortablePath().Filename()
-			if name != "conflict.txt" && !child.IsDir() {
-				restoredFile = child
-
-				break
+				_ = createTestFile(t, ctx, fs, userHome, name, []byte("new content"))
+			} else {
+				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content"), 0o600))
 			}
+
+			require.NoError(t, fs.RestoreFiles(ctx, []string{fileID}, userHome, restoreTime))
+
+			// The restored file has a unique name
+			restored, err := userHome.GetChild(name + " (1)")
+			require.NoError(t, err)
+			assert.NotEmpty(t, restored.GetContentID())
+
+			content, err := os.ReadFile(restored.GetPortablePath().ToAbsolute())
+			require.NoError(t, err)
+			assert.Equal(t, test.want, string(content))
 		}
 
-		require.NotNil(t, restoredFile, "should find a restored file with a unique name")
+		// The history shows a restored empty file, which can be restored again
+		past, err := journal.GetPastFileByID(ctx, userHome.ID(), time.Now())
+		require.NoError(t, err)
 
-		// The restored file should have a different name due to conflict
-		assert.NotEqual(t, "conflict.txt", restoredFile.GetPortablePath().Filename())
-		assert.Contains(t, restoredFile.GetPortablePath().Filename(), "conflict")
-		assertFileExistsOnDisk(t, restoredFile.GetPortablePath())
+		pastEmpty, err := past.GetChild("deleted-empty.txt (1)")
+		require.NoError(t, err)
+		assert.NoError(t, fs.RestoreFiles(ctx, []string{pastEmpty.ID()}, userHome, time.Now()))
 	})
 }
