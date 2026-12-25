@@ -551,6 +551,14 @@ func TestDownloadFile_ShareDownloadPermission(t *testing.T) {
 
 	shareID := createdShare.GetShareID()
 
+	t.Run("accessor cannot restore past files of the owner", func(t *testing.T) {
+		_, resp, err := downloaderClient.FilesAPI.RestoreFiles(t.Context()).Request(openapi.RestoreFilesBody{
+			FileIDs: []string{uploadedFileID}, Timestamp: openapi.PtrInt64(time.Now().UnixMilli()),
+		}).Execute()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	})
+
 	t.Run("view-only accessor is forbidden", func(t *testing.T) {
 		_, _, err := adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "downloader").Request(openapi.PermissionsParams{
 			CanView: openapi.PtrBool(true), CanDownload: openapi.PtrBool(false),
@@ -573,8 +581,16 @@ func TestDownloadFile_ShareDownloadPermission(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
+		downloaderUser, _, err := downloaderClient.UsersAPI.GetUser(t.Context()).Execute()
+		require.NoError(t, err)
+
+		ownFolder, _, err := downloaderClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+			ParentFolderID: downloaderUser.GetHomeID(), NewFolderName: "own-folder",
+		}).Execute()
+		require.NoError(t, err)
+
 		_, resp, err = downloaderClient.FilesAPI.RestoreFiles(t.Context()).ShareID(shareID).Request(openapi.RestoreFilesBody{
-			FileIDs: []string{uploadedFileID}, NewParentID: folder.Id, Timestamp: openapi.PtrInt32(1),
+			FileIDs: []string{ownFolder.GetId()}, NewParentID: folder.Id, Timestamp: openapi.PtrInt64(time.Now().UnixMilli()),
 		}).Execute()
 		assert.Error(t, err)
 		assert.Equal(t, http.StatusForbidden, resp.StatusCode)

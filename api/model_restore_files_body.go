@@ -21,7 +21,7 @@ var _ MappedNullable = &RestoreFilesBody{}
 type RestoreFilesBody struct {
 	FileIDs []string `json:"fileIDs,omitempty"`
 	NewParentID *string `json:"newParentID,omitempty"`
-	Timestamp *int32 `json:"timestamp,omitempty"`
+	Timestamp *int64 `json:"timestamp,omitempty"`
 }
 
 // NewRestoreFilesBody instantiates a new RestoreFilesBody object
@@ -106,9 +106,9 @@ func (o *RestoreFilesBody) SetNewParentID(v string) {
 }
 
 // GetTimestamp returns the Timestamp field value if set, zero value otherwise.
-func (o *RestoreFilesBody) GetTimestamp() int32 {
+func (o *RestoreFilesBody) GetTimestamp() int64 {
 	if o == nil || IsNil(o.Timestamp) {
-		var ret int32
+		var ret int64
 		return ret
 	}
 	return *o.Timestamp
@@ -116,7 +116,7 @@ func (o *RestoreFilesBody) GetTimestamp() int32 {
 
 // GetTimestampOk returns a tuple with the Timestamp field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *RestoreFilesBody) GetTimestampOk() (*int32, bool) {
+func (o *RestoreFilesBody) GetTimestampOk() (*int64, bool) {
 	if o == nil || IsNil(o.Timestamp) {
 		return nil, false
 	}
@@ -132,8 +132,8 @@ func (o *RestoreFilesBody) HasTimestamp() bool {
 	return false
 }
 
-// SetTimestamp gets a reference to the given int32 and assigns it to the Timestamp field.
-func (o *RestoreFilesBody) SetTimestamp(v int32) {
+// SetTimestamp gets a reference to the given int64 and assigns it to the Timestamp field.
+func (o *RestoreFilesBody) SetTimestamp(v int64) {
 	o.Timestamp = &v
 }
 

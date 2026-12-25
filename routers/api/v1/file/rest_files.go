@@ -856,6 +856,7 @@ func AutocompletePath(ctx context_service.RequestContext) {
 //	@Param		shareID	query		string							false	"Share ID"
 //	@Success	200		{object}	wlstructs.RestoreFilesInfo		"Restore files info"
 //	@Failure	400
+//	@Failure	403
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files/restore [post]
@@ -880,6 +881,14 @@ func RestoreFiles(ctx context_service.RequestContext) {
 	}
 
 	restoreTime := time.UnixMilli(body.Timestamp)
+
+	for _, fileID := range body.FileIDs {
+		if _, err = auth.CanUserAccessPastFileByID(ctx, fileID, restoreTime); err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+	}
 
 	// Resolve destination parent folder. If newParentID is provided and the folder
 	// still exists, use it; otherwise fall back to the user's home directory.

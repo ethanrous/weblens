@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **FileIDs** | Pointer to **[]string** |  | [optional] 
 **NewParentID** | Pointer to **string** |  | [optional] 
-**Timestamp** | Pointer to **int32** |  | [optional] 
+**Timestamp** | Pointer to **int64** |  | [optional] 
 
 ## Methods
 
@@ -79,20 +79,20 @@ HasNewParentID returns a boolean if a field has been set.
 
 ### GetTimestamp
 
-`func (o *RestoreFilesBody) GetTimestamp() int32`
+`func (o *RestoreFilesBody) GetTimestamp() int64`
 
 GetTimestamp returns the Timestamp field if non-nil, zero value otherwise.
 
 ### GetTimestampOk
 
-`func (o *RestoreFilesBody) GetTimestampOk() (*int32, bool)`
+`func (o *RestoreFilesBody) GetTimestampOk() (*int64, bool)`
 
 GetTimestampOk returns a tuple with the Timestamp field if it's non-nil, zero value otherwise
 and a boolean to check if the value has been set.
 
 ### SetTimestamp
 
-`func (o *RestoreFilesBody) SetTimestamp(v int32)`
+`func (o *RestoreFilesBody) SetTimestamp(v int64)`
 
 SetTimestamp sets Timestamp field to given value.
 
