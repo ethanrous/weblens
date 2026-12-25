@@ -112,6 +112,10 @@ func TestInitializeTowerSessionError(t *testing.T) {
 				CoreKey:     &coreSetup.token,
 			}
 
+			// The server knows the core from before a reset
+			knownCore := tower.Instance{TowerID: coreSetup.ctx.LocalTowerID, Name: "old name", Role: tower.RoleCore, Address: "http://old-address"}
+			require.NoError(t, tower.SaveTower(setup.ctx, &knownCore))
+
 			// Make Mongo reject every new session
 			setSessionValidator(bson.M{"never": true})
 
@@ -123,8 +127,10 @@ func TestInitializeTowerSessionError(t *testing.T) {
 			assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
 			assert.Contains(t, string(body), "session")
 
-			// The failed setup leaves nothing on either server, so it can run again
-			assertRemoteCount(setup, 0)
+			// The failed setup changes nothing on either server, so it can run again
+			remotes, err := tower.GetRemotes(setup.ctx)
+			require.NoError(t, err)
+			assert.Equal(t, []tower.Instance{knownCore}, remotes)
 			assertRemoteCount(coreSetup, 0)
 			setSessionValidator(bson.M{})
 
@@ -137,7 +143,7 @@ func TestInitializeTowerSessionError(t *testing.T) {
 			require.Len(t, users, 1)
 			assert.Equal(t, params.Username, users[0].Username)
 
-			assertRemoteCount(setup, remoteCount)
+			assertRemoteCount(setup, 1)
 			assertRemoteCount(coreSetup, remoteCount)
 		})
 	}
