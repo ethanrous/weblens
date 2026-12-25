@@ -31,11 +31,6 @@ func CopyFileFromCore(tsk *task.Task) {
 	tsk.SetErrorCleanup(func(tsk *task.Task) {
 		failNotif := notify.NewTaskNotification(tsk, websocket_mod.CopyFileFailedEvent, task.Result{"filename": meta.Filename, "coreID": meta.Core.TowerID})
 		ctx.Notify(ctx, failNotif)
-
-		rmErr := ctx.FileService.DeleteFiles(tsk.Ctx, meta.File)
-		if rmErr != nil {
-			tsk.Log().Error().Stack().Err(rmErr).Msg("")
-		}
 	})
 
 	filename := meta.Filename
@@ -81,6 +76,8 @@ func CopyFileFromCore(tsk *task.Task) {
 
 	err = ctx.FileService.AddFile(tsk.Ctx, meta.File)
 	if err != nil {
+		_ = os.Remove(meta.File.GetPortablePath().ToAbsolute())
+
 		tsk.Fail(err)
 
 		return

@@ -348,7 +348,7 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 
 	if local.Role == tower_model.RoleBackup {
 		for _, file := range files {
-			err = remove(file.GetPortablePath())
+			err = fs.discardFile(ctx, file)
 			if err != nil {
 				return err
 			}

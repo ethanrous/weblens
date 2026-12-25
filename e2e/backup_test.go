@@ -226,4 +226,8 @@ func TestBackupFilesDeleted(t *testing.T) {
 	assert.Eventually(t, func() bool { return !createdFile.Exists() }, 5*time.Second, 10*time.Millisecond)
 
 	backupSetup.ctx.TaskService.GetTasksByJobName(job.BackupTask)[0].Wait()
+
+	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
+	assert.ErrorIs(t, err, file.ErrFileNotFound)
+	assert.False(t, createdFile.Exists())
 }
