@@ -1206,6 +1206,24 @@ func NewUploadTask(ctx context_service.RequestContext) {
 	ctx.JSON(http.StatusCreated, uploadInfo)
 }
 
+// requireUpload returns the upload in the request path if the requester started it. Otherwise it responds with a 404.
+func requireUpload(ctx context_service.RequestContext) (*task.Task, error) {
+	uploadID := ctx.Path("uploadID")
+
+	t := ctx.TaskService.GetTask(uploadID)
+	if t != nil {
+		meta, ok := t.GetMeta().(job.UploadFilesMeta)
+		if ok && meta.User.GetUsername() == ctx.Requester.GetUsername() {
+			return t, nil
+		}
+	}
+
+	err := wlerrors.Errorf("no upload exists with id [%s]", uploadID)
+	ctx.Error(http.StatusNotFound, err)
+
+	return nil, err
+}
+
 // NewFileUpload godoc
 //
 //	@ID	AddFilesToUpload
@@ -1226,18 +1244,14 @@ func NewUploadTask(ctx context_service.RequestContext) {
 //	@Failure	500
 //	@Router		/upload/{uploadID} [post]
 func NewFileUpload(ctx context_service.RequestContext) {
-	uploadTaskID := ctx.Path("uploadID")
+	uTask, err := requireUpload(ctx)
+	if err != nil {
+		return
+	}
 
 	params, err := netwrk.ReadRequestBody[wlstructs.NewFilesParams](ctx.Req)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	uTask := ctx.TaskService.GetTask(uploadTaskID)
-	if uTask == nil {
-		ctx.Error(http.StatusNotFound, wlerrors.New("No upload task exists with the given id"))
 
 		return
 	}
@@ -1374,12 +1388,8 @@ func readChunk(req *http.Request) ([]byte, error) {
 //	@Failure	500
 //	@Router		/upload/{uploadID}/file/{fileID} [put]
 func HandleUploadChunk(ctx context_service.RequestContext) {
-	uploadID := ctx.Path("uploadID")
-
-	t := ctx.TaskService.GetTask(uploadID)
-	if t == nil {
-		ctx.Error(http.StatusNotFound, wlerrors.New("No upload exists with given id"))
-
+	t, err := requireUpload(ctx)
+	if err != nil {
 		return
 	}
 
@@ -1392,9 +1402,9 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 
 	fileID := ctx.Path("fileID")
 
-	err := t.Manipulate(func(meta task.Metadata) error {
+	err = t.Manipulate(func(meta task.Metadata) error {
 		if _, ok := meta.(job.UploadFilesMeta).BytesReceived[fileID]; !ok {
-			return wlerrors.Errorf("file [%s] is not part of upload [%s]", fileID, uploadID)
+			return wlerrors.Errorf("file [%s] is not part of upload [%s]", fileID, t.ID())
 		}
 
 		return nil
@@ -1474,17 +1484,8 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 //	@Failure	500
 //	@Router		/upload/{uploadID} [get]
 func GetUploadResult(ctx context_service.RequestContext) {
-	uploadID := ctx.Path("uploadID")
-	if uploadID == "" {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("Missing uploadID path parameter"))
-
-		return
-	}
-
-	t := ctx.TaskService.GetTask(uploadID)
-	if t == nil {
-		ctx.Error(http.StatusNotFound, wlerrors.New("No upload task exists with the given id"))
-
+	t, err := requireUpload(ctx)
+	if err != nil {
 		return
 	}
 
