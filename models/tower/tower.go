@@ -46,6 +46,9 @@ var ErrTowerNotBackup = wlerrors.New("tower was expected to be a backup tower, b
 // ErrNotCore is returned when a tower was expected to be a core but is not.
 var ErrNotCore = wlerrors.New("tower was expected to be a core tower, but is not")
 
+// ErrSameTowerID is returned for another tower that has the ID of the local tower, like a copy of it. The file history cannot tell them apart.
+var ErrSameTowerID = wlerrors.Statusf(http.StatusConflict, "the other server has the same ID as this server")
+
 // Instance represents a Weblens tower.
 // For clarity: Core and Backup are "absolute" tower roles, and each tower
 // will fit into one of these categories once initialized. Local vs Remote
@@ -109,19 +112,32 @@ func CreateLocal(ctx context.Context) (t Instance, err error) {
 	return t, nil
 }
 
-// ResetLocal deletes and recreates the local tower instance.
-func ResetLocal(ctx context.Context) (t Instance, err error) {
+// ResetLocal makes the local tower uninitialized, and deletes the address and the API key that it uses for each remote tower.
+// All tower records keep their ID, because the file history refers to them.
+func ResetLocal(ctx context.Context) (Instance, error) {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return Instance{}, err
 	}
 
-	_, err = col.DeleteMany(ctx, bson.M{"isThisTower": true})
+	_, err = col.UpdateMany(ctx, bson.M{"isThisTower": false}, bson.M{"$set": bson.M{"coreAddress": "", "outgoingKey": ""}})
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return Instance{}, db.WrapError(err, "failed to forget access to remote towers")
 	}
 
-	return CreateLocal(ctx)
+	local, err := GetLocal(ctx)
+	if err != nil {
+		return local, err
+	}
+
+	local = Instance{
+		DbID:        local.DbID,
+		TowerID:     local.TowerID,
+		Role:        RoleUninitialized,
+		IsThisTower: true,
+	}
+
+	return local, SaveTower(ctx, &local)
 }
 
 // SaveTower persists a tower instance to the database.
@@ -152,6 +168,20 @@ func SaveTower(ctx context.Context, tower *Instance) error {
 	return nil
 }
 
+// SaveRemote persists a remote tower in place of any earlier record of it.
+func SaveRemote(ctx context.Context, remote *Instance) error {
+	known, err := GetTowerByID(ctx, remote.TowerID)
+	if err != nil && !wlerrors.Is(err, ErrTowerNotFound) {
+		return err
+	} else if known.IsThisTower {
+		return wlerrors.WithStack(ErrSameTowerID)
+	}
+
+	remote.DbID = known.DbID
+
+	return SaveTower(ctx, remote)
+}
+
 // GetTowerByID retrieves a tower by its public ID.
 func GetTowerByID(ctx context.Context, towerID string) (tower Instance, err error) {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
@@ -166,21 +196,6 @@ func GetTowerByID(ctx context.Context, towerID string) (tower Instance, err erro
 		}
 
 		return tower, wlerrors.WithStack(err)
-	}
-
-	return
-}
-
-// GetBackupTowerByID retrieves a backup tower by its ID and remote ID.
-func GetBackupTowerByID(ctx context.Context, towerID string, remoteID string) (tower Instance, err error) {
-	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
-	if err != nil {
-		return tower, err
-	}
-
-	err = col.FindOne(ctx, bson.M{"towerID": towerID, "createdBy": remoteID}).Decode(&tower)
-	if err != nil {
-		return tower, db.WrapError(err, "failed to get backup tower")
 	}
 
 	return
@@ -216,7 +231,7 @@ func GetLocal(ctx context.Context) (t Instance, err error) {
 
 	err = col.FindOne(ctx, bson.M{"isThisTower": true}).Decode(&tower)
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return t, db.WrapError(err, "failed to get local tower")
 	}
 
 	return tower, nil

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -108,27 +107,21 @@ func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServer
 	switch newRole {
 	case tower_model.RoleCore:
 		{
-			core := tower_model.Instance{Address: params.CoreAddress, OutgoingKey: params.UsingKey}
-
-			err := tower_service.AttachToCore(ctx, core)
-			if err != nil {
-				ctx.Error(http.StatusInternalServerError, err)
-
-				return
-			}
-
-			towerInfo, err := tower_service.Ping(ctx, core)
+			core, err := tower_service.FindCore(ctx, params.CoreAddress, params.UsingKey)
 			if err != nil {
 				ctx.Error(http.StatusBadRequest, err)
 
 				return
 			}
 
-			core = reshape.APITowerInfoToTower(*towerInfo)
-			core.Address = params.CoreAddress
-			core.OutgoingKey = params.UsingKey
+			err = tower_service.AttachToCore(ctx, core)
+			if err != nil {
+				ctx.Error(http.StatusInternalServerError, err)
 
-			err = tower_model.SaveTower(ctx, &core)
+				return
+			}
+
+			err = tower_model.SaveRemote(ctx, &core)
 			if err != nil {
 				ctx.Error(http.StatusInternalServerError, err)
 
@@ -152,14 +145,8 @@ func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServer
 				CreatedBy:   ctx.LocalTowerID,
 			}
 
-			err := tower_model.SaveTower(ctx, &newRemote)
+			err := tower_model.SaveRemote(ctx, &newRemote)
 			if err != nil {
-				if db.IsAlreadyExists(err) {
-					ctx.Error(http.StatusConflict, err)
-
-					return
-				}
-
 				ctx.Error(http.StatusInternalServerError, err)
 
 				return

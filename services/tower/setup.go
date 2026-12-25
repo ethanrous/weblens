@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
@@ -25,6 +26,14 @@ func InitializeFromConfig(ctx context.Context, cnf config.Provider) error {
 	}
 
 	if localTower.Role != tower_model.RoleUninitialized {
+		return nil
+	}
+
+	// Only a new server sets itself up. One that was reset still has its users.
+	users, err := user_model.GetAllUsers(ctx)
+	if err != nil {
+		return err
+	} else if len(users) != 0 {
 		return nil
 	}
 
@@ -59,12 +68,11 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		return wlerrors.WithStack(context_service.ErrNoContext)
 	}
 
-	uninitialized, err := tower_model.GetLocal(ctx)
+	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
 		return err
 	}
 
-	local := uninitialized
 	local.Role = tower_model.Role(initBody.Role)
 	local.Name = initBody.Name
 
@@ -81,17 +89,30 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 
 	// The setup replaces an existing user with the same username
 	err = user_model.ValidateUser(ctx, owner)
-	if err != nil && !wlerrors.Is(err, user_model.ErrUsernameTaken) {
+	replacesUser := wlerrors.Is(err, user_model.ErrUsernameTaken)
+
+	if err != nil && !replacesUser {
 		return err
 	}
 
 	saveRole := setupStep{
-		run:  func() error { return tower_model.InitializeLocal(ctx, &local) },
-		undo: func() error { return tower_model.SaveTower(ctx, &uninitialized) },
+		run: func() error { return tower_model.InitializeLocal(ctx, &local) },
+		undo: func() error {
+			_, err := tower_model.ResetLocal(ctx)
+
+			return err
+		},
 	}
 	createOwner := setupStep{
-		run:  func() error { return saveOwner(appCtx, local, owner) },
-		undo: func() error { return owner.Delete(ctx) },
+		run: func() error { return saveOwner(appCtx, local, owner) },
+		undo: func() error {
+			// An account from before the setup stays, as after a reset
+			if replacesUser {
+				return user_model.DemoteOwner(ctx)
+			}
+
+			return owner.Delete(ctx)
+		},
 	}
 	createCredentials := setupStep{run: func() error { return createOwnerCredentials(ctx, local, owner, cnf) }}
 	startServices := setupStep{run: func() error { return startup.RunStartups(ctx, cnf) }}
@@ -104,28 +125,16 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		// The home folder of the owner needs the file service of a core
 		steps = []setupStep{saveRole, startServices, createOwner, createCredentials}
 	} else {
-		core, known, err := findCore(ctx, initBody, cnf)
+		core, err := FindCore(ctx, cmp.Or(cnf.CoreAddress, initBody.CoreAddress), cmp.Or(cnf.CoreToken, initBody.CoreKey))
 		if err != nil {
 			return err
 		}
 
-		saveCore := setupStep{
-			run: func() error { return tower_model.SaveTower(ctx, &core) },
-			undo: func() error {
-				if known.DbID.IsZero() {
-					return tower_model.DeleteTowerByID(ctx, core.TowerID)
-				}
-
-				return tower_model.SaveTower(ctx, &known)
-			},
-		}
-		attach := setupStep{
-			run:  func() error { return AttachToCore(ctx, core) },
-			undo: func() error { return DetachFromCore(ctx, core, local.TowerID) },
-		}
+		saveCore := setupStep{run: func() error { return tower_model.SaveRemote(ctx, &core) }}
+		attach := setupStep{run: func() error { return AttachToCore(ctx, core) }}
 
 		// The services of a backup start the first backup, which needs all of the other steps
-		steps = []setupStep{saveRole, createOwner, saveCore, attach, createCredentials, startServices}
+		steps = []setupStep{saveRole, attach, createOwner, createCredentials, saveCore, startServices}
 	}
 
 	return runSetupSteps(ctx, steps)
@@ -154,61 +163,57 @@ func runSetupSteps(ctx context.Context, steps []setupStep) error {
 	return nil
 }
 
-// findCore returns the core tower that a new backup tower connects to, after a check that it is reachable.
-// It also returns the record that this server already has of the core, which is empty if there is none.
-func findCore(ctx context.Context, initBody wlstructs.InitServerParams, cnf config.Provider) (core, known tower_model.Instance, err error) {
-	core = tower_model.Instance{
+// FindCore returns the core tower that a backup tower connects to, after a check that it is reachable.
+func FindCore(ctx context.Context, address, key string) (tower_model.Instance, error) {
+	core := tower_model.Instance{
 		Role:        tower_model.RoleCore,
-		Address:     cmp.Or(cnf.CoreAddress, initBody.CoreAddress),
-		OutgoingKey: cmp.Or(cnf.CoreToken, initBody.CoreKey),
+		Address:     address,
+		OutgoingKey: key,
 	}
 
 	if core.Address == "" {
-		return core, known, wlerrors.New("core address is required for backup server initialization")
+		return core, wlerrors.New("core address is required")
 	}
 
 	if core.OutgoingKey == "" {
-		return core, known, wlerrors.New("core token is required for backup server initialization")
+		return core, wlerrors.New("core token is required")
 	}
 
 	coreInfo, err := Ping(ctx, core)
 	if err != nil {
-		return core, known, err
+		return core, err
 	}
 
 	if tower_model.Role(coreInfo.GetRole()) != tower_model.RoleCore {
-		return core, known, tower_model.ErrNotCore
+		return core, tower_model.ErrNotCore
 	}
 
 	core.TowerID = coreInfo.GetId()
 	core.Name = coreInfo.GetName()
 
-	// A reset keeps the record of the core. The new record replaces it, so that the core is not backed up twice.
-	known, err = tower_model.GetTowerByID(ctx, core.TowerID)
-	if err == nil {
-		core.DbID = known.DbID
-	} else if !wlerrors.Is(err, tower_model.ErrTowerNotFound) {
-		return core, known, err
-	}
-
-	return core, known, nil
+	return core, nil
 }
 
 // saveOwner saves the owner in place of any user with the same username. On a core, it creates the home folder too.
 func saveOwner(ctx context_service.AppContext, local tower_model.Instance, owner *user_model.User) error {
-	err := owner.Delete(ctx)
-	if err != nil {
-		return err
-	}
-
 	if local.IsCore() {
-		err = ctx.FileService.CreateUserHome(ctx, owner)
+		err := ctx.FileService.CreateUserHome(ctx, owner)
 		if err != nil {
 			return err
 		}
 	}
 
-	return user_model.SaveUser(ctx, owner)
+	return db.WithTransaction(ctx, func(ctx context.Context) error {
+		// SaveUser hashes the password in place, and MongoDB can run this function again
+		saved := *owner
+
+		err := saved.Delete(ctx)
+		if err != nil {
+			return err
+		}
+
+		return user_model.SaveUser(ctx, &saved)
+	})
 }
 
 // createOwnerCredentials signs in the owner if the setup is an API request, and creates the initial API token if the config asks for it.

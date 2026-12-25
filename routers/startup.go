@@ -211,10 +211,6 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 
 	appCtx = appCtx.WithValue("towerID", local.TowerID)
 
-	if local.Role == tower_model.RoleBackup {
-		appCtx = appCtx.WithValue(file_service.SkipJournalKey, true)
-	}
-
 	// Run setup functions for various services
 	err = startup.RunStartups(appCtx, cnf)
 	if err != nil {
@@ -246,7 +242,9 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 // loadLocalTower retrieves or initializes the local tower instance and ensures proper server state.
 func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance, err error) {
 	local, err = tower_model.GetLocal(ctx)
-	if err != nil {
+	if err != nil && !db.IsNotFound(err) {
+		return local, err
+	} else if err != nil {
 		ctx.Log().Info().Msgf("No local tower found, performing first-time setup")
 
 		local, err = tower_model.CreateLocal(ctx)

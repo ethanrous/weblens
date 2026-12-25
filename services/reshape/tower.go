@@ -3,7 +3,6 @@ package reshape
 import (
 	"context"
 
-	openapi "github.com/ethanrous/weblens/api"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlstructs"
@@ -62,18 +61,6 @@ func TowerInfoToTower(t wlstructs.TowerInfo) *tower_model.Instance {
 		Role:        tower_model.Role(t.Role),
 		IsThisTower: t.IsThisServer,
 		Address:     t.Address,
-		LastBackup:  t.LastBackup,
-	}
-}
-
-// APITowerInfoToTower converts an OpenAPI TowerInfo to a tower Instance.
-func APITowerInfoToTower(t openapi.TowerInfo) tower_model.Instance {
-	return tower_model.Instance{
-		TowerID:     t.Id,
-		Name:        t.Name,
-		Role:        tower_model.Role(t.Role),
-		IsThisTower: false,
-		Address:     t.CoreAddress,
 		LastBackup:  t.LastBackup,
 	}
 }

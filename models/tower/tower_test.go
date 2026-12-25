@@ -200,6 +200,28 @@ func TestTower_Updates(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tower.RoleCore, updated.Role)
 	})
+
+	t.Run("SaveRemote", func(t *testing.T) {
+		remote := tower.Instance{TowerID: primitive.NewObjectID().Hex(), Name: testTowerName, Role: tower.RoleBackup, CreatedBy: "core"}
+		require.NoError(t, tower.SaveRemote(ctx, &remote))
+
+		// The new record replaces the old one, also if the towers swap roles
+		for _, updated := range []tower.Instance{
+			{TowerID: remote.TowerID, Name: "new name", Role: tower.RoleBackup, CreatedBy: "core"},
+			{TowerID: remote.TowerID, Name: "new name", Role: tower.RoleCore},
+		} {
+			require.NoError(t, tower.SaveRemote(ctx, &updated))
+
+			saved, err := tower.GetTowerByID(ctx, remote.TowerID)
+			require.NoError(t, err)
+			assert.Equal(t, updated, saved)
+			assert.Equal(t, remote.DbID, saved.DbID)
+		}
+
+		local := &tower.Instance{TowerID: primitive.NewObjectID().Hex(), Name: testTowerName, Role: tower.RoleCore, IsThisTower: true}
+		require.NoError(t, tower.SaveTower(ctx, local))
+		assert.ErrorIs(t, tower.SaveRemote(ctx, &tower.Instance{TowerID: local.TowerID, Name: "copy", Role: tower.RoleBackup}), tower.ErrSameTowerID)
+	})
 }
 
 func TestTower_RoleChecks(t *testing.T) {

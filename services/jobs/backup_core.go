@@ -8,7 +8,6 @@ import (
 	"time"
 
 	token_model "github.com/ethanrous/weblens/models/auth"
-	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	history_model "github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
@@ -61,11 +60,8 @@ func BackupD(ctx context_mod.Z, interval time.Duration) {
 		}
 
 		for _, remote := range remotes {
-			if remote.Role != tower_model.RoleCore {
-				continue
-			} else if remote.Address == "" {
-				ctx.Log().Error().Stack().Err(wlerrors.Errorf("remote \"%s\" [%s] has no address", remote.Name, remote.TowerID)).Msgf("Skipping backup for remote \"%s\"", remote.Name)
-
+			// A core from before a reset has no key
+			if remote.Role != tower_model.RoleCore || remote.OutgoingKey == "" {
 				continue
 			}
 
@@ -273,11 +269,11 @@ func applyBackup(ctx context_service.AppContext, tsk *task.Task, meta job.Backup
 	ctx.Log().Trace().Msgf("Got %d towers from core", len(backupResponse.Instances))
 	// Write new towers to db
 	for _, serverInfo := range backupResponse.Instances {
-		// Check if we already have this tower
-		_, err := tower_model.GetBackupTowerByID(tsk.Ctx, serverInfo.ID, meta.Core.TowerID)
+		// Check if we already have this tower. The backup server itself is one of them.
+		_, err := tower_model.GetTowerByID(tsk.Ctx, serverInfo.ID)
 		if err == nil {
 			continue
-		} else if !db.IsNotFound(err) {
+		} else if !wlerrors.Is(err, tower_model.ErrTowerNotFound) {
 			return err
 		}
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	client_model "github.com/ethanrous/weblens/models/client"
@@ -61,7 +62,8 @@ func connectToCores(c context.Context, _ config.Provider) error {
 	}
 
 	for _, remote := range remotes {
-		if remote.Role != tower_model.RoleCore {
+		// A core from before a reset has no key
+		if remote.Role != tower_model.RoleCore || remote.OutgoingKey == "" {
 			continue
 		}
 
@@ -117,6 +119,14 @@ func ConnectCore(c context.Context, core *tower_model.Instance) error {
 		activeRetry := retryInterval
 
 		for {
+			// A reset deletes the key of the core, which ends the connection
+			remotes, remotesErr := tower_model.GetRemotes(ctx)
+			if remotesErr == nil && !slices.ContainsFunc(remotes, func(r tower_model.Instance) bool {
+				return r.DbID == core.DbID && r.Address == core.Address && r.OutgoingKey == core.OutgoingKey
+			}) {
+				return
+			}
+
 			client, err = dial(ctx, dialer, *coreURL, authHeader, core)
 			if err != nil {
 				ctx.Log().Error().Msgf(
