@@ -24,6 +24,7 @@ import (
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlstructs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
@@ -194,163 +195,7 @@ func DoBackup(tsk *task.Task) {
 		)
 	})
 
-	tsk.SetTimeout(time.Now().Add(5 * time.Minute))
-
-	err = db.WithTransaction(ctx, func(txCtx context.Context) error {
-		appCtx, ok := context_service.FromContext(txCtx)
-		if !ok {
-			return wlerrors.New("Failed to cast context to AppContext")
-		}
-
-		appCtx.Log().Trace().Msgf("Got %d users from core", len(backupResponse.Users))
-		// Write new the users to db
-		for _, userInfo := range backupResponse.Users {
-			u := reshape.UserInfoArchiveToUser(userInfo)
-
-			_, err = user_model.GetUserByUsername(tsk.Ctx, u.Username)
-			if err == nil {
-				continue
-			}
-
-			u.CreatedBy = meta.Core.TowerID
-
-			err = user_model.SaveUser(tsk.Ctx, u)
-			if err != nil {
-				return err
-			}
-		}
-
-		appCtx.Log().Trace().Msgf("Got %d tokens from core", len(backupResponse.Tokens))
-		// Write new keys to db
-		for _, key := range backupResponse.Tokens {
-			token, err := reshape.TokenInfoToToken(tsk.Ctx, key)
-			if err != nil {
-				return err
-			}
-
-			// Check if token already exists
-			_, err = token_model.GetTokenByID(tsk.Ctx, token.ID)
-			if err != nil {
-				if wlerrors.Is(err, token_model.ErrTokenNotFound) {
-					continue
-				}
-
-				return err
-			}
-
-			err = token_model.SaveToken(tsk.Ctx, token)
-			if err != nil {
-				return err
-			}
-		}
-
-		appCtx.Log().Trace().Msgf("Got %d towers from core", len(backupResponse.Instances))
-		// Write new towers to db
-		for _, serverInfo := range backupResponse.Instances {
-			// Check if we already have this tower
-			_, err := tower_model.GetBackupTowerByID(tsk.Ctx, serverInfo.ID, meta.Core.TowerID)
-			if err == nil {
-				continue
-			} else if !db.IsNotFound(err) {
-				return err
-			}
-
-			instance := reshape.TowerInfoToTower(serverInfo)
-			instance.CreatedBy = meta.Core.TowerID
-
-			err = tower_model.SaveTower(tsk.Ctx, instance)
-			if err != nil {
-				return err
-			}
-		}
-
-		appCtx.Log().Trace().Msgf("Got %d actions from core", len(backupResponse.FileHistory))
-
-		actions := make([]history_model.FileAction, 0, len(backupResponse.FileHistory))
-
-		for _, action := range backupResponse.FileHistory {
-			newAction := reshape.FileActionInfoToFileAction(action)
-			newAction.TowerID = meta.Core.TowerID
-			actions = append(actions, newAction)
-		}
-
-		// Sort lifetimes so that files created or moved most recently are updated last.
-		// This is to make sure parent directories are created before their children
-		slices.SortFunc(actions, history_model.ActionSorter)
-
-		remoteDataDir, err := appCtx.FileService.InitBackupDirectory(tsk.Ctx, meta.Core)
-		if err != nil {
-			return err
-		}
-
-		// Create a task pool to keep track of copy file tasks,
-		// and set it as a child of the main backup task (this task)
-		pool, err := appCtx.TaskService.NewTaskPool(true, tsk)
-		if err != nil {
-			return err
-		}
-
-		tsk.SetChildTaskPool(pool)
-
-		var errs []error
-		for _, a := range actions {
-			errs = append(errs, handleFileAction(appCtx, a, meta.Core))
-		}
-
-		// The next backup does not get stored actions again, so they are stored after they are applied, and the oldest first
-		err = history.SaveActions(tsk.Ctx, actions)
-		if err != nil {
-			return err
-		}
-
-		// The copy tasks run at the same time, so they cannot share the session of the transaction
-		errs = append(errs, copyMissingFiles(ctx, meta.Core, tsk, pool))
-
-		tsk.Log().Debug().Func(func(e *zerolog.Event) { e.Msgf("Waiting for %d copy file tasks", pool.Status().Total) })
-
-		// Wait for all copy file tasks to finish
-		pool.SignalAllQueued()
-		pool.Wait(true, tsk)
-
-		if len(pool.Errors()) != 0 {
-			errs = append(errs, wlerrors.Errorf("%d of %d backup file copies have failed", len(pool.Errors()), pool.Status().Total))
-		}
-
-		err = errors.Join(errs...)
-		if err != nil {
-			return err
-		}
-
-		_, err = remoteDataDir.LoadStat()
-		if err != nil {
-			return err
-		}
-
-		err = tower_model.SetLastBackup(tsk.Ctx, meta.Core.TowerID, time.Now(), remoteDataDir.Size())
-		if err != nil {
-			return err
-		}
-
-		r := tsk.GetResult()
-		r["backupSize"] = remoteDataDir.Size()
-		r["totalTime"] = tsk.ExeTime()
-		r["complete"] = true
-
-		notif := notify.NewTaskNotification(
-			tsk,
-			websocket_mod.BackupCompleteEvent,
-			r,
-		)
-		appCtx.Notify(ctx, notif)
-
-		// The core is not subscribed to this task, so it gets the event directly
-		err = appCtx.ClientService.GetClientByTowerID(meta.Core.TowerID).Send(notif)
-		if err != nil {
-			tsk.Log().Warn().Stack().Err(err).Msg("Failed to tell the core that its backup is complete")
-		}
-
-		return nil
-	})
+	err = applyBackup(ctx, tsk, meta, backupResponse)
 	if err != nil {
 		tsk.Fail(err)
 
@@ -358,6 +203,157 @@ func DoBackup(tsk *task.Task) {
 	}
 
 	tsk.Success()
+}
+
+// applyBackup stores the data from the core and brings the files on disk in line with it.
+func applyBackup(ctx context_service.AppContext, tsk *task.Task, meta job.BackupMeta, backupResponse *wlstructs.BackupInfo) error {
+	ctx.Log().Trace().Msgf("Got %d users from core", len(backupResponse.Users))
+	// Write new the users to db
+	for _, userInfo := range backupResponse.Users {
+		u := reshape.UserInfoArchiveToUser(userInfo)
+
+		_, err := user_model.GetUserByUsername(tsk.Ctx, u.Username)
+		if err == nil {
+			continue
+		}
+
+		u.CreatedBy = meta.Core.TowerID
+
+		err = user_model.SaveUser(tsk.Ctx, u)
+		if err != nil {
+			return err
+		}
+	}
+
+	ctx.Log().Trace().Msgf("Got %d tokens from core", len(backupResponse.Tokens))
+	// Write new keys to db
+	for _, key := range backupResponse.Tokens {
+		token, err := reshape.TokenInfoToToken(tsk.Ctx, key)
+		if err != nil {
+			return err
+		}
+
+		// Check if token already exists
+		_, err = token_model.GetTokenByID(tsk.Ctx, token.ID)
+		if err != nil {
+			if wlerrors.Is(err, token_model.ErrTokenNotFound) {
+				continue
+			}
+
+			return err
+		}
+
+		err = token_model.SaveToken(tsk.Ctx, token)
+		if err != nil {
+			return err
+		}
+	}
+
+	ctx.Log().Trace().Msgf("Got %d towers from core", len(backupResponse.Instances))
+	// Write new towers to db
+	for _, serverInfo := range backupResponse.Instances {
+		// Check if we already have this tower
+		_, err := tower_model.GetBackupTowerByID(tsk.Ctx, serverInfo.ID, meta.Core.TowerID)
+		if err == nil {
+			continue
+		} else if !db.IsNotFound(err) {
+			return err
+		}
+
+		instance := reshape.TowerInfoToTower(serverInfo)
+		instance.CreatedBy = meta.Core.TowerID
+
+		err = tower_model.SaveTower(tsk.Ctx, instance)
+		if err != nil {
+			return err
+		}
+	}
+
+	ctx.Log().Trace().Msgf("Got %d actions from core", len(backupResponse.FileHistory))
+
+	actions := make([]history_model.FileAction, 0, len(backupResponse.FileHistory))
+
+	for _, action := range backupResponse.FileHistory {
+		newAction := reshape.FileActionInfoToFileAction(action)
+		newAction.TowerID = meta.Core.TowerID
+		actions = append(actions, newAction)
+	}
+
+	// Sort lifetimes so that files created or moved most recently are updated last.
+	// This is to make sure parent directories are created before their children
+	slices.SortFunc(actions, history_model.ActionSorter)
+
+	remoteDataDir, err := ctx.FileService.InitBackupDirectory(tsk.Ctx, meta.Core)
+	if err != nil {
+		return err
+	}
+
+	// Create a task pool to keep track of copy file tasks,
+	// and set it as a child of the main backup task (this task)
+	pool, err := ctx.TaskService.NewTaskPool(true, tsk)
+	if err != nil {
+		return err
+	}
+
+	tsk.SetChildTaskPool(pool)
+
+	var errs []error
+	for _, a := range actions {
+		errs = append(errs, handleFileAction(ctx, a, meta.Core))
+	}
+
+	// The next backup does not get stored actions again, so they are stored after they are applied, and the oldest first
+	err = history.SaveActions(tsk.Ctx, actions)
+	if err != nil {
+		return err
+	}
+
+	errs = append(errs, copyMissingFiles(ctx, meta.Core, tsk, pool))
+
+	tsk.Log().Debug().Func(func(e *zerolog.Event) { e.Msgf("Waiting for %d copy file tasks", pool.Status().Total) })
+
+	// Wait for all copy file tasks to finish
+	pool.SignalAllQueued()
+	pool.Wait(true, tsk)
+
+	if len(pool.Errors()) != 0 {
+		errs = append(errs, wlerrors.Errorf("%d of %d backup file copies have failed", len(pool.Errors()), pool.Status().Total))
+	}
+
+	err = errors.Join(errs...)
+	if err != nil {
+		return err
+	}
+
+	_, err = remoteDataDir.LoadStat()
+	if err != nil {
+		return err
+	}
+
+	err = tower_model.SetLastBackup(tsk.Ctx, meta.Core.TowerID, time.Now(), remoteDataDir.Size())
+	if err != nil {
+		return err
+	}
+
+	r := tsk.GetResult()
+	r["backupSize"] = remoteDataDir.Size()
+	r["totalTime"] = tsk.ExeTime()
+	r["complete"] = true
+
+	notif := notify.NewTaskNotification(
+		tsk,
+		websocket_mod.BackupCompleteEvent,
+		r,
+	)
+	ctx.Notify(ctx, notif)
+
+	// The core is not subscribed to this task, so it gets the event directly
+	err = ctx.ClientService.GetClientByTowerID(meta.Core.TowerID).Send(notif)
+	if err != nil {
+		tsk.Log().Warn().Stack().Err(err).Msg("Failed to tell the core that its backup is complete")
+	}
+
+	return nil
 }
 
 // handleFileAction repeats an action of the core on the files that are already on the backup.
@@ -489,9 +485,6 @@ func copyFileFromCore(ctx context_service.AppContext, a history_model.FileAction
 	tsk.SetCleanup(func(tsk *task.Task) {
 		// Zero if the copy failed
 		bytesCopied, _ := tsk.GetResult()["bytesCopied"].(int64)
-
-		// Extend the timeout of the main backup task every time a file copy finishes to make sure it doesn't timeout while waiting for large files to copy
-		callingTask.SetTimeout(time.Now().Add(time.Minute))
 
 		callingTask.AtomicSetResult(func(currentResult task.Result) task.Result {
 			currentBytesCopiedI, ok := currentResult["totalBytesCopied"]
