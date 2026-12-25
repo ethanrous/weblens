@@ -60,6 +60,32 @@ func TestGetRemotes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	// Fresh server should have no remotes
 	assert.Equal(t, 0, len(remotes))
+
+	t.Run("a basic user cannot refresh a tower over the websocket", func(t *testing.T) {
+		autoActivate := true
+		_, err := client.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
+			Username: "basicuser", Password: "TestPass123", FullName: "Basic User", AutoActivate: &autoActivate,
+		}).Execute()
+		require.NoError(t, err)
+
+		_, login, err := client.UsersAPI.LoginUser(t.Context()).LoginParams(openapi.LoginBody{Username: "basicuser", Password: "TestPass123"}).Execute()
+		require.NoError(t, err)
+
+		header := http.Header{"Cookie": login.Header.Values("Set-Cookie")}
+		conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", header)
+		require.NoError(t, err)
+
+		defer conn.Close() //nolint:errcheck
+
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+			Action: websocket_mod.RefreshTower, Content: websocket_mod.WsData{"towerID": coreSetup.ctx.LocalTowerID},
+		}))
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+		var res websocket_mod.WsResponseInfo
+		require.NoError(t, conn.ReadJSON(&res))
+		assert.NotEmpty(t, res.Error)
+	})
 }
 
 func TestEnableTraceLogging(t *testing.T) {

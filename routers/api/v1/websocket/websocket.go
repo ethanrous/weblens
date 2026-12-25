@@ -350,6 +350,10 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 		}
 	case websocket_mod.RefreshTower:
 		{
+			if !c.GetUser().IsAdmin() {
+				return wlerrors.New("only an admin can refresh a tower")
+			}
+
 			ctx.Log().Debug().Msgf("Received refresh tower request from web client %+v", msg)
 			towerInfo := reshape.GetTowerInfo(msg)
 
