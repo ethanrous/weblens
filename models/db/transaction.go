@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -45,6 +46,13 @@ func WithTransaction(ctx context.Context, fn func(ctx context.Context) error) er
 	}
 
 	defer session.EndSession(ctx)
+
+	// Other queries see the writes of the transaction only after its end
+	defer generations.Range(func(_, count any) bool {
+		count.(*atomic.Uint64).Add(1)
+
+		return true
+	})
 
 	l.Trace().CallerSkipFrame(1).Msg("Starting transaction")
 
