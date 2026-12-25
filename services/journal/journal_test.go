@@ -1,11 +1,13 @@
 package journal_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
@@ -167,7 +169,7 @@ func TestGetLatestPathByID(t *testing.T) {
 
 	now := time.Now()
 
-	// Create actions: file created, then moved
+	// Create actions: file created, then moved in the same millisecond
 	createPath := wlfs.BuildFilePath("USERS", "testuser/original.txt")
 	movePath := wlfs.BuildFilePath("USERS", "testuser/moved.txt")
 
@@ -181,7 +183,7 @@ func TestGetLatestPathByID(t *testing.T) {
 			EventID:    "event1",
 		}),
 		*createTestAction(t, testActionOptions{
-			Timestamp:       now.Add(time.Minute),
+			Timestamp:       now,
 			ActionType:      history.FileMove,
 			Filepath:        createPath,
 			DestinationPath: movePath,
@@ -213,4 +215,57 @@ func TestGetLatestPathByID(t *testing.T) {
 			t.Error("expected error for non-existent file, got nil")
 		}
 	})
+}
+
+func TestGetPastFileByID(t *testing.T) {
+	ctx := context.WithValue(db.SetupTestDB(t, history.FileHistoryCollectionKey), "towerID", "tower1") //nolint:revive
+
+	start := time.Now().Add(-time.Hour)
+	at := func(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
+	path := wlfs.BuildFilePath("USERS", "notes.txt")
+
+	// Four files have the same path, one after another
+	for _, action := range []testActionOptions{
+		{FileID: "first", Timestamp: at(0)},
+		{FileID: "first", Timestamp: at(5), ActionType: history.FileDelete},
+		{FileID: "second", Timestamp: at(10)},
+		{FileID: "second", Timestamp: at(15), ActionType: history.FileDelete},
+		{FileID: "third", Timestamp: at(20)},
+		{FileID: "third", Timestamp: at(20), ActionType: history.FileDelete},
+		{FileID: "fourth", Timestamp: at(25)},
+	} {
+		action.Filepath = path
+		action.ContentID = action.FileID
+		action.TowerID = "tower1"
+
+		require.NoError(t, history.SaveAction(ctx, createTestAction(t, action)))
+	}
+
+	for _, tt := range []struct {
+		name          string
+		fileID        string
+		minutes       int
+		wantContentID string
+	}{
+		{"file that was at the path before", "fourth", 12, "second"},
+		{"file that was at the path of a deleted file", "second", 2, "first"},
+		{"no file at the path", "fourth", 17, ""},
+		{"file that was deleted in the millisecond it arrived in", "third", 22, ""},
+		{"no file at the path after that", "fourth", 22, ""},
+		{"deleted file", "first", 7, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pastFile, err := journal.GetPastFileByID(ctx, tt.fileID, at(tt.minutes))
+			if tt.wantContentID == "" {
+				require.ErrorIs(t, err, file_model.ErrFileNotFound)
+				assert.NotContains(t, err.Error(), path.Filename())
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, path, pastFile.GetPortablePath())
+			assert.Equal(t, tt.wantContentID, pastFile.GetContentID())
+		})
+	}
 }

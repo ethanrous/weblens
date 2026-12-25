@@ -306,7 +306,7 @@ func GetFolderHistory(ctx context_service.RequestContext) {
 
 		// Compute the live parent ID for the action's relevant path by looking up the latest action at the parent path.
 		// We want to give context to the client about where the parent file might be right now, so we can navigate to it.
-		parentPath := a.GetRelevantPath().Dir()
+		parentPath := a.GetDestinationPath().Dir()
 		if cachedParentID, ok := activeParentPathMap[parentPath]; ok {
 			liveParentID = cachedParentID
 		} else {

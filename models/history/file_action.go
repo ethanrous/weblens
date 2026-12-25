@@ -20,6 +20,9 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+// newestFirst sorts actions. The actions of one event have the same time, and their IDs have the order in which they were made.
+var newestFirst = bson.D{{Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}}
+
 // FileActionType represents the type of action performed on a file.
 type FileActionType = string
 
@@ -250,24 +253,6 @@ func (fa *FileAction) GetDestinationPath() wlfs.Filepath {
 	return fa.DestinationPath
 }
 
-// GetRelevantPath returns the relevant path of the file action.
-// If the action type is FileDelete, it returns the origin path;
-// otherwise, it returns the destination path.
-func (fa *FileAction) GetRelevantPath() wlfs.Filepath {
-	switch fa.ActionType {
-	case FileCreate:
-		return fa.Filepath
-	case FileMove:
-		return fa.DestinationPath
-	case FileDelete:
-		return fa.OriginPath
-	case FileRestore:
-		return fa.Filepath
-	default:
-		return wlfs.Filepath{}
-	}
-}
-
 // GetActionType returns the action type of the file action.
 func (fa *FileAction) GetActionType() FileActionType {
 	return fa.ActionType
@@ -341,18 +326,6 @@ func SaveActions(ctx context.Context, actions []FileAction) error {
 	return nil
 }
 
-// ActionSorter sorts two FileActions based on their timestamps.
-// If the timestamps are equal, it sorts by the path length.
-func ActionSorter(a, b FileAction) int {
-	timeDiff := a.GetTimestamp().Sub(b.GetTimestamp())
-	if timeDiff != 0 {
-		return int(timeDiff)
-	}
-
-	// If the creation time is the same, sort by the path length. This is to ensure parent directories are created before their children.
-	return len(a.GetRelevantPath().RelPath) - len(b.GetRelevantPath().RelPath)
-}
-
 // GetActionsByTowerID retrieves all FileActions associated with a specific towerID from the database.
 // It returns a slice of FileActions and an error if the operation fails.
 //
@@ -398,7 +371,7 @@ func GetActionAtFilepath(ctx context.Context, filepath wlfs.Filepath) (*FileActi
 	filter := bson.M{"$or": bson.A{bson.M{"filepath": filepath.ToPortable()}, bson.M{"destinationPath": filepath.ToPortable()}}}
 	action := &FileAction{}
 
-	err = col.FindOne(ctx, filter, options.FindOne().SetSort(bson.M{"timestamp": -1})).Decode(action)
+	err = col.FindOne(ctx, filter, options.FindOne().SetSort(newestFirst)).Decode(action)
 	if err != nil {
 		return nil, db.WrapError(err, "GetActionAtFilepath looking for %s", filepath)
 	}
@@ -415,7 +388,7 @@ func GetLastActionByFileIDBefore(ctx context.Context, fileID string, ts time.Tim
 
 	filter := bson.M{"fileID": fileID, "timestamp": bson.M{"$lte": ts}}
 
-	err = col.FindOne(ctx, filter, options.FindOne().SetSort(bson.M{"timestamp": -1})).Decode(&action)
+	err = col.FindOne(ctx, filter, options.FindOne().SetSort(newestFirst)).Decode(&action)
 	if err != nil {
 		return action, db.WrapError(err, "GetLastActionByFileIDBefore looking for fileID %s before %s", fileID, ts)
 	}
@@ -427,7 +400,7 @@ func GetLastActionByFileIDBefore(ctx context.Context, fileID string, ts time.Tim
 // It returns the actions without those on files whose upload did not end.
 func FillContent(ctx context.Context, actions ...*FileAction) ([]*FileAction, error) {
 	incomplete := func(action *FileAction) bool {
-		return action.ContentID == "" && !action.GetRelevantPath().IsDir()
+		return action.ContentID == "" && !action.GetDestinationPath().IsDir()
 	}
 
 	fileIDs := wlslices.FilterMap(actions, func(action *FileAction) (string, bool) { return action.FileID, incomplete(action) })
@@ -536,7 +509,7 @@ func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Ti
 		filter["actionType"] = bson.M{"$in": o.ActionTypes}
 	}
 
-	mongoOpts := options.Find().SetSort(bson.M{"timestamp": -1})
+	mongoOpts := options.Find().SetSort(newestFirst)
 
 	cursor, err := col.Find(ctx, filter, mongoOpts)
 	if err != nil {
@@ -569,7 +542,7 @@ func GetActionsPage(ctx context.Context, pageSize, pageNum int, _ string) ([]Fil
 		// 		Value: bson.D{{Key: "serverID", Value: serverID}},
 		// 	},
 		// },
-		bson.D{{Key: "$sort", Value: bson.D{{Key: "timestamp", Value: -1}, {Key: "_id", Value: -1}}}},
+		bson.D{{Key: "$sort", Value: newestFirst}},
 		bson.D{{Key: "$skip", Value: skip}},
 		bson.D{{Key: "$limit", Value: pageSize}},
 	}

@@ -290,8 +290,8 @@ func applyBackup(ctx context_service.AppContext, tsk *task.Task, meta job.Backup
 		newActions = append(newActions, a)
 	}
 
-	// If this is interrupted, the next backup continues at the time of the last stored action, so the oldest ones go first
-	slices.SortFunc(newActions, history_model.ActionSorter)
+	// The core sends the newest action first. If this is interrupted, the next backup continues at the time of the last stored action, so the oldest ones go first
+	slices.Reverse(newActions)
 
 	err := history_model.SaveActions(tsk.Ctx, newActions)
 	if err != nil {

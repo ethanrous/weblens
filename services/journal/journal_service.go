@@ -16,6 +16,21 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
+// getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
+func getPastActionAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (history.FileAction, error) {
+	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: false})
+	if err != nil {
+		return history.FileAction{}, err
+	}
+
+	// Actions are sorted newest first. A file that is moved or deleted leaves the path.
+	if len(actions) == 0 || !actions[0].IsCreateIsh() || actions[0].GetDestinationPath() != path {
+		return history.FileAction{}, wlerrors.WithStack(file_model.ErrFileNotFound)
+	}
+
+	return actions[0], nil
+}
+
 // getPastFileIDAtPath retrieves the file ID that existed at the given path at a specific point in time.
 // Returns the root alias for root paths, otherwise queries the journal to find the file ID.
 func getPastFileIDAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (string, error) {
@@ -24,18 +39,9 @@ func getPastFileIDAtPath(ctx context.Context, path wlfs.Filepath, time time.Time
 		return path.RootAlias, nil
 	}
 
-	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: false})
-	if err != nil {
-		return "", err
-	}
+	action, err := getPastActionAtPath(ctx, path, time)
 
-	for _, action := range actions {
-		if action.GetRelevantPath() == path {
-			return action.FileID, nil
-		}
-	}
-
-	return "", wlerrors.Errorf("no file found at path [%s] before time [%s]", path, time)
+	return action.FileID, err
 }
 
 // getPastFileChildren retrieves the children of a past file at a specific point in time.
@@ -57,9 +63,9 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 
 	for i := range actions {
 		action := &actions[i]
-		destPath := action.GetRelevantPath()
+		destPath := action.GetDestinationPath()
 
-		if destPath.Dir() == path && !newerPaths.Has(destPath) {
+		if action.IsCreateIsh() && destPath.Dir() == path && !newerPaths.Has(destPath) {
 			childActions = append(childActions, action)
 		}
 
@@ -74,7 +80,7 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 	children := make(map[wlfs.Filepath]*file_model.WeblensFileImpl)
 
 	for _, action := range childActions {
-		destPath := action.GetRelevantPath()
+		destPath := action.GetDestinationPath()
 
 		child := file_model.NewWeblensFile(file_model.NewFileOptions{
 			Path:         destPath,
@@ -114,25 +120,18 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 		// We have to check if there was a file at this *path* in the past, at the timestamp, but perhaps with a different ID. This is a bit of an edge case,
 		// but it can happen if a file was deleted and then a new file was created/moved/restored/etc at the same path.
 
-		// Get the latest action of the current file ID to find its current path, and then check if there was a different file at that path in the past.
-		currentFileLatestAction, err := history.GetLastActionByFileIDBefore(ctx, fileID, time.Now())
+		// Get the current path of the file ID, and then check if there was a different file at that path in the past.
+		latestPath, err := GetLatestPathByID(ctx, fileID)
 		if err != nil {
 			return nil, err
 		}
 
-		viewingPath := currentFileLatestAction.GetRelevantPath()
-
-		actions, err := history.GetActionsAtPathBefore(ctx, viewingPath, timestamp, history.GetActionsOptions{IncludeChildren: false})
+		lastActionInPast, err = getPastActionAtPath(ctx, latestPath, timestamp)
 		if err != nil {
 			return nil, err
 		}
-
-		if len(actions) == 0 {
-			return nil, wlerrors.Errorf("no actions found for path [%s] before time [%s]", viewingPath, timestamp)
-		}
-
-		// Choose the most recent action at that path before the timestamp, which should correspond to the file that existed at that path at that time.
-		lastActionInPast = actions[len(actions)-1]
+	} else if !lastActionInPast.IsCreateIsh() {
+		return nil, wlerrors.WithStack(file_model.ErrFileNotFound)
 	}
 
 	complete, err := history.FillContent(ctx, &lastActionInPast)
@@ -142,7 +141,7 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 		return nil, wlerrors.WithStack(file_model.ErrFileNotFound)
 	}
 
-	path := lastActionInPast.GetRelevantPath()
+	path := lastActionInPast.GetDestinationPath()
 
 	newFile := file_model.NewWeblensFile(file_model.NewFileOptions{
 		Path:         path,
@@ -219,42 +218,8 @@ func GetAllActionsByTowerID(ctx context.Context, towerID string) ([]*history.Fil
 }
 
 // GetLatestPathByID retrieves the most recent path where a file with the given ID was located.
-// Returns the destination path if available, otherwise falls back to the filepath field.
 func GetLatestPathByID(ctx context.Context, fileID string) (wlfs.Filepath, error) {
-	col, err := db.GetCollection[any](ctx, history.FileHistoryCollectionKey)
-	if err != nil {
-		return wlfs.Filepath{}, err
-	}
+	action, err := history.GetLastActionByFileIDBefore(ctx, fileID, time.Now())
 
-	pipe := bson.A{
-		bson.M{"$match": bson.M{"fileID": fileID}},
-		bson.M{"$sort": bson.M{"timestamp": -1}},
-		bson.M{"$limit": 1},
-		bson.M{"$project": bson.M{"destinationPath": 1, "filepath": 1}},
-	}
-
-	ret, err := col.Aggregate(ctx, pipe)
-	if err != nil {
-		return wlfs.Filepath{}, wlerrors.WithStack(err)
-	}
-
-	var result struct {
-		DestinationPath string `bson:"destinationPath"`
-		Filepath        string `bson:"filepath"`
-	}
-
-	if !ret.Next(ctx) {
-		return wlfs.Filepath{}, wlerrors.New("no results found")
-	}
-
-	err = ret.Decode(&result)
-	if err != nil {
-		return wlfs.Filepath{}, wlerrors.WithStack(err)
-	}
-
-	if result.DestinationPath != "" {
-		return wlfs.ParsePortable(result.DestinationPath)
-	}
-
-	return wlfs.ParsePortable(result.Filepath)
+	return action.GetDestinationPath(), err
 }
