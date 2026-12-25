@@ -99,9 +99,11 @@ const configuration = new Configuration();
 const apiInstance = new FilesApi(configuration);
 
 let searchPath: string; //Search path (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.autocompletePath(
-    searchPath
+    searchPath,
+    shareID
 );
 ```
 
@@ -110,6 +112,7 @@ const { status, data } = await apiInstance.autocompletePath(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **searchPath** | [**string**] | Search path | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
@@ -755,6 +758,7 @@ let regex: boolean; //Whether to treat the search term as a regex pattern (optio
 let tags: string; //Comma-separated list of tags to filter by (optional) (default to undefined)
 let tagJoinLogic: 'and' | 'or'; //Logic to combine multiple tags with, either \'and\' or \'or\' (optional) (default to 'or')
 let includeContent: boolean; //Include semantic content matches (optional) (default to true)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.searchFiles(
     search,
@@ -765,7 +769,8 @@ const { status, data } = await apiInstance.searchFiles(
     regex,
     tags,
     tagJoinLogic,
-    includeContent
+    includeContent,
+    shareID
 );
 ```
 
@@ -782,6 +787,7 @@ const { status, data } = await apiInstance.searchFiles(
 | **tags** | [**string**] | Comma-separated list of tags to filter by | (optional) defaults to undefined|
 | **tagJoinLogic** | [**&#39;and&#39; | &#39;or&#39;**]**Array<&#39;and&#39; &#124; &#39;or&#39;>** | Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39; | (optional) defaults to 'or'|
 | **includeContent** | [**boolean**] | Include semantic content matches | (optional) defaults to true|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
@@ -804,6 +810,7 @@ No authorization required
 |**200** | OK |  -  |
 |**400** | Bad Request |  -  |
 |**401** | Unauthorized |  -  |
+|**403** | Forbidden |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

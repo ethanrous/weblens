@@ -129,6 +129,12 @@ const docTemplate = `{
                         "name": "searchPath",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share ID",
+                        "name": "shareID",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -295,6 +301,12 @@ const docTemplate = `{
                         "description": "Include semantic content matches",
                         "name": "includeContent",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share ID",
+                        "name": "shareID",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -312,6 +324,9 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden"
                     },
                     "500": {
                         "description": "Internal Server Error"

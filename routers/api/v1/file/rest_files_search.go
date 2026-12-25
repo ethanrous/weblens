@@ -280,9 +280,11 @@ func mergeSearchResults(
 //	@Param		tags			query		string	false	"Comma-separated list of tags to filter by"
 //	@Param		tagJoinLogic	query		string	false	"Logic to combine multiple tags with, either 'and' or 'or'"	Enums(and, or)	default(or)
 //	@Param		includeContent	query		bool	false	"Include semantic content matches"						default(true)
+//	@Param		shareID			query		string	false	"Share ID"
 //	@Success	200				{array}		SearchResult
 //	@Failure	400
 //	@Failure	401
+//	@Failure	403
 //	@Failure	500
 //	@Router		/files/search [get]
 func SearchFiles(ctx context_service.RequestContext) {
@@ -302,7 +304,7 @@ func SearchFiles(ctx context_service.RequestContext) {
 		baseFolderID = ctx.Requester.HomeID
 	}
 
-	baseFolder, err := auth.RequireFileAccessOne(ctx, baseFolderID)
+	baseFolder, err := auth.RequireFileAccessOne(ctx, baseFolderID, share_model.SharePermissionView)
 	if err != nil {
 		return
 	}

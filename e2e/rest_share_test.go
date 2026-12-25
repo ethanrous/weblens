@@ -376,6 +376,20 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, shareID, shareInfo.GetShareID())
 	assert.Equal(t, folder.GetId(), shareInfo.GetFileID())
+
+	// An accessor without view permission cannot list the files by searching
+	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "accessor").Request(openapi.PermissionsParams{
+		CanView: openapi.PtrBool(false),
+	}).Execute()
+	require.NoError(t, err)
+
+	_, resp, err = accessorClient.FilesAPI.SearchFiles(t.Context()).Search("a").BaseFolderID(folder.GetId()).ShareID(shareID).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
+	_, resp, err = accessorClient.FilesAPI.AutocompletePath(t.Context()).SearchPath(folder.GetPortablePath()).ShareID(shareID).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
 
 func TestDeleteFileShare(t *testing.T) {
