@@ -153,7 +153,7 @@ export const useUploadStore = defineStore('upload', () => {
 
     function clearUploads() {
         for (const upload of uploads.value.values()) {
-            if (upload.endTime !== undefined && upload.status !== 'failed') {
+            if (upload.status === 'completed' || upload.status === 'failed') {
                 uploads.value.delete(upload.localUploadID!)
             }
         }
