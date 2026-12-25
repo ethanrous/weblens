@@ -767,6 +767,23 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
+	// The attacker can write to their own home, but it is outside the root of this upload.
+	uploadInfo, _, err = attackerClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
+		RootFolderID: openapi.PtrString(attackerUser.GetTrashID()),
+		ChunkSize:    openapi.PtrInt32(1024),
+	}).Execute()
+	require.NoError(t, err)
+
+	_, resp, _ = attackerClient.FilesAPI.AddFilesToUpload(t.Context(), uploadInfo.GetUploadID()).Request(openapi.NewFilesParams{
+		NewFiles: []openapi.NewFileParams{{
+			NewFileName:    openapi.PtrString("outside.txt"),
+			ParentFolderID: openapi.PtrString(attackerHomeID),
+			FileSize:       openapi.PtrInt32(10),
+		}},
+	}).Execute()
+	require.NotNil(t, resp)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
 	folderInfo, _, err := adminClient.FolderAPI.GetFolder(t.Context(), adminHomeID).Execute()
 	require.NoError(t, err)
 

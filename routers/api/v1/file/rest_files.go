@@ -1219,6 +1219,7 @@ func NewUploadTask(ctx context_service.RequestContext) {
 //	@Param		shareID		query		string						false	"Share ID"
 //	@Param		request		body		wlstructs.NewFilesParams	true	"New file params"
 //	@Success	201			{object}	wlstructs.FileIDArrayInfo	"FileIds"
+//	@Failure	400
 //	@Failure	401
 //	@Failure	404
 //	@Failure	409
@@ -1256,6 +1257,21 @@ func NewFileUpload(ctx context_service.RequestContext) {
 	parents, err := auth.RequireFileAccess(ctx, parentIDs, share_model.SharePermissionEdit)
 	if err != nil {
 		return
+	}
+
+	root, err := ctx.FileService.GetFileByID(ctx, uTask.GetMeta().(job.UploadFilesMeta).RootFolderID)
+	if err != nil {
+		ctx.Error(http.StatusNotFound, err)
+
+		return
+	}
+
+	for _, parent := range parents {
+		if !root.IsParentOf(parent) {
+			ctx.Error(http.StatusBadRequest, wlerrors.Errorf("folder [%s] is outside the root folder of the upload", parent.ID()))
+
+			return
+		}
 	}
 
 	var ids []string
