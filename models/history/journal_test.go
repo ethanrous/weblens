@@ -193,3 +193,60 @@ func TestDoesFileExistInHistory_NoMatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, action, "should return nil when no history exists")
 }
+
+func TestGetFileState(t *testing.T) {
+	path := func(relPath string) wlfs.Filepath { return wlfs.Filepath{RootAlias: "USERS", RelPath: relPath} }
+
+	create := func(minute int, fileID, to string) *history.FileAction {
+		return &history.FileAction{ActionType: history.FileCreate, Timestamp: time.Unix(int64(minute)*60, 0), FileID: fileID, Filepath: path(to)}
+	}
+
+	move := func(minute int, fileID, from, to string) *history.FileAction {
+		return &history.FileAction{ActionType: history.FileMove, Timestamp: time.Unix(int64(minute)*60, 0), FileID: fileID, OriginPath: path(from), DestinationPath: path(to)}
+	}
+
+	tests := []struct {
+		name    string
+		actions []*history.FileAction
+		files   []string
+		past    []string
+	}{
+		{
+			"newer file replaces a folder and its files",
+			[]*history.FileAction{create(1, "folder", "bob/notes/"), create(2, "child", "bob/notes/child"), create(3, "file", "bob/notes")},
+			[]string{"bob/", "bob/notes"},
+			[]string{"bob/notes/child"},
+		},
+		{
+			"folder with a newer file replaces a file",
+			[]*history.FileAction{create(1, "folder", "bob/notes/"), create(2, "file", "bob/notes"), create(3, "child", "bob/notes/child")},
+			[]string{"bob/", "bob/notes/", "bob/notes/child"},
+			[]string{},
+		},
+		{
+			"file that moves twice in one event",
+			[]*history.FileAction{move(2, "file", "bob/b", "bob/c"), move(2, "file", "bob/a", "bob/b"), create(1, "file", "bob/a")},
+			[]string{"bob/", "bob/c"},
+			[]string{"bob/b", "bob/a"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files, past := history.GetFileState(tt.actions)
+
+			filePaths := []string{}
+			for _, f := range files {
+				filePaths = append(filePaths, f.Path.RelPath)
+			}
+
+			pastPaths := []string{}
+			for _, p := range past {
+				pastPaths = append(pastPaths, p.Path.RelPath)
+			}
+
+			assert.Equal(t, tt.files, filePaths)
+			assert.Equal(t, tt.past, pastPaths)
+		})
+	}
+}

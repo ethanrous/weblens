@@ -1045,19 +1045,19 @@ func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.Weblens
 		wlog.FromContext(ctx).Warn().Msgf("Deleted folder [%s] has files that are not in the file tree, keeping them in [%s]", path, keptPath)
 	}
 
-	err = file.GetParent().RemoveChild(path.Filename())
+	return fs.forget(ctx, file)
+}
+
+// forget removes a file and its descendants from the tree.
+func (fs *ServiceImpl) forget(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	err := file.GetParent().RemoveChild(file.GetPortablePath().Filename())
 	if err != nil {
 		return err
 	}
 
-	for _, f := range files {
-		err = fs.removeFileByID(ctx, f.ID())
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		return fs.removeFileByID(ctx, f.ID())
+	})
 }
 
 // notifyResized recomputes the size of a folder and tells clients about it.

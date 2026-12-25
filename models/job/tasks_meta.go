@@ -9,6 +9,7 @@ import (
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	share_model "github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/task"
@@ -380,19 +381,18 @@ func (m LoadFilesystemMeta) Verify() error {
 	return nil
 }
 
-// BackupCoreFileMeta holds metadata for backup core file copying tasks.
+// BackupCoreFileMeta holds metadata for backup core file copying tasks. All files have the same content.
 type BackupCoreFileMeta struct {
-	CoreFileID string
-	File       *file_model.WeblensFileImpl
-	Core       tower.Instance
-	Filename   string
+	Core  tower.Instance
+	Files []history.FileState
 }
 
 // MetaString returns a JSON string representation of the backup core file metadata.
 func (m BackupCoreFileMeta) MetaString() string {
 	data := map[string]any{
-		"JobName":    CopyFileFromCoreTask,
-		"backupFile": m.File.ID(),
+		"JobName":   CopyFileFromCoreTask,
+		"coreID":    m.Core.TowerID,
+		"contentID": m.Files[0].ContentID,
 	}
 
 	bs, err := json.Marshal(data)
@@ -422,8 +422,8 @@ func (m BackupCoreFileMeta) Verify() error {
 		return wlerrors.New("no core id in backup core metadata")
 	}
 
-	if m.File == nil {
-		return wlerrors.New("no file in backup core metadata")
+	if len(m.Files) == 0 {
+		return wlerrors.New("no files in backup core metadata")
 	}
 
 	return nil

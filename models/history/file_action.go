@@ -197,6 +197,19 @@ func (fa *FileAction) MarshalBSON() ([]byte, error) {
 	return bson.Marshal((*actionAlias)(fa))
 }
 
+// FileActionKey identifies an action on every tower that stores it.
+type FileActionKey struct {
+	FileID          string
+	EventID         string
+	ActionType      FileActionType
+	DestinationPath wlfs.Filepath
+}
+
+// Key returns the key that identifies the action.
+func (fa *FileAction) Key() FileActionKey {
+	return FileActionKey{FileID: fa.FileID, EventID: fa.EventID, ActionType: fa.ActionType, DestinationPath: fa.DestinationPath}
+}
+
 // GetTimestamp returns the timestamp of the file action.
 func (fa *FileAction) GetTimestamp() time.Time {
 	return fa.Timestamp
@@ -336,27 +349,6 @@ func ActionSorter(a, b FileAction) int {
 
 	// If the creation time is the same, sort by the path length. This is to ensure parent directories are created before their children.
 	return len(a.GetRelevantPath().RelPath) - len(b.GetRelevantPath().RelPath)
-}
-
-// GetLatestActionByTowerID retrieves the latest FileAction from the database belinging to a specific towerID.
-// It returns the latest FileAction and an error if the operation fails.
-func GetLatestActionByTowerID(ctx context_mod.DatabaseContext, towerID string) (*FileAction, error) {
-	col, err := db.GetCollection[*FileAction](ctx, FileHistoryCollectionKey)
-	if err != nil {
-		return nil, err
-	}
-
-	filter := bson.M{"towerID": towerID}
-	opts := options.FindOne().SetSort(bson.M{"timestamp": -1}) // Sort by timestamp descending
-
-	action := &FileAction{}
-
-	err = col.FindOne(ctx, filter, opts).Decode(action)
-	if err != nil {
-		return nil, db.WrapError(err, "failed to GetLatestAction")
-	}
-
-	return action, nil
 }
 
 // GetActionsByTowerID retrieves all FileActions associated with a specific towerID from the database.
