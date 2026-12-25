@@ -242,20 +242,20 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 	})
 }
 
-// MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other moves into the folder.
+// MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other changes to the folder.
 func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
 	err := refuseUserDirectories(files...)
 	if err != nil {
 		return err
 	}
 
-	for _, file := range files {
-		if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
-			return wlerrors.Statusf(http.StatusBadRequest, "cannot move folder [%s] into itself", file.GetPortablePath())
-		}
-	}
-
 	return destFolder.WithLock(func() error {
+		for _, file := range files {
+			if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
+				return wlerrors.Statusf(http.StatusBadRequest, "cannot move folder [%s] into itself", file.GetPortablePath())
+			}
+		}
+
 		return db.WithTransaction(ctx, func(ctx context.Context) error {
 			return fs.moveFilesWithTransaction(ctx, files, destFolder)
 		})
@@ -353,34 +353,17 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 				return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", current.fileID, restoreTime)
 			}
 
-			filename := pastFile.GetPortablePath().Filename()
-
-			destPath, err := MakeUniqueChildName(current.parent.GetPortablePath(), filename, pastFile.IsDir())
+			restoredFile, restoreAction, err := fs.restoreFile(ctx, pastFile, current.parent)
 			if err != nil {
 				return err
 			}
 
-			if pastFile.IsDir() {
-				restoreDir, restoreAction, err := fs.restoreDirectory(ctx, pastFile, current.parent, destPath)
-				if err != nil {
-					return err
-				}
+			actions = append(actions, restoreAction)
+			restoredFiles = append(restoredFiles, restoredFile)
 
-				actions = append(actions, restoreAction)
-				restoredFiles = append(restoredFiles, restoreDir)
-
-				// Enqueue children for restoration
-				for _, child := range pastFile.GetChildren() {
-					queue = append(queue, restorePair{parent: restoreDir, fileID: child.ID()})
-				}
-			} else {
-				restoredFile, restoreAction, err := fs.restoreRegularFile(ctx, pastFile, current.parent, destPath)
-				if err != nil {
-					return err
-				}
-
-				actions = append(actions, restoreAction)
-				restoredFiles = append(restoredFiles, restoredFile)
+			// Enqueue children for restoration
+			for _, child := range pastFile.GetChildren() {
+				queue = append(queue, restorePair{parent: restoredFile, fileID: child.ID()})
 			}
 		}
 
@@ -1077,75 +1060,59 @@ func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service
 	return nil
 }
 
-// restoreDirectory creates a new directory in the destination for a past directory file.
-func (fs *ServiceImpl) restoreDirectory(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl, destPath file_system.Filepath) (restoreDir *file_model.WeblensFileImpl, action history.FileAction, err error) {
-	restoreDir, err = mkdir(destPath)
-	if err != nil {
-		return
+// restoreFile recreates a past file or folder in parent under a free name. Content is hard-linked from the RESTORE tree (or live USERS tree).
+func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl) (restored *file_model.WeblensFileImpl, action history.FileAction, err error) {
+	create := mkdir
+
+	if !pastFile.IsDir() {
+		contentID := pastFile.GetContentID()
+		if contentID == "" {
+			return nil, action, wlerrors.Errorf("cannot restore file [%s]: no content ID recorded in history", pastFile.ID())
+		}
+
+		// Finding the source can load other folders, so it comes before the lock.
+		sourcePath, err := fs.findRestoreSource(ctx, pastFile.ID(), contentID)
+		if err != nil {
+			return nil, action, wlerrors.Wrapf(err, "failed to find restore source for file [%s]", pastFile.ID())
+		}
+
+		create = func(destPath file_system.Filepath) (*file_model.WeblensFileImpl, error) {
+			err := os.Link(sourcePath, destPath.ToAbsolute())
+			if err != nil {
+				return nil, wlerrors.Wrapf(err, "failed to hard-link restore content from [%s] to [%s]", sourcePath, destPath.ToAbsolute())
+			}
+
+			return file_model.NewWeblensFile(file_model.NewFileOptions{Path: destPath, ContentID: contentID, Size: pastFile.Size()}), nil
+		}
 	}
 
-	err = restoreDir.SetParent(parent)
-	if err != nil {
-		return
-	}
+	err = parent.WithLock(func() error {
+		destPath, err := MakeUniqueChildName(parent.GetPortablePath(), pastFile.GetPortablePath().Filename(), pastFile.IsDir())
+		if err != nil {
+			return err
+		}
 
-	err = parent.AddChild(restoreDir)
-	if err != nil {
-		return
-	}
+		restored, err = create(destPath)
+		if err != nil {
+			return err
+		}
 
-	action = history.NewRestoreAction(ctx, restoreDir, pastFile.ID())
+		err = restored.SetParent(parent)
+		if err != nil {
+			return err
+		}
 
-	err = fs.AddFile(ctx, restoreDir)
-	if err != nil {
-		return
-	}
+		err = parent.AddChild(restored)
+		if err != nil {
+			return err
+		}
 
-	return
-}
+		action = history.NewRestoreAction(ctx, restored, pastFile.ID())
 
-// restoreRegularFile hard-links content from the RESTORE tree (or live USERS tree) into the destination.
-func (fs *ServiceImpl) restoreRegularFile(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl, destPath file_system.Filepath) (restoreFile *file_model.WeblensFileImpl, action history.FileAction, err error) {
-	contentID := pastFile.GetContentID()
-	if contentID == "" {
-		return nil, action, wlerrors.Errorf("cannot restore file [%s]: no content ID recorded in history", pastFile.ID())
-	}
-
-	sourcePath, err := fs.findRestoreSource(ctx, pastFile.ID(), contentID)
-	if err != nil {
-		return nil, action, wlerrors.Wrapf(err, "failed to find restore source for file [%s]", pastFile.ID())
-	}
-
-	restoreFile = file_model.NewWeblensFile(file_model.NewFileOptions{
-		Path:      destPath,
-		ContentID: contentID,
-		Size:      pastFile.Size(),
+		return fs.AddFile(ctx, restored)
 	})
 
-	err = restoreFile.SetParent(parent)
-	if err != nil {
-		return nil, action, err
-	}
-
-	err = parent.AddChild(restoreFile)
-	if err != nil {
-		return nil, action, err
-	}
-
-	// Hard-link the content from the source to the new destination
-	err = os.Link(sourcePath, destPath.ToAbsolute())
-	if err != nil {
-		return nil, action, wlerrors.Wrapf(err, "failed to hard-link restore content from [%s] to [%s]", sourcePath, destPath.ToAbsolute())
-	}
-
-	action = history.NewRestoreAction(ctx, restoreFile, pastFile.ID())
-
-	err = fs.AddFile(ctx, restoreFile)
-	if err != nil {
-		return nil, action, err
-	}
-
-	return restoreFile, action, nil
+	return restored, action, err
 }
 
 // findRestoreSource locates the content for a file being restored,

@@ -129,7 +129,7 @@ type WeblensFileImpl struct {
 	// It can be taken while holding childLock, but not the other way around.
 	updateLock sync.RWMutex
 
-	// Lock to atomize long file events. Do not load or lock another file while holding it.
+	// Lock to atomize long file events. Take it before childLock, and do not load or lock another file while holding it.
 	fileLock sync.Mutex
 
 	// If childrenMap has every file that this directory has on disk
@@ -579,8 +579,11 @@ func (f *WeblensFileImpl) RemoveChild(child string) error {
 	return nil
 }
 
-// RenameChild renames a child on disk and in memory. An error means nothing changed.
+// RenameChild renames a child on disk and in memory. An error means nothing changed. It takes the file lock of f.
 func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) error {
+	f.fileLock.Lock()
+	defer f.fileLock.Unlock()
+
 	f.childLock.Lock()
 	defer f.childLock.Unlock()
 
