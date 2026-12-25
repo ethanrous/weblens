@@ -462,31 +462,9 @@ func (fs *ServiceImpl) GetZip(ctx context.Context, id string) (*file_model.Weble
 	return f, err
 }
 
-// DeleteZips permanently deletes zip files from the takeout cache
+// DeleteZips permanently deletes all finished zip files from the takeout cache.
 func (fs *ServiceImpl) DeleteZips(ctx context.Context) error {
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.WithStack(context_service.ErrNoContext)
-	}
-
-	zipFolder, err := fs.GetFileByFilepath(ctx, file_model.ZipsDirPath)
-	if err != nil {
-		return err
-	}
-
-	children, err := fs.GetChildren(ctx, zipFolder)
-	if err != nil {
-		return err
-	}
-
-	appCtx.Log().Debug().Msgf("Deleting [%d] zip files from takeout cache", len(children))
-
-	err = fs.DeleteFiles(ctx, children...)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return fs.DeleteZipsWithPrefix(ctx, "")
 }
 
 // DeleteZipsWithPrefix permanently deletes the zip files whose name starts with prefix from the takeout cache.
