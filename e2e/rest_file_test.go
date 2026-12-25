@@ -575,14 +575,18 @@ func TestDownloadFile(t *testing.T) {
 	imgBytes, err := os.ReadFile(imgPath)
 	require.NoError(t, err)
 
-	// Upload in two chunks. A chunk that is out of bounds, empty or not as long as its range is rejected and does not affect the upload.
-	size, half := len(imgBytes), len(imgBytes)/2
+	// A chunk that is out of bounds, empty or not as long as its range is rejected and does not affect the upload.
+	// A client that gets no response sends the same bytes again in smaller chunks, so chunks can repeat or overlap.
+	size, half, quarter := len(imgBytes), len(imgBytes)/2, len(imgBytes)/4
 	for _, c := range []struct{ start, end, sendUntil, wantStatus int }{
 		{0, size, size, http.StatusRequestedRangeNotSatisfiable},
 		{0, half - 1, 0, http.StatusBadRequest},
 		{0, half - 1, size, http.StatusBadRequest},
+		{half, size - 1, size, http.StatusRequestedRangeNotSatisfiable},
 		{0, half - 1, half, http.StatusOK},
-		{half, size - 1, size, http.StatusOK},
+		{0, quarter - 1, quarter, http.StatusOK},
+		{quarter, half + quarter - 1, half + quarter, http.StatusOK},
+		{half + quarter, size - 1, size, http.StatusOK},
 	} {
 		chunkPath := filepath.Join(t.TempDir(), "chunk")
 		require.NoError(t, os.WriteFile(chunkPath, imgBytes[c.start:c.sendUntil], 0o600))

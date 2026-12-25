@@ -1187,12 +1187,12 @@ func NewUploadTask(ctx context_service.RequestContext) {
 	}
 
 	meta := job.UploadFilesMeta{
-		ChunkStream:  make(chan job.FileChunk, chunkChanSize),
-		FileIDs:      set.New[string](),
-		RootFolderID: upInfo.RootFolderID,
-		ChunkSize:    upInfo.ChunkSize,
-		User:         ctx.Requester, // The user who is starting the upload
-		Share:        ctx.Share,
+		ChunkStream:   make(chan job.FileChunk, chunkChanSize),
+		BytesReceived: map[string]int64{},
+		RootFolderID:  upInfo.RootFolderID,
+		ChunkSize:     upInfo.ChunkSize,
+		User:          ctx.Requester, // The user who is starting the upload
+		Share:         ctx.Share,
 	}
 
 	t, err := ctx.TaskService.DispatchJob(ctx, job.UploadFilesTask, meta, nil)
@@ -1291,7 +1291,7 @@ func NewFileUpload(ctx context_service.RequestContext) {
 						return err
 					}
 
-					uploadMeta.FileIDs.Add(newF.ID())
+					uploadMeta.BytesReceived[newF.ID()] = 0
 
 					uploadMeta.ChunkStream <- job.FileChunk{NewFile: newF, Total: newFInfo.FileSize}
 				}
@@ -1377,7 +1377,7 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 	fileID := ctx.Path("fileID")
 
 	err := t.Manipulate(func(meta task.Metadata) error {
-		if !meta.(job.UploadFilesMeta).FileIDs.Has(fileID) {
+		if _, ok := meta.(job.UploadFilesMeta).BytesReceived[fileID]; !ok {
 			return wlerrors.Errorf("file [%s] is not part of upload [%s]", fileID, uploadID)
 		}
 
@@ -1417,13 +1417,24 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 
 	err = t.Manipulate(
 		func(meta task.Metadata) error {
-			meta.(job.UploadFilesMeta).ChunkStream <- job.FileChunk{FileID: fileID, Chunk: chunk, Start: start, End: end, Total: total}
+			uploadMeta := meta.(job.UploadFilesMeta)
+
+			received := uploadMeta.BytesReceived[fileID]
+			if start > received {
+				return wlerrors.Errorf("chunk starts at byte %d, but only %d bytes were received", start, received)
+			}
+
+			// A retried chunk can start before the end of the bytes that were received.
+			chunk = chunk[min(received-start, int64(len(chunk))):]
+
+			uploadMeta.BytesReceived[fileID] += int64(len(chunk))
+			uploadMeta.ChunkStream <- job.FileChunk{FileID: fileID, Chunk: chunk, Total: total}
 
 			return nil
 		},
 	)
 	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "Failed to add chunk to upload task"))
+		ctx.Error(http.StatusRequestedRangeNotSatisfiable, wlerrors.Wrap(err, "Failed to add chunk to upload task"))
 
 		return
 	}
