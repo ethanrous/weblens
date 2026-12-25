@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
@@ -125,6 +126,34 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "test-file", fileContent)
 	require.NoError(t, err)
 
+	// Cached zips are not user files, so clearing them must not reach the backup
+	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+	clearZips := func() []os.DirEntry {
+		_, err := client.FilesAPI.ClearZipCache(t.Context()).Execute()
+		require.NoError(t, err)
+
+		zips, err := os.ReadDir(file.ZipsDirPath.ToAbsolute())
+		require.NoError(t, err)
+
+		return zips
+	}
+
+	// A zip from before a restart is on disk, but not in the file tree
+	require.NoError(t, os.WriteFile(file.ZipsDirPath.Child("old.zip", false).ToAbsolute(), []byte("zip"), 0o600))
+	assert.Empty(t, clearZips())
+
+	// A zip without a takeout record is still being written, so it is kept
+	_, err = coreSetup.ctx.FileService.NewZip(coreSetup.ctx, "running.zip", nil)
+	require.NoError(t, err)
+
+	takeout, _, err := client.FilesAPI.CreateTakeout(t.Context()).Request(openapi.FilesListParams{FileIDs: []string{folder.ID()}}).Execute()
+	require.NoError(t, err)
+	coreSetup.ctx.TaskService.GetTask(takeout.GetTaskID()).Wait()
+
+	zips := clearZips()
+	require.Len(t, zips, 1)
+	assert.Equal(t, "running.zip", zips[0].Name())
+
 	// Launch the backup task on the backup server
 	launchBackupAndWait(t, backupSetup)
 
@@ -139,8 +168,6 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	}
 
 	// Verify that the core server knows when it was last backed up
-	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
-
 	assert.Eventually(t, func() bool {
 		core, _, coreErr := client.TowersAPI.GetServerInfo(t.Context()).Execute()
 		remotes, _, remotesErr := client.TowersAPI.GetRemotes(t.Context()).Execute()
