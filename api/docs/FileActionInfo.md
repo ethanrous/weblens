@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 **ActionType** | **string** |  | 
 **ContentID** | Pointer to **string** |  | [optional] 
 **DestinationPath** | Pointer to **string** |  | [optional] 
+**Doer** | Pointer to **string** | Only set in responses for admins | [optional] 
 **EventID** | **string** |  | 
 **FileID** | **string** |  | 
 **Filepath** | Pointer to **string** |  | [optional] 
@@ -104,6 +105,31 @@ SetDestinationPath sets DestinationPath field to given value.
 `func (o *FileActionInfo) HasDestinationPath() bool`
 
 HasDestinationPath returns a boolean if a field has been set.
+
+### GetDoer
+
+`func (o *FileActionInfo) GetDoer() string`
+
+GetDoer returns the Doer field if non-nil, zero value otherwise.
+
+### GetDoerOk
+
+`func (o *FileActionInfo) GetDoerOk() (*string, bool)`
+
+GetDoerOk returns a tuple with the Doer field if it's non-nil, zero value otherwise
+and a boolean to check if the value has been set.
+
+### SetDoer
+
+`func (o *FileActionInfo) SetDoer(v string)`
+
+SetDoer sets Doer field to given value.
+
+### HasDoer
+
+`func (o *FileActionInfo) HasDoer() bool`
+
+HasDoer returns a boolean if a field has been set.
 
 ### GetEventID
 

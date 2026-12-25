@@ -129,6 +129,13 @@ func TestBackupFiles(t *testing.T) {
 			copiedFileContent, err := createdFile.ReadAll()
 			assert.NoError(t, err)
 			assert.Equal(t, string(content), string(copiedFileContent))
+
+			coreAction, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, createdFile.ID(), time.Now())
+			require.NoError(t, err)
+
+			backupAction, err := history.GetLastActionByFileIDBefore(backupSetup.ctx, createdFile.ID(), time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, coreAction.Doer, backupAction.Doer)
 		}
 	}
 }

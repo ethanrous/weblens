@@ -106,9 +106,9 @@ func DoFullBackup(ctx ctxservice.RequestContext) {
 //	@Summary	Get a page of file actions
 //	@Tags		Towers
 //	@Produce	json
-//	@Param		page		query	int					false	"Page number"
-//	@Param		pageSize	query	int					false	"Number of items per page"
-//	@Success	200			{array}	history.FileAction	"File Actions"
+//	@Param		page		query	int							false	"Page number"
+//	@Param		pageSize	query	int							false	"Number of items per page"
+//	@Success	200			{array}	wlstructs.FileActionInfo	"File Actions"
 //	@Failure	400
 //	@Failure	404
 //	@Failure	500
@@ -137,7 +137,7 @@ func GetPagedHistoryActions(ctx ctxservice.RequestContext) {
 
 	actionInfos := make([]wlstructs.FileActionInfo, 0, len(actions))
 	for _, action := range actions {
-		actionInfos = append(actionInfos, reshape.FileActionToFileActionInfo(action, ""))
+		actionInfos = append(actionInfos, reshape.FileActionToAdminFileActionInfo(action))
 	}
 
 	ctx.JSON(http.StatusOK, actionInfos)

@@ -2643,7 +2643,7 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/history.FileAction"
+                                "$ref": "#/definitions/FileActionInfo"
                             }
                         }
                     },
@@ -3809,6 +3809,10 @@
                 "destinationPath": {
                     "type": "string"
                 },
+                "doer": {
+                    "description": "Only set in responses for admins",
+                    "type": "string"
+                },
                 "eventID": {
                     "type": "string"
                 },
@@ -4771,82 +4775,6 @@
                     "type": "string"
                 },
                 "updated": {
-                    "type": "string"
-                }
-            }
-        },
-        "history.FileAction": {
-            "type": "object",
-            "properties": {
-                "actionType": {
-                    "$ref": "#/definitions/history.FileActionType"
-                },
-                "contentID": {
-                    "type": "string"
-                },
-                "destinationPath": {
-                    "$ref": "#/definitions/wlfs.Filepath"
-                },
-                "doer": {
-                    "description": "The user or system that performed the action",
-                    "type": "string"
-                },
-                "eventID": {
-                    "type": "string"
-                },
-                "fileID": {
-                    "type": "string"
-                },
-                "filepath": {
-                    "$ref": "#/definitions/wlfs.Filepath"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "oldFileID": {
-                    "description": "Used for restore actions to reference the file being restored",
-                    "type": "string"
-                },
-                "originPath": {
-                    "$ref": "#/definitions/wlfs.Filepath"
-                },
-                "size": {
-                    "type": "integer"
-                },
-                "timestamp": {
-                    "type": "string"
-                },
-                "towerID": {
-                    "type": "string"
-                }
-            }
-        },
-        "history.FileActionType": {
-            "type": "string",
-            "enum": [
-                "fileCreate",
-                "fileMove",
-                "fileSizeChange",
-                "backup",
-                "fileDelete",
-                "fileRestore"
-            ],
-            "x-enum-varnames": [
-                "FileCreate",
-                "FileMove",
-                "FileSizeChange",
-                "Backup",
-                "FileDelete",
-                "FileRestore"
-            ]
-        },
-        "wlfs.Filepath": {
-            "type": "object",
-            "properties": {
-                "relPath": {
-                    "type": "string"
-                },
-                "rootAlias": {
                     "type": "string"
                 }
             }

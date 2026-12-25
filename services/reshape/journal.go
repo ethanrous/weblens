@@ -25,6 +25,14 @@ func FileActionToFileActionInfo(fa history.FileAction, liveParentID string) wlst
 	}
 }
 
+// FileActionToAdminFileActionInfo also includes the user who did the action, for responses that only admins can read.
+func FileActionToAdminFileActionInfo(fa history.FileAction) wlstructs.FileActionInfo {
+	info := FileActionToFileActionInfo(fa, "")
+	info.Doer = fa.Doer
+
+	return info
+}
+
 // FileActionInfoToFileAction converts a FileActionInfo from the API to a FileAction.
 func FileActionInfoToFileAction(info wlstructs.FileActionInfo) history.FileAction {
 	filepath, _ := wlfs.ParsePortable(info.Filepath)
@@ -42,5 +50,6 @@ func FileActionInfoToFileAction(info wlstructs.FileActionInfo) history.FileActio
 		Timestamp:       time.UnixMilli(info.Timestamp),
 		TowerID:         info.TowerID,
 		ContentID:       info.ContentID,
+		Doer:            info.Doer,
 	}
 }

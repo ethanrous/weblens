@@ -532,7 +532,7 @@ func (r ApiGetPagedHistoryActionsRequest) PageSize(pageSize int32) ApiGetPagedHi
 	return r
 }
 
-func (r ApiGetPagedHistoryActionsRequest) Execute() ([]HistoryFileAction, *http.Response, error) {
+func (r ApiGetPagedHistoryActionsRequest) Execute() ([]FileActionInfo, *http.Response, error) {
 	return r.ApiService.GetPagedHistoryActionsExecute(r)
 }
 
@@ -550,13 +550,13 @@ func (a *TowersAPIService) GetPagedHistoryActions(ctx context.Context) ApiGetPag
 }
 
 // Execute executes the request
-//  @return []HistoryFileAction
-func (a *TowersAPIService) GetPagedHistoryActionsExecute(r ApiGetPagedHistoryActionsRequest) ([]HistoryFileAction, *http.Response, error) {
+//  @return []FileActionInfo
+func (a *TowersAPIService) GetPagedHistoryActionsExecute(r ApiGetPagedHistoryActionsRequest) ([]FileActionInfo, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodGet
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  []HistoryFileAction
+		localVarReturnValue  []FileActionInfo
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.GetPagedHistoryActions")

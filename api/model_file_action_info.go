@@ -24,6 +24,8 @@ type FileActionInfo struct {
 	ActionType string `json:"actionType"`
 	ContentID *string `json:"contentID,omitempty"`
 	DestinationPath *string `json:"destinationPath,omitempty"`
+	// Only set in responses for admins
+	Doer *string `json:"doer,omitempty"`
 	EventID string `json:"eventID"`
 	FileID string `json:"fileID"`
 	Filepath *string `json:"filepath,omitempty"`
@@ -145,6 +147,38 @@ func (o *FileActionInfo) HasDestinationPath() bool {
 // SetDestinationPath gets a reference to the given string and assigns it to the DestinationPath field.
 func (o *FileActionInfo) SetDestinationPath(v string) {
 	o.DestinationPath = &v
+}
+
+// GetDoer returns the Doer field value if set, zero value otherwise.
+func (o *FileActionInfo) GetDoer() string {
+	if o == nil || IsNil(o.Doer) {
+		var ret string
+		return ret
+	}
+	return *o.Doer
+}
+
+// GetDoerOk returns a tuple with the Doer field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *FileActionInfo) GetDoerOk() (*string, bool) {
+	if o == nil || IsNil(o.Doer) {
+		return nil, false
+	}
+	return o.Doer, true
+}
+
+// HasDoer returns a boolean if a field has been set.
+func (o *FileActionInfo) HasDoer() bool {
+	if o != nil && !IsNil(o.Doer) {
+		return true
+	}
+
+	return false
+}
+
+// SetDoer gets a reference to the given string and assigns it to the Doer field.
+func (o *FileActionInfo) SetDoer(v string) {
+	o.Doer = &v
 }
 
 // GetEventID returns the EventID field value
@@ -379,6 +413,9 @@ func (o FileActionInfo) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.DestinationPath) {
 		toSerialize["destinationPath"] = o.DestinationPath
+	}
+	if !IsNil(o.Doer) {
+		toSerialize["doer"] = o.Doer
 	}
 	toSerialize["eventID"] = o.EventID
 	toSerialize["fileID"] = o.FileID

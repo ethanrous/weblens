@@ -1905,7 +1905,7 @@ paths:
             application/json:
               schema:
                 items:
-                  $ref: "#/components/schemas/history.FileAction"
+                  $ref: "#/components/schemas/FileActionInfo"
                 type: array
           description: File Actions
         "400":
@@ -2706,6 +2706,7 @@ components:
           filepath: filepath
           originPath: originPath
           size: 0
+          doer: doer
           contentID: contentID
           destinationPath: destinationPath
           towerID: towerID
@@ -2717,6 +2718,7 @@ components:
           filepath: filepath
           originPath: originPath
           size: 0
+          doer: doer
           contentID: contentID
           destinationPath: destinationPath
           towerID: towerID
@@ -2846,6 +2848,7 @@ components:
         filepath: filepath
         originPath: originPath
         size: 0
+        doer: doer
         contentID: contentID
         destinationPath: destinationPath
         towerID: towerID
@@ -2858,6 +2861,9 @@ components:
         contentID:
           type: string
         destinationPath:
+          type: string
+        doer:
+          description: Only set in responses for admins
           type: string
         eventID:
           type: string
@@ -4131,83 +4137,6 @@ components:
         owner:
           type: string
         updated:
-          type: string
-      type: object
-    history.FileAction:
-      example:
-        eventID: eventID
-        originPath:
-          rootAlias: rootAlias
-          relPath: relPath
-        contentID: contentID
-        actionType: fileCreate
-        filepath:
-          rootAlias: rootAlias
-          relPath: relPath
-        size: 0
-        doer: doer
-        oldFileID: oldFileID
-        id: id
-        destinationPath:
-          rootAlias: rootAlias
-          relPath: relPath
-        towerID: towerID
-        fileID: fileID
-        timestamp: timestamp
-      properties:
-        actionType:
-          $ref: "#/components/schemas/history.FileActionType"
-        contentID:
-          type: string
-        destinationPath:
-          $ref: "#/components/schemas/wlfs.Filepath"
-        doer:
-          description: The user or system that performed the action
-          type: string
-        eventID:
-          type: string
-        fileID:
-          type: string
-        filepath:
-          $ref: "#/components/schemas/wlfs.Filepath"
-        id:
-          type: string
-        oldFileID:
-          description: Used for restore actions to reference the file being restored
-          type: string
-        originPath:
-          $ref: "#/components/schemas/wlfs.Filepath"
-        size:
-          type: integer
-        timestamp:
-          type: string
-        towerID:
-          type: string
-      type: object
-    history.FileActionType:
-      enum:
-      - fileCreate
-      - fileMove
-      - fileSizeChange
-      - backup
-      - fileDelete
-      - fileRestore
-      type: string
-      x-enum-varnames:
-      - FileCreate
-      - FileMove
-      - FileSizeChange
-      - Backup
-      - FileDelete
-      - FileRestore
-    wlfs.Filepath:
-      example:
-        rootAlias: rootAlias
-        relPath: relPath
-      properties:
-        relPath:
-          type: string
-        rootAlias:
           type: string
       type: object
     wlstructs.InitServerParams:

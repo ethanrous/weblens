@@ -72,6 +72,9 @@ definitions:
         type: string
       destinationPath:
         type: string
+      doer:
+        description: Only set in responses for admins
+        type: string
       eventID:
         type: string
       fileID:
@@ -741,60 +744,6 @@ definitions:
       owner:
         type: string
       updated:
-        type: string
-    type: object
-  history.FileAction:
-    properties:
-      actionType:
-        $ref: '#/definitions/history.FileActionType'
-      contentID:
-        type: string
-      destinationPath:
-        $ref: '#/definitions/wlfs.Filepath'
-      doer:
-        description: The user or system that performed the action
-        type: string
-      eventID:
-        type: string
-      fileID:
-        type: string
-      filepath:
-        $ref: '#/definitions/wlfs.Filepath'
-      id:
-        type: string
-      oldFileID:
-        description: Used for restore actions to reference the file being restored
-        type: string
-      originPath:
-        $ref: '#/definitions/wlfs.Filepath'
-      size:
-        type: integer
-      timestamp:
-        type: string
-      towerID:
-        type: string
-    type: object
-  history.FileActionType:
-    enum:
-    - fileCreate
-    - fileMove
-    - fileSizeChange
-    - backup
-    - fileDelete
-    - fileRestore
-    type: string
-    x-enum-varnames:
-    - FileCreate
-    - FileMove
-    - FileSizeChange
-    - Backup
-    - FileDelete
-    - FileRestore
-  wlfs.Filepath:
-    properties:
-      relPath:
-        type: string
-      rootAlias:
         type: string
     type: object
   wlstructs.InitServerParams:
@@ -2558,7 +2507,7 @@ paths:
           description: File Actions
           schema:
             items:
-              $ref: '#/definitions/history.FileAction'
+              $ref: '#/definitions/FileActionInfo'
             type: array
         "400":
           description: Bad Request

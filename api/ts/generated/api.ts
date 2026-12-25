@@ -53,6 +53,10 @@ export interface FileActionInfo {
     'actionType': string;
     'contentID'?: string;
     'destinationPath'?: string;
+    /**
+     * Only set in responses for admins
+     */
+    'doer'?: string;
     'eventID': string;
     'fileID': string;
     'filepath'?: string;
@@ -122,42 +126,6 @@ export interface GithubComEthanrousWeblensModelsTagTag {
     'owner'?: string;
     'updated'?: string;
 }
-export interface HistoryFileAction {
-    'actionType'?: HistoryFileActionType;
-    'contentID'?: string;
-    'destinationPath'?: WlfsFilepath;
-    /**
-     * The user or system that performed the action
-     */
-    'doer'?: string;
-    'eventID'?: string;
-    'fileID'?: string;
-    'filepath'?: WlfsFilepath;
-    'id'?: string;
-    /**
-     * Used for restore actions to reference the file being restored
-     */
-    'oldFileID'?: string;
-    'originPath'?: WlfsFilepath;
-    'size'?: number;
-    'timestamp'?: string;
-    'towerID'?: string;
-}
-
-
-
-export const HistoryFileActionType = {
-    FileCreate: 'fileCreate',
-    FileMove: 'fileMove',
-    FileSizeChange: 'fileSizeChange',
-    Backup: 'backup',
-    FileDelete: 'fileDelete',
-    FileRestore: 'fileRestore'
-} as const;
-
-export type HistoryFileActionType = typeof HistoryFileActionType[keyof typeof HistoryFileActionType];
-
-
 export interface LoginBody {
     'password': string;
     'username': string;
@@ -420,10 +388,6 @@ export interface WLResponseInfo {
 }
 export interface WeblensErrorInfo {
     'error'?: string;
-}
-export interface WlfsFilepath {
-    'relPath'?: string;
-    'rootAlias'?: string;
 }
 export interface WlstructsInitServerParams {
     'coreAddress'?: string;
@@ -5539,7 +5503,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<HistoryFileAction>>> {
+        async getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getPagedHistoryActions(page, pageSize, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.getPagedHistoryActions']?.[localVarOperationServerIndex]?.url;
@@ -5698,7 +5662,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<HistoryFileAction>> {
+        getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>> {
             return localVarFp.getPagedHistoryActions(page, pageSize, options).then((request) => request(axios, basePath));
         },
         /**

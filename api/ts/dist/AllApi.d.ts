@@ -152,6 +152,10 @@ interface FileActionInfo {
     'actionType': string;
     'contentID'?: string;
     'destinationPath'?: string;
+    /**
+     * Only set in responses for admins
+     */
+    'doer'?: string;
     'eventID': string;
     'fileID': string;
     'filepath'?: string;
@@ -221,36 +225,6 @@ interface GithubComEthanrousWeblensModelsTagTag {
     'owner'?: string;
     'updated'?: string;
 }
-interface HistoryFileAction {
-    'actionType'?: HistoryFileActionType;
-    'contentID'?: string;
-    'destinationPath'?: WlfsFilepath;
-    /**
-     * The user or system that performed the action
-     */
-    'doer'?: string;
-    'eventID'?: string;
-    'fileID'?: string;
-    'filepath'?: WlfsFilepath;
-    'id'?: string;
-    /**
-     * Used for restore actions to reference the file being restored
-     */
-    'oldFileID'?: string;
-    'originPath'?: WlfsFilepath;
-    'size'?: number;
-    'timestamp'?: string;
-    'towerID'?: string;
-}
-declare const HistoryFileActionType: {
-    readonly FileCreate: "fileCreate";
-    readonly FileMove: "fileMove";
-    readonly FileSizeChange: "fileSizeChange";
-    readonly Backup: "backup";
-    readonly FileDelete: "fileDelete";
-    readonly FileRestore: "fileRestore";
-};
-type HistoryFileActionType = typeof HistoryFileActionType[keyof typeof HistoryFileActionType];
 interface LoginBody {
     'password': string;
     'username': string;
@@ -516,10 +490,6 @@ interface WLResponseInfo {
 }
 interface WeblensErrorInfo {
     'error'?: string;
-}
-interface WlfsFilepath {
-    'relPath'?: string;
-    'rootAlias'?: string;
 }
 interface WlstructsInitServerParams {
     'coreAddress'?: string;
@@ -2908,7 +2878,7 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<HistoryFileAction>>>;
+    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>>;
     /**
      *
      * @summary Get all remotes
@@ -3013,7 +2983,7 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<HistoryFileAction>>;
+    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>>;
     /**
      *
      * @summary Get all remotes
@@ -3118,7 +3088,7 @@ declare class TowersApi extends BaseAPI {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<HistoryFileAction[], any, {}>>;
+    getPagedHistoryActions(page?: number, pageSize?: number, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FileActionInfo[], any, {}>>;
     /**
      *
      * @summary Get all remotes
@@ -3595,4 +3565,4 @@ type WLAPI = {
 };
 declare function WeblensAPIFactory(apiEndpoint: string): WLAPI;
 
-export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupInfo, type Bundle, type CreateFolderBody, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, type HistoryFileAction, HistoryFileActionType, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, type UserInfoArchive, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlfsFilepath, type WlstructsInitServerParams, type WlstructsSetConfigParam };
+export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupInfo, type Bundle, type CreateFolderBody, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, type UserInfoArchive, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };
