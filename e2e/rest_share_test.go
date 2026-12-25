@@ -519,6 +519,24 @@ func TestDownloadFile_ShareDownloadPermission(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 	})
 
+	t.Run("accessor without edit cannot rename, scan or restore", func(t *testing.T) {
+		resp, err := downloaderClient.FilesAPI.UpdateFile(t.Context(), uploadedFileID).ShareID(shareID).Request(openapi.UpdateFileParams{
+			NewName: openapi.PtrString("renamed.txt"),
+		}).Execute()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
+		_, resp, err = downloaderClient.FolderAPI.ScanFolder(t.Context(), folder.GetId()).ShareID(shareID).Execute()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
+		_, resp, err = downloaderClient.FilesAPI.RestoreFiles(t.Context()).ShareID(shareID).Request(openapi.RestoreFilesBody{
+			FileIDs: []string{uploadedFileID}, NewParentID: folder.Id, Timestamp: openapi.PtrInt32(1),
+		}).Execute()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	})
+
 	t.Run("download-permitted accessor succeeds", func(t *testing.T) {
 		_, _, err := adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "downloader").Request(openapi.PermissionsParams{
 			CanView: openapi.PtrBool(true), CanDownload: openapi.PtrBool(true),

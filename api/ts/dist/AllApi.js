@@ -823,10 +823,11 @@ var FilesApiAxiosParamCreator = function(configuration) {
      * 
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles: async (request, options = {}) => {
+    restoreFiles: async (request, shareID, options = {}) => {
       assertParamExists("restoreFiles", "request", request);
       const localVarPath = `/files/restore`;
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -837,6 +838,9 @@ var FilesApiAxiosParamCreator = function(configuration) {
       const localVarRequestOptions = __spreadValues(__spreadValues({ method: "POST" }, baseOptions), options);
       const localVarHeaderParameter = {};
       const localVarQueryParameter = {};
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
+      }
       localVarHeaderParameter["Content-Type"] = "application/json";
       localVarHeaderParameter["Accept"] = "application/json";
       setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -1237,12 +1241,13 @@ var FilesApiFp = function(configuration) {
      * 
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async restoreFiles(request, options) {
+    async restoreFiles(request, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.restoreFiles(request, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.restoreFiles(request, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FilesApi.restoreFiles"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -1471,11 +1476,12 @@ var FilesApiFactory = function(configuration, basePath, axios) {
      * 
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles(request, options) {
-      return localVarFp.restoreFiles(request, options).then((request2) => request2(axios, basePath));
+    restoreFiles(request, shareID, options) {
+      return localVarFp.restoreFiles(request, shareID, options).then((request2) => request2(axios, basePath));
     },
     /**
      * 
@@ -1679,11 +1685,12 @@ var FilesApi = class extends BaseAPI {
    * 
    * @summary Restore files from some time in the past
    * @param {RestoreFilesBody} request Restore files request body
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  restoreFiles(request, options) {
-    return FilesApiFp(this.configuration).restoreFiles(request, options).then((request2) => request2(this.axios, this.basePath));
+  restoreFiles(request, shareID, options) {
+    return FilesApiFp(this.configuration).restoreFiles(request, shareID, options).then((request2) => request2(this.axios, this.basePath));
   }
   /**
    * 

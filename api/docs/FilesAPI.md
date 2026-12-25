@@ -825,7 +825,7 @@ No authorization required
 
 ## RestoreFiles
 
-> RestoreFilesInfo RestoreFiles(ctx).Request(request).Execute()
+> RestoreFilesInfo RestoreFiles(ctx).Request(request).ShareID(shareID).Execute()
 
 Restore files from some time in the past
 
@@ -843,10 +843,11 @@ import (
 
 func main() {
 	request := *openapiclient.NewRestoreFilesBody() // RestoreFilesBody | Restore files request body
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.FilesAPI.RestoreFiles(context.Background()).Request(request).Execute()
+	resp, r, err := apiClient.FilesAPI.RestoreFiles(context.Background()).Request(request).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FilesAPI.RestoreFiles``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -868,6 +869,7 @@ Other parameters are passed through a pointer to a apiRestoreFilesRequest struct
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **request** | [**RestoreFilesBody**](RestoreFilesBody.md) | Restore files request body | 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 

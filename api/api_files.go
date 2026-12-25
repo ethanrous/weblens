@@ -1350,11 +1350,18 @@ type ApiRestoreFilesRequest struct {
 	ctx context.Context
 	ApiService *FilesAPIService
 	request *RestoreFilesBody
+	shareID *string
 }
 
 // Restore files request body
 func (r ApiRestoreFilesRequest) Request(request RestoreFilesBody) ApiRestoreFilesRequest {
 	r.request = &request
+	return r
+}
+
+// Share ID
+func (r ApiRestoreFilesRequest) ShareID(shareID string) ApiRestoreFilesRequest {
+	r.shareID = &shareID
 	return r
 }
 
@@ -1399,6 +1406,9 @@ func (a *FilesAPIService) RestoreFilesExecute(r ApiRestoreFilesRequest) (*Restor
 		return localVarReturnValue, nil, reportError("request is required and must be specified")
 	}
 
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{"application/json"}
 

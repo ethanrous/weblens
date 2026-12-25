@@ -113,6 +113,12 @@ paths:
   /files/restore:
     post:
       operationId: RestoreFiles
+      parameters:
+      - description: Share ID
+        in: query
+        name: shareID
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
