@@ -4,8 +4,9 @@ package jobs
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	token_model "github.com/ethanrous/weblens/models/auth"
@@ -18,11 +19,11 @@ import (
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
@@ -195,8 +196,8 @@ func DoBackup(tsk *task.Task) {
 
 	tsk.SetTimeout(time.Now().Add(5 * time.Minute))
 
-	err = db.WithTransaction(ctx, func(ctx context.Context) error {
-		appCtx, ok := context_service.FromContext(ctx)
+	err = db.WithTransaction(ctx, func(txCtx context.Context) error {
+		appCtx, ok := context_service.FromContext(txCtx)
 		if !ok {
 			return wlerrors.New("Failed to cast context to AppContext")
 		}
@@ -273,29 +274,9 @@ func DoBackup(tsk *task.Task) {
 			actions = append(actions, newAction)
 		}
 
-		err = history.SaveActions(tsk.Ctx, actions)
-		if err != nil {
-			return err
-		}
-
 		// Sort lifetimes so that files created or moved most recently are updated last.
 		// This is to make sure parent directories are created before their children
 		slices.SortFunc(actions, history_model.ActionSorter)
-
-		filteredActions := make([]history_model.FileAction, 0, len(actions))
-		events := set.New[string]()
-
-		for _, a := range actions {
-			if a.ActionType == history_model.FileMove {
-				if events.Has(a.EventID) {
-					continue
-				}
-
-				events.Add(a.EventID)
-			}
-
-			filteredActions = append(filteredActions, a)
-		}
 
 		remoteDataDir, err := appCtx.FileService.InitBackupDirectory(tsk.Ctx, meta.Core)
 		if err != nil {
@@ -311,13 +292,19 @@ func DoBackup(tsk *task.Task) {
 
 		tsk.SetChildTaskPool(pool)
 
-		for _, a := range filteredActions {
-			// Check if the file already exists on the server and copy/move/delete it if it is in the wrong place
-			err = handleFileAction(appCtx, a, meta.Core, tsk, pool)
-			if err != nil {
-				return err
-			}
+		var errs []error
+		for _, a := range actions {
+			errs = append(errs, handleFileAction(appCtx, a, meta.Core))
 		}
+
+		// The next backup does not get stored actions again, so they are stored after they are applied, and the oldest first
+		err = history.SaveActions(tsk.Ctx, actions)
+		if err != nil {
+			return err
+		}
+
+		// The copy tasks run at the same time, so they cannot share the session of the transaction
+		errs = append(errs, copyMissingFiles(ctx, meta.Core, tsk, pool))
 
 		tsk.Log().Debug().Func(func(e *zerolog.Event) { e.Msgf("Waiting for %d copy file tasks", pool.Status().Total) })
 
@@ -326,7 +313,12 @@ func DoBackup(tsk *task.Task) {
 		pool.Wait(true, tsk)
 
 		if len(pool.Errors()) != 0 {
-			return wlerrors.Errorf("%d of %d backup file copies have failed", len(pool.Errors()), pool.Status().Total)
+			errs = append(errs, wlerrors.Errorf("%d of %d backup file copies have failed", len(pool.Errors()), pool.Status().Total))
+		}
+
+		err = errors.Join(errs...)
+		if err != nil {
+			return err
 		}
 
 		_, err = remoteDataDir.LoadStat()
@@ -368,34 +360,9 @@ func DoBackup(tsk *task.Task) {
 	tsk.Success()
 }
 
-func getExistingFile(ctx context_service.AppContext, a history_model.FileAction, core tower_model.Instance) (*file_model.WeblensFileImpl, error) {
-	path, err := file_service.TranslateBackupPath(ctx, a.GetOriginPath(), core)
-	if err != nil {
-		return nil, err
-	}
-
-	existingFile, err := ctx.FileService.GetFileByFilepath(ctx, path)
-	if err != nil && !wlerrors.Is(err, file_model.ErrFileNotFound) {
-		return nil, err
-	}
-
-	ctx.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("File %s exists: %v", path, existingFile != nil) })
-
-	// If the file already exists, but is the wrong size, an earlier copy most likely failed. Delete it and copy it again.
-	if existingFile != nil && !existingFile.IsDir() && existingFile.Size() != a.Size {
-		err = ctx.FileService.DeleteFiles(ctx, existingFile)
-		if err != nil {
-			return nil, err
-		}
-
-		return nil, nil
-	}
-
-	return existingFile, nil
-}
-
-func handleFileAction(ctx context_service.AppContext, a history_model.FileAction, core tower_model.Instance, callingTask *task.Task, pool *task.Pool) error {
-	existingFile, err := getExistingFile(ctx, a, core)
+// handleFileAction repeats an action of the core on the files that are already on the backup.
+func handleFileAction(ctx context_service.AppContext, a history_model.FileAction, core tower_model.Instance) error {
+	originPath, err := file_service.TranslateBackupPath(ctx, a.GetOriginPath(), core)
 	if err != nil {
 		return err
 	}
@@ -407,64 +374,68 @@ func handleFileAction(ctx context_service.AppContext, a history_model.FileAction
 
 	ctx.Log().Trace().Msgf("Handling backup action [%s] for file [%s]", a.ActionType, backupFilePath)
 
-	// If the file already exists, we may need to move or delete it depending on the action type
-	if existingFile != nil {
-		if a.ActionType == history_model.FileDelete {
-			return ctx.FileService.DeleteFiles(ctx, existingFile)
-		}
+	switch a.ActionType {
+	case history_model.FileMove:
+		return file_service.MoveBackup(ctx, originPath, backupFilePath)
+	case history_model.FileDelete:
+		return file_service.DiscardBackup(ctx, originPath)
+	}
 
-		if backupFilePath != existingFile.GetPortablePath() {
-			newParent, err := ctx.FileService.GetFileByFilepath(ctx, backupFilePath.Dir())
-			if err != nil {
-				return err
-			}
+	if backupFilePath.IsDir() {
+		_, err = file_service.EnsureBackupFolder(ctx, backupFilePath, a.FileID)
+	}
 
-			return ctx.FileService.MoveFiles(ctx, []*file_model.WeblensFileImpl{existingFile}, newParent)
-		}
+	return err
+}
 
+// copyMissingFiles restores every file and folder that is in the stored history of the core, but not on the backup.
+func copyMissingFiles(ctx context_service.AppContext, core tower_model.Instance, callingTask *task.Task, pool *task.Pool) error {
+	lifetimes, err := history_model.GetLifetimes(ctx, history_model.GetLifetimesOptions{ActiveOnly: true, TowerID: core.TowerID})
+	if err != nil {
+		return err
+	}
+
+	actions := make([]history_model.FileAction, 0, len(lifetimes))
+
+	for _, lt := range lifetimes {
+		a := lt.Actions[len(lt.Actions)-1]
+		a.ContentID = lt.Actions[0].ContentID
+		actions = append(actions, a)
+	}
+
+	// Parent directories sort before their children
+	slices.SortFunc(actions, func(a, b history_model.FileAction) int {
+		return strings.Compare(a.GetDestinationPath().RelPath, b.GetDestinationPath().RelPath)
+	})
+
+	errs := make([]error, 0, len(actions))
+	for _, a := range actions {
+		errs = append(errs, copyIfMissing(ctx, a, core, callingTask, pool))
+	}
+
+	return errors.Join(errs...)
+}
+
+func copyIfMissing(ctx context_service.AppContext, a history_model.FileAction, core tower_model.Instance, callingTask *task.Task, pool *task.Pool) error {
+	backupFilePath, err := file_service.TranslateBackupPath(ctx, a.GetDestinationPath(), core)
+	if err != nil {
+		return err
+	}
+
+	if backupFilePath.IsDir() {
+		_, err = file_service.EnsureBackupFolder(ctx, backupFilePath, a.FileID)
+
+		return err
+	}
+
+	if file_service.HasBackup(ctx, backupFilePath, a.Size, a.ContentID, core.TowerID) {
 		return nil
 	}
 
-	// If the file doesn't exist and the action is a delete, we can just ignore it since we already don't have the file.
-	if a.ActionType == history_model.FileDelete {
-		return nil
-	}
+	return copyFileFromCore(ctx, a, backupFilePath, core, callingTask, pool)
+}
 
-	// Handle directory creation, no need to continue afterwards since directories have no content to copy
-	if backupFilePath.IsDir() && a.ActionType == history_model.FileCreate {
-		parent, err := ctx.FileService.GetFileByFilepath(ctx, backupFilePath.Dir())
-		if err != nil {
-			return fmt.Errorf("failed to get new backup directory parent [%s]: %w", backupFilePath.Dir(), err)
-		}
-
-		_, err = ctx.FileService.CreateFolder(ctx, parent, backupFilePath.Filename())
-		if wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-			// Directory already exists, derive the file from the action to ensure correct representation
-			f, err := file_service.DeriveFileFromAction(ctx, a, core)
-			if err != nil {
-				return wlerrors.Errorf("failed to derive existing backup directory [%s]: %w", backupFilePath, err)
-			}
-
-			err = f.SetParent(parent)
-			if err != nil {
-				return wlerrors.Errorf("failed to set parent for existing backup directory [%s]: %w", backupFilePath, err)
-			}
-
-			err = ctx.FileService.AddFile(ctx, f)
-			if err != nil {
-				return wlerrors.Errorf("failed to add existing backup directory [%s]: %w", backupFilePath, err)
-			}
-		} else if err != nil {
-			return err
-		}
-
-		ctx.Log().Trace().Msgf("Created backup directory [%s]", backupFilePath)
-
-		return nil
-	}
-
-	// If all else fails, copy the file.
-
+func copyFileFromCore(ctx context_service.AppContext, a history_model.FileAction, backupFilePath wlfs.Filepath, core tower_model.Instance, callingTask *task.Task, pool *task.Pool) error {
 	// If the action has no contentID, it means the file was created but has no content
 	if a.ContentID == "" {
 		ctx.Log().Trace().Msgf("File %s has no contentID", a.GetRelevantPath())
@@ -472,30 +443,26 @@ func handleFileAction(ctx context_service.AppContext, a history_model.FileAction
 		return nil
 	}
 
-	restoreFile := file_model.NewWeblensFile(file_model.NewFileOptions{
-		FileID:    a.FileID,
-		Path:      backupFilePath,
-		ContentID: a.ContentID,
-	})
-
-	parentDir, err := ctx.FileService.GetFileByFilepath(ctx, restoreFile.GetPortablePath().Dir())
+	parent, err := file_service.EnsureBackupFolder(ctx, backupFilePath.Dir(), "")
 	if err != nil {
 		return err
 	}
 
-	err = restoreFile.SetParent(parentDir)
+	file := file_model.NewWeblensFile(file_model.NewFileOptions{Path: backupFilePath, FileID: a.FileID, ContentID: a.ContentID})
+
+	err = file.SetParent(parent)
 	if err != nil {
 		return err
 	}
 
-	ctx.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Queuing copy file task for %s", restoreFile.GetPortablePath()) })
+	ctx.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Queuing copy file task for %s", backupFilePath) })
 
 	// Spawn subtask to copy the file from the core server
 	copyFileMeta := job.BackupCoreFileMeta{
-		File:       restoreFile,
+		File:       file,
 		Core:       core,
 		CoreFileID: a.FileID,
-		Filename:   backupFilePath.Filename(),
+		Filename:   file.GetPortablePath().Filename(),
 	}
 
 	// Launch the copy file task in the provided pool to copy the file from the core server

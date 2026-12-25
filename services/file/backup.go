@@ -3,10 +3,11 @@ package file
 import (
 	"context"
 	"io"
+	"os"
+	"syscall"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	"github.com/ethanrous/weblens/models/tower"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
@@ -36,6 +37,115 @@ func hasContent(ctx context.Context, filepath file_system.Filepath, contentID st
 	actualID, err := file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath}))
 
 	return err == nil && actualID == contentID
+}
+
+// HasBackup reports whether the backup of a tower has the file at path, with the right content.
+func HasBackup(ctx context.Context, path file_system.Filepath, size int64, contentID, remoteTowerID string) bool {
+	info, err := os.Stat(path.ToAbsolute())
+	if err != nil {
+		return false
+	}
+
+	// A link to the restore file does not have to be read. Incomplete restore files have the wrong size.
+	restoreInfo, err := os.Stat(file_model.RestoreDirPath.Child(remoteTowerID, true).Child(contentID, false).ToAbsolute())
+	if err == nil && os.SameFile(info, restoreInfo) && info.Size() == size {
+		return true
+	}
+
+	return hasContent(ctx, path, contentID)
+}
+
+// EnsureBackupFolder returns the folder at path, creating it and its parents if the backup does not have them. A new folder gets a new ID if id is empty.
+func EnsureBackupFolder(ctx context_service.AppContext, path file_system.Filepath, id string) (*file_model.WeblensFileImpl, error) {
+	info, err := os.Stat(path.AsFile().ToAbsolute())
+	if err == nil && !info.IsDir() {
+		err = DiscardBackup(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	folder, err := findBackup(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	if folder == nil {
+		parent, err := EnsureBackupFolder(ctx, path.Dir(), "")
+		if err != nil {
+			return nil, err
+		}
+
+		folder = file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, FileID: id, GenerateID: id == ""})
+
+		err = folder.SetParent(parent)
+		if err != nil {
+			return nil, err
+		}
+
+		err = ctx.FileService.AddFile(ctx, folder)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return folder, wlerrors.WithStack(os.MkdirAll(path.ToAbsolute(), os.ModePerm))
+}
+
+// MoveBackup moves a file or folder on the backup, replacing what is at the new path. A file that it cannot move is discarded, and has to be copied again.
+func MoveBackup(ctx context_service.AppContext, oldPath, newPath file_system.Filepath) error {
+	file, err := findBackup(ctx, oldPath)
+	if err != nil || oldPath == newPath {
+		return err
+	} else if file == nil || !file.Exists() {
+		return DiscardBackup(ctx, oldPath)
+	}
+
+	newParent, err := EnsureBackupFolder(ctx, newPath.Dir(), "")
+	if err != nil {
+		return err
+	}
+
+	err = DiscardBackup(ctx, newPath)
+	if err != nil {
+		return err
+	} else if exists(newPath) {
+		return DiscardBackup(ctx, oldPath)
+	}
+
+	if oldPath.Dir() != newPath.Dir() {
+		err = ctx.FileService.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, newParent)
+		if err != nil {
+			return err
+		}
+	}
+
+	if file.GetPortablePath() != newPath {
+		return ctx.FileService.RenameFile(ctx, file, newPath.Filename())
+	}
+
+	return nil
+}
+
+// DiscardBackup removes what the backup has at path, if anything. A folder that is not in the file tree is only removed if it is empty.
+func DiscardBackup(ctx context_service.AppContext, path file_system.Filepath) error {
+	file, err := findBackup(ctx, path)
+	if err != nil {
+		return err
+	} else if file != nil {
+		return ctx.FileService.DeleteFiles(ctx, file)
+	}
+
+	err = os.Remove(path.AsFile().ToAbsolute())
+
+	return wlerrors.WithStack(wlerrors.Ignore(err, os.ErrNotExist, os.ErrExist, syscall.ENOTDIR))
+}
+
+// findBackup returns the file at path in the file tree, or nil if there is none.
+func findBackup(ctx context_service.AppContext, path file_system.Filepath) (*file_model.WeblensFileImpl, error) {
+	file, err := ctx.FileService.GetFileByFilepath(ctx, path)
+
+	return file, wlerrors.Ignore(err, file_model.ErrFileNotFound, file_model.ErrDirectoryRequired)
 }
 
 // IsBackupTowerRoot checks if the given path is a backup tower root directory.
@@ -151,21 +261,4 @@ func loadFsTransactionBackup(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-// DeriveFileFromAction creates a WeblensFileImpl from a FileAction, translating the path to the backup location.
-// Useful for deriving the correct file object representation when restoring files from backup.
-func DeriveFileFromAction(ctx context_service.AppContext, action history.FileAction, core tower.Instance) (*file_model.WeblensFileImpl, error) {
-	filePath, err := TranslateBackupPath(ctx, action.GetRelevantPath(), core)
-	if err != nil {
-		return nil, err
-	}
-
-	f := file_model.NewWeblensFile(file_model.NewFileOptions{
-		Path:      filePath,
-		FileID:    action.FileID,
-		ContentID: action.ContentID,
-	})
-
-	return f, nil
 }

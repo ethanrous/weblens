@@ -57,7 +57,12 @@ func CopyFileFromCore(tsk *task.Task) {
 	restoreFile, err := file_service.EnsureBackupRestoreFile(ctx, meta.File.GetContentID(), meta.Core.TowerID, func(dest io.Writer) error {
 		return tower_service.DownloadFileFromCore(ctx, meta.Core, meta.CoreFileID, dest)
 	})
-	if err != nil {
+	if wlerrors.Is(err, file_model.ErrFileNotFound) {
+		tsk.Log().Warn().Msgf("Skipping file [%s], it is in the history of the core but no longer on the core", meta.File.GetPortablePath())
+		tsk.Success()
+
+		return
+	} else if err != nil {
 		tsk.Fail(err)
 
 		return
@@ -66,6 +71,13 @@ func CopyFileFromCore(tsk *task.Task) {
 	tsk.Log().Trace().Func(func(e *zerolog.Event) {
 		e.Msgf("Copy file is linking %s -> %s", restoreFile.GetPortablePath().ToAbsolute(), meta.File.GetPortablePath().ToAbsolute())
 	})
+
+	err = file_service.DiscardBackup(ctx, meta.File.GetPortablePath())
+	if err != nil {
+		tsk.Fail(err)
+
+		return
+	}
 
 	err = os.Link(restoreFile.GetPortablePath().ToAbsolute(), meta.File.GetPortablePath().ToAbsolute())
 	if err != nil {
