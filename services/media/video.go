@@ -64,14 +64,18 @@ func generateVideoThumbnail(filepath string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// getVideoDurationMs never returns 0 without an error, because a duration of 0 marks a still image.
-func getVideoDurationMs(filepath string) (int, error) {
-	probeJSON, err := ffmpeg.Probe(filepath)
+// readVideoMetadata sets the dimensions and duration of m. A duration of 0 is an error, because it marks a still image.
+func readVideoMetadata(m *media_model.Media, filepath string) error {
+	probeJSON, err := ffmpeg.Probe(filepath, ffmpeg.KwArgs{"select_streams": "V:0"})
 	if err != nil {
-		return 0, wlerrors.WithStack(err)
+		return wlerrors.WithStack(err)
 	}
 
 	var probe struct {
+		Streams []struct {
+			Width  int `json:"width"`
+			Height int `json:"height"`
+		} `json:"streams"`
 		Format struct {
 			Duration string `json:"duration"`
 		} `json:"format"`
@@ -79,17 +83,25 @@ func getVideoDurationMs(filepath string) (int, error) {
 
 	err = json.Unmarshal([]byte(probeJSON), &probe)
 	if err != nil {
-		return 0, wlerrors.WithStack(err)
+		return wlerrors.WithStack(err)
+	}
+
+	if len(probe.Streams) == 0 {
+		return wlerrors.New("ffprobe reported no video stream")
 	}
 
 	duration, err := time.ParseDuration(probe.Format.Duration + "s")
 	if err != nil {
-		return 0, wlerrors.Errorf("ffprobe reported no usable duration: %w", err)
+		return wlerrors.Errorf("ffprobe reported no usable duration: %w", err)
 	}
 
 	if duration < time.Millisecond {
-		return 0, wlerrors.Errorf("ffprobe reported no usable duration: %s", duration)
+		return wlerrors.Errorf("ffprobe reported no usable duration: %s", duration)
 	}
 
-	return int(duration.Milliseconds()), nil
+	m.Width = probe.Streams[0].Width
+	m.Height = probe.Streams[0].Height
+	m.Duration = int(duration.Milliseconds())
+
+	return nil
 }

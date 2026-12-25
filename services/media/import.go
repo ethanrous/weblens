@@ -13,6 +13,15 @@ import (
 )
 
 func newMedia(ctx context_service.AppContext, f *file_model.WeblensFileImpl) (*media_model.Media, error) {
+	if f.GetContentID() == "" {
+		return nil, wlerrors.WithStack(file_model.ErrNoContentID)
+	}
+
+	mType := media_model.ParseExtension(f.GetPortablePath().Ext())
+	if !mType.IsSupported() {
+		return nil, media_model.ErrMediaBadMimeType
+	}
+
 	ownerName, err := file_model.GetFileOwnerName(ctx, f)
 	if err != nil {
 		return nil, err
@@ -24,31 +33,22 @@ func newMedia(ctx context_service.AppContext, f *file_model.WeblensFileImpl) (*m
 		FileIDs:   []string{f.ID()},
 		LikedBy:   []string{},
 		Enabled:   true,
+		MimeType:  mType.Mime,
+		PageCount: 1,
 	}, nil
 }
 
 // ImportMediaFromFile creates a new Media object and its thumbnail cache files.
-// Single-page images reuse one decode of the source; video and multi-page types
-// regenerate their caches from the source file via HandleCacheCreation.
 func ImportMediaFromFile(ctx context_service.AppContext, f *file_model.WeblensFileImpl) (*media_model.Media, error) {
-	img, err := agno.Open(f.GetPortablePath().ToAbsolute())
-	if err != nil {
-		return nil, err
-	}
-	// Close is idempotent; safe even after cache creation consumes the image.
-	defer img.Close() //nolint:errcheck
-
-	m, err := newMediaFromImage(ctx, f, img)
+	m, err := newMedia(ctx, f)
 	if err != nil {
 		return nil, err
 	}
 
-	mType := GetMediaType(m)
-	if mType.IsVideo || mType.IsMultiPage() {
-		// These paths generate their caches from the source file, not img
-		_, err = HandleCacheCreation(ctx, m, f)
+	if GetMediaType(m).IsVideo {
+		err = importVideo(ctx, m, f)
 	} else {
-		err = writeImageCaches(ctx, m, img)
+		err = importImage(ctx, m, f)
 	}
 
 	if err != nil {
@@ -58,71 +58,47 @@ func ImportMediaFromFile(ctx context_service.AppContext, f *file_model.WeblensFi
 	return m, nil
 }
 
-// newMediaFromImage builds a Media object from a file's metadata using an
-// already-open image. The caller retains ownership of img.
-func newMediaFromImage(ctx context_service.AppContext, f *file_model.WeblensFileImpl, img *agno.Image) (m *media_model.Media, err error) {
-	if f.GetContentID() == "" {
-		return nil, wlerrors.WithStack(file_model.ErrNoContentID)
-	}
+func importVideo(ctx context_service.AppContext, m *media_model.Media, f *file_model.WeblensFileImpl) error {
+	m.CreateDate = f.ModTime()
 
-	m, err = newMedia(ctx, f)
+	err := readVideoMetadata(m, f.GetPortablePath().ToAbsolute())
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	if m.CreateDate.Unix() <= 0 {
-		createDate, err := getCreateDateFromExif(img, f)
-		if err != nil {
-			return nil, err
-		}
+	_, err = HandleCacheCreation(ctx, m, f)
 
-		m.CreateDate = createDate
-	}
+	return err
+}
 
-	if m.MimeType == "" {
-		ext := f.GetPortablePath().Ext()
-		mType := media_model.ParseExtension(ext)
-		m.MimeType = mType.Mime
-
-		if media_model.ParseMime(m.MimeType).IsVideo {
-			width, err := agno.ExifValue[int](img, agno.ImageWidth)
-			if err != nil {
-				return nil, err
-			}
-
-			m.Width = width
-
-			height, err := agno.ExifValue[int](img, agno.ImageHeight)
-			if err != nil {
-				return nil, err
-			}
-
-			m.Height = height
-
-			duration, err := getVideoDurationMs(f.GetPortablePath().ToAbsolute())
-			if err != nil {
-				return nil, err
-			}
-
-			m.Duration = duration
-		}
-	}
-
-	if m.Location[0] == 0 && m.Location[1] == 0 {
-		loc, err := img.GPSCoordinates()
-		if err == nil {
-			m.Location = loc
-		}
-	}
-
+// importImage reuses one decode of the source for single-page images. Multi-page
+// types regenerate their caches from the source file via HandleCacheCreation.
+func importImage(ctx context_service.AppContext, m *media_model.Media, f *file_model.WeblensFileImpl) error {
 	mType := GetMediaType(m)
-	if !mType.IsSupported() {
-		return nil, media_model.ErrMediaBadMimeType
+
+	img, err := loadImageFromFile(f, mType)
+	if err != nil {
+		return err
+	}
+	// Close is idempotent; safe even after cache creation consumes the image.
+	defer img.Close() //nolint:errcheck
+
+	m.CreateDate, err = getCreateDateFromExif(img, f)
+	if err != nil {
+		return err
 	}
 
-	m.PageCount = img.PageCount()
+	if loc, err := img.GPSCoordinates(); err == nil {
+		m.Location = loc
+	}
 
-	return m, nil
+	if mType.IsMultiPage() {
+		_, err = HandleCacheCreation(ctx, m, f)
+
+		return err
+	}
+
+	return writeImageCaches(ctx, m, img)
 }
 
 func loadImageFromFile(f *file_model.WeblensFileImpl, _ media_model.MType) (*agno.Image, error) {
