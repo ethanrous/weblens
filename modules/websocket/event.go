@@ -82,7 +82,6 @@ const (
 	TaskCreatedEvent             WsEvent = "taskCreated"
 	TaskFailedEvent              WsEvent = "taskFailure"
 	WeblensLoadedEvent           WsEvent = "weblensLoaded"
-	ZipCompleteEvent             WsEvent = "zipComplete"
 	ZipProgressEvent             WsEvent = "createZipProgress"
 
 	// FlushEvent is used to flush the pending websocket notifications, typically after a large amount of data has been sent.

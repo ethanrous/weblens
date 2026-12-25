@@ -29,9 +29,6 @@ var ErrTaskTimeout = wlerrors.New("task timeout")
 // ErrTaskCanceled indicates a task was canceled before completion.
 var ErrTaskCanceled = wlerrors.New("task canceled")
 
-// ErrTaskAlreadyComplete indicates an attempt to execute an already completed task.
-var ErrTaskAlreadyComplete = wlerrors.New("task already complete")
-
 type hit struct {
 	time   time.Time
 	target *Task

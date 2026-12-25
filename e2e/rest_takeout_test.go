@@ -15,6 +15,8 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -89,15 +91,43 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 		return tsk.ID()
 	}
 
+	// The generated client has no websocket support
+	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", http.Header{
+		"Authorization": {"Bearer " + base64.StdEncoding.EncodeToString(zipperToken.Token[:])},
+	})
+	require.NoError(t, err)
+
+	defer conn.Close() //nolint:errcheck
+
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(20*time.Second)))
+
+	awaitEvent := func(want websocket_mod.WsEvent) {
+		for event := websocket_mod.WsEvent(""); event != want; {
+			var msg websocket_mod.WsResponseInfo
+			require.NoError(t, conn.ReadJSON(&msg), "no %s event", want)
+
+			event = msg.EventTag
+		}
+	}
+
 	source, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, sourceID)
 	require.NoError(t, err)
 
 	sourcePath := source.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Chmod(sourcePath, 0))
+
+	require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+		Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: runTakeout(task.TaskError),
+	}))
+	awaitEvent(websocket_mod.TaskFailedEvent)
+
+	// The same request has the same task ID, so the subscription also covers the next tasks.
 	runTakeout(task.TaskError)
+	awaitEvent(websocket_mod.TaskFailedEvent)
 
 	require.NoError(t, os.Chmod(sourcePath, 0o600))
 	runTakeout(task.TaskSuccess)
+	awaitEvent(websocket_mod.TaskCompleteEvent)
 
 	// A zip from before a restart is on disk, but not in the file tree.
 	require.NoError(t, os.WriteFile(zipsDir.GetChildren()[0].GetPortablePath().ToAbsolute()+".old", nil, 0o600))

@@ -36,6 +36,19 @@ func NewTaskNotification(task Jobber, event websocket_mod.WsEvent, result task.R
 	return msg
 }
 
+var taskExitEvents = map[task.ExitStatus]websocket_mod.WsEvent{
+	task.TaskSuccess:  websocket_mod.TaskCompleteEvent,
+	task.TaskError:    websocket_mod.TaskFailedEvent,
+	task.TaskCanceled: websocket_mod.TaskCanceledEvent,
+}
+
+// NewTaskExitNotification creates the websocket notification that tells how a finished task ended, with its results.
+func NewTaskExitNotification(t *task.Task) websocket_mod.WsResponseInfo {
+	_, status := t.Status()
+
+	return NewTaskNotification(t, taskExitEvents[status], t.GetResults())
+}
+
 // NewPoolNotification creates a websocket notification for a task pool event with the given result.
 func NewPoolNotification(pool *task.Pool, event websocket_mod.WsEvent, result task.Result) websocket_mod.WsResponseInfo {
 	if pool.IsGlobal() {
