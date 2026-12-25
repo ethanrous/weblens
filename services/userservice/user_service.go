@@ -49,49 +49,59 @@ func loadUserService(ctx context.Context, _ config.Provider) error {
 	}
 
 	for _, u := range users {
-		homeFolder, err := appCtx.FileService.GetFileByID(appCtx, u.HomeID)
-		if errors.Is(err, file_model.ErrFileNotFound) {
-			homePath := file_model.UsersRootPath.Child(u.Username, true)
+		err = loadUserFolders(appCtx, userRoot, u)
+		if err != nil {
+			appCtx.Log().Error().Stack().Err(err).Msgf("Failed to load the folders of user [%s], skipping", u.Username)
+		}
+	}
 
-			homeFolder, err = appCtx.FileService.GetFileByFilepath(appCtx, homePath)
-			if err != nil {
-				appCtx.Log().Debug().Msgf("Home folder [%s][%s] not found, creating for user %s", u.HomeID, homePath, u.Username)
+	return nil
+}
 
-				homeFolder, err = appCtx.FileService.CreateFolder(appCtx, userRoot, u.Username)
-				if err != nil {
-					return err
-				}
-			}
+// loadUserFolders finds the home and trash folders of a user, and creates those that are missing.
+func loadUserFolders(appCtx context_service.AppContext, userRoot *file_model.WeblensFileImpl, u *usermodel.User) error {
+	homeFolder, err := appCtx.FileService.GetFileByID(appCtx, u.HomeID)
+	if errors.Is(err, file_model.ErrFileNotFound) {
+		homePath := file_model.UsersRootPath.Child(u.Username, true)
 
-			err = u.UpdateHomeID(appCtx, homeFolder.ID())
+		homeFolder, err = appCtx.FileService.GetFileByFilepath(appCtx, homePath)
+		if err != nil {
+			appCtx.Log().Debug().Msgf("Home folder [%s][%s] not found, creating for user %s", u.HomeID, homePath, u.Username)
+
+			homeFolder, err = appCtx.FileService.CreateFolder(appCtx, userRoot, u.Username)
 			if err != nil {
 				return err
 			}
-		} else if err != nil {
-			return err
 		}
 
-		trashFile, err := appCtx.FileService.GetFileByID(appCtx, u.TrashID)
-		if errors.Is(err, file_model.ErrFileNotFound) || trashFile.ID() != u.TrashID {
-			trashPath := file_model.UsersRootPath.Child(u.Username, true).Child(file_model.UserTrashDirName, true)
+		err = u.UpdateHomeID(appCtx, homeFolder.ID())
+		if err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
 
-			trashFolder, err := appCtx.FileService.GetFileByFilepath(appCtx, trashPath)
-			if err != nil {
-				appCtx.Log().Debug().Msgf("Trash folder not found, creating for user %s", u.Username)
+	trashFile, err := appCtx.FileService.GetFileByID(appCtx, u.TrashID)
+	if errors.Is(err, file_model.ErrFileNotFound) || (err == nil && trashFile.ID() != u.TrashID) {
+		trashPath := file_model.UsersRootPath.Child(u.Username, true).Child(file_model.UserTrashDirName, true)
 
-				trashFolder, err = appCtx.FileService.CreateFolder(appCtx, homeFolder, file_model.UserTrashDirName)
-				if err != nil {
-					return err
-				}
-			}
+		trashFolder, err := appCtx.FileService.GetFileByFilepath(appCtx, trashPath)
+		if err != nil {
+			appCtx.Log().Debug().Msgf("Trash folder not found, creating for user %s", u.Username)
 
-			err = u.UpdateTrashID(appCtx, trashFolder.ID())
+			trashFolder, err = appCtx.FileService.CreateFolder(appCtx, homeFolder, file_model.UserTrashDirName)
 			if err != nil {
 				return err
 			}
-		} else if err != nil {
+		}
+
+		err = u.UpdateTrashID(appCtx, trashFolder.ID())
+		if err != nil {
 			return err
 		}
+	} else if err != nil {
+		return err
 	}
 
 	return nil

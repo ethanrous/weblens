@@ -2,12 +2,16 @@ package e2e_test
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/startup"
+	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +46,24 @@ func TestServerStartup(t *testing.T) {
 			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 		})
 	}
+
+	t.Run("with an unreadable home folder", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+
+		homePath := filepath.Join(coreSetup.cnf.DataPath, "users", "admin")
+
+		require.NoError(t, os.Chmod(homePath, 0o000))
+		t.Cleanup(func() { _ = os.Chmod(homePath, 0o755) })
+
+		// Nothing is in memory after a restart
+		coreSetup.ctx.ClearCache()
+
+		coreSetup.ctx.FileService, err = file_service.NewFileService(coreSetup.ctx)
+		require.NoError(t, err)
+		require.NoError(t, startup.RunStartups(coreSetup.ctx, coreSetup.cnf))
+	})
 }
 
 func TestResetTowerRevokesCredentials(t *testing.T) {
