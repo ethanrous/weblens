@@ -74,11 +74,6 @@ func loadFsTransactionBackup(ctx context.Context) error {
 
 	appCtx.Log().Debug().Msg("Loading backup file system")
 
-	backupRoot, err := appCtx.FileService.GetFileByID(ctx, file_model.BackupTreeKey)
-	if err != nil {
-		return err
-	}
-
 	remotes, err := tower_model.GetRemotes(ctx)
 	if err != nil {
 		return err
@@ -90,58 +85,9 @@ func loadFsTransactionBackup(ctx context.Context) error {
 			continue
 		}
 
-		lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, TowerID: remote.TowerID})
+		remoteDir, err := appCtx.FileService.InitBackupDirectory(ctx, remote)
 		if err != nil {
 			return err
-		}
-
-		fpMap := make(map[file_system.Filepath]history.FileAction, len(lifetimes))
-
-		for _, lt := range lifetimes {
-			a := lt.Actions[len(lt.Actions)-1]
-
-			if a.ActionType == history.FileDelete {
-				continue
-			}
-
-			a.ContentID = lt.Actions[0].ContentID
-
-			translatedPath, err := TranslateBackupPath(appCtx, a.GetRelevantPath(), remote)
-			if err != nil {
-				return err
-			}
-
-			fpMap[translatedPath] = a
-		}
-
-		remoteDir, err := appCtx.FileService.CreateFolder(ctx, backupRoot, remote.TowerID)
-		if err != nil && !wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-			return err
-		} else if err != nil {
-			remoteDir = file_model.NewWeblensFile(file_model.NewFileOptions{
-				Path:   backupRoot.GetPortablePath().Child(remote.TowerID, true),
-				FileID: remote.TowerID,
-			})
-
-			err = remoteDir.SetParent(backupRoot)
-			if err != nil {
-				return err
-			}
-
-			err = appCtx.FileService.AddFile(ctx, remoteDir)
-			if err != nil {
-				return err
-			}
-		}
-
-		restorePath := file_model.RestoreDirPath.Child(remote.TowerID, true)
-		if !exists(restorePath) {
-			appCtx.Log().Debug().Msgf("Creating restore path [%s]", restorePath.ToAbsolute())
-
-			_, err = mkdir(restorePath)
-			if err != nil {
-				return err
-			}
 		}
 
 		err = LoadFilesRecursively(appCtx, remoteDir)

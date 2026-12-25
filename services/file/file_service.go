@@ -691,23 +691,35 @@ func (fs *ServiceImpl) RecursiveEnsureChildrenLoaded(ctx context.Context, folder
 	return nil
 }
 
-// InitBackupDirectory initializes the backup directory for a tower instance.
-func (fs *ServiceImpl) InitBackupDirectory(ctx context.Context, tower tower_model.Instance) (*file_model.WeblensFileImpl, error) {
+// InitBackupDirectory returns the folder that holds the files of a core, and creates it and its restore folder if they are missing.
+func (fs *ServiceImpl) InitBackupDirectory(ctx context.Context, core tower_model.Instance) (*file_model.WeblensFileImpl, error) {
 	backupRoot, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
 	if err != nil {
 		return nil, err
 	}
 
-	backupDir, err := backupRoot.GetChild(tower.TowerID)
+	backupDir, err := backupRoot.GetChild(core.TowerID)
 	if err == nil {
 		return backupDir, nil
 	}
 
-	if !exists(backupRoot.GetPortablePath().Child(tower.TowerID, true)) {
-		return mkdir(backupRoot.GetPortablePath().Child(tower.TowerID, true))
+	backupPath := backupRoot.GetPortablePath().Child(core.TowerID, true)
+
+	for _, path := range []file_system.Filepath{backupPath, file_model.RestoreDirPath.Child(core.TowerID, true)} {
+		_, err = mkdir(path)
+		if err != nil && !wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+			return nil, err
+		}
 	}
 
-	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: backupRoot.GetPortablePath().Child(tower.TowerID, true)}), nil
+	backupDir = file_model.NewWeblensFile(file_model.NewFileOptions{Path: backupPath, FileID: core.TowerID})
+
+	err = backupDir.SetParent(backupRoot)
+	if err != nil {
+		return nil, err
+	}
+
+	return backupDir, fs.AddFile(ctx, backupDir)
 }
 
 // AddTask associates a task with a file for tracking purposes.
