@@ -383,7 +383,6 @@ func (o *UserInfoArchive) UnmarshalJSON(data []byte) (err error) {
 	varUserInfoArchive := _UserInfoArchive{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varUserInfoArchive)
 
 	if err != nil {

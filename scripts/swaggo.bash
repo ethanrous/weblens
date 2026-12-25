@@ -68,6 +68,8 @@ if ! openapi-generator-cli generate -i docs/swagger.json -g go --git-user-id eth
     echo "openapi-generator (go) failed"
     exit 1
 fi
+# The client accepts response fields that it does not know, so a newer server can answer an older one.
+perl -ni -e 'print unless /decoder\.DisallowUnknownFields\(\)/' ./api/model_*.go
 echo "DONE"
 
 publish=false

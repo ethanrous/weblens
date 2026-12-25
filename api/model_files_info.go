@@ -143,7 +143,6 @@ func (o *FilesInfo) UnmarshalJSON(data []byte) (err error) {
 	varFilesInfo := _FilesInfo{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varFilesInfo)
 
 	if err != nil {

@@ -171,7 +171,6 @@ func (o *CreateFolderBody) UnmarshalJSON(data []byte) (err error) {
 	varCreateFolderBody := _CreateFolderBody{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varCreateFolderBody)
 
 	if err != nil {

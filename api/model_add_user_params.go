@@ -251,7 +251,6 @@ func (o *AddUserParams) UnmarshalJSON(data []byte) (err error) {
 	varAddUserParams := _AddUserParams{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varAddUserParams)
 
 	if err != nil {

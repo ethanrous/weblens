@@ -303,7 +303,6 @@ func (o *TokenInfo) UnmarshalJSON(data []byte) (err error) {
 	varTokenInfo := _TokenInfo{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varTokenInfo)
 
 	if err != nil {
