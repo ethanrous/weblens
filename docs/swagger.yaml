@@ -866,6 +866,8 @@ paths:
           description: OK
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden
         "404":
           description: Not Found
         "500":
@@ -893,6 +895,8 @@ paths:
           description: OK
         "400":
           description: Bad Request
+        "403":
+          description: Forbidden
         "404":
           description: Not Found
         "500":

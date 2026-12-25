@@ -39,6 +39,9 @@ paths:
         "401":
           content: {}
           description: Unauthorized
+        "403":
+          content: {}
+          description: Forbidden
         "404":
           content: {}
           description: Not Found
@@ -73,6 +76,9 @@ paths:
         "400":
           content: {}
           description: Bad Request
+        "403":
+          content: {}
+          description: Forbidden
         "404":
           content: {}
           description: Not Found

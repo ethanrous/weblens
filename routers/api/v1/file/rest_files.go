@@ -981,6 +981,7 @@ func UpdateFile(ctx context_service.RequestContext) {
 //	@Param		shareID	query	string						false	"Share ID"
 //	@Success	200
 //	@Failure	400
+//	@Failure	403
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files [patch]
@@ -1100,6 +1101,7 @@ func UnTrashFiles(ctx context_service.RequestContext) {
 //	@Param		preserveFolder	query	boolean						false	"Preserve parent folder if it is empty after deletion"
 //	@Success	200
 //	@Failure	401
+//	@Failure	403
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files [delete]
