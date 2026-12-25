@@ -50,9 +50,11 @@ func generateVideoThumbnail(filepath string) ([]byte, error) {
 	buf := bytes.NewBuffer(nil)
 	errOut := bytes.NewBuffer(nil)
 
-	// Get the 10th frame of the video and save it to the cache as the thumbnail
+	// Get the 10th frame of the video as the thumbnail, or the last frame of a shorter one, which tpad repeats
 	// "Highres" for video is the video itself
 	err := ffmpeg.Input(filepath).Filter(
+		"tpad", nil, ffmpeg.KwArgs{"stop": frameNum, "stop_mode": "clone"},
+	).Filter(
 		"select", ffmpeg.Args{fmt.Sprintf("gte(n,%d)", frameNum)},
 	).Output(
 		"pipe:", ffmpeg.KwArgs{"frames:v": 1, "format": "image2", "vcodec": "mjpeg"},

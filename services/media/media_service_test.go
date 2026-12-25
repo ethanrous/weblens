@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -141,4 +142,20 @@ func TestImportMediaFromFile_VideoDuration(t *testing.T) {
 			require.Equal(t, tt.wantMs, m.Duration)
 		})
 	}
+}
+
+func TestHandleCacheCreation_SingleFrameVideo(t *testing.T) {
+	appCtx, _ := newMediaTestContext(t)
+
+	clipPath := file_model.UsersRootPath.Child("clip.mp4", false)
+	require.NoError(t, os.MkdirAll(filepath.Dir(clipPath.ToAbsolute()), 0755))
+	require.NoError(t, exec.Command("ffmpeg", "-f", "lavfi", "-i", "color", "-frames:v", "1", clipPath.ToAbsolute()).Run())
+
+	thumb, err := media_service.HandleCacheCreation(
+		appCtx,
+		&media_model.Media{ContentID: "testcontentid123", MimeType: "video/mp4"},
+		file_model.NewWeblensFile(file_model.NewFileOptions{Path: clipPath}),
+	)
+	require.NoError(t, err)
+	require.NotEmpty(t, thumb)
 }
