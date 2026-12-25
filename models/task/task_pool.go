@@ -190,22 +190,13 @@ func (tp *Pool) Status() PoolStatus {
 // loading tasks.
 // If you are parking a thread that is currently executing a task, you can
 // pass that task in as well, and that task will also listen for exit events.
-func (tp *Pool) Wait(supplementWorker bool, task ...*Task) {
+func (tp *Pool) Wait(task ...*Task) {
 	// Waiting on global queues does not make sense, they are not meant to end
 	// or
 	// All the tasks were queued, and they have all finished,
 	// so no need to wait, we can "wake up" instantly.
 	if tp.treatAsGlobal || (tp.allQueuedFlag.Load() && tp.totalTasks.Load()-tp.completedTasks.Load() == 0) {
 		return
-	}
-
-	// If we want to park another thread that is currently executing a task,
-	// e.g a directory scan waiting for the child file scans to complete,
-	// we want another worker to take its place
-	if supplementWorker {
-		for _, t := range task {
-			t.ReplaceWorker()
-		}
 	}
 
 	tp.log.Trace().Func(func(e *zerolog.Event) {

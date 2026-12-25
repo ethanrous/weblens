@@ -53,7 +53,7 @@ func IndexDirectory(t *task.Task) {
 	}
 
 	// Create a new task pool for the file scans this directory scan will spawn
-	pool, err := t.GetTaskPool().GetWorkerPool().NewTaskPool(true, t)
+	pool, err := t.GetTaskPool().GetWorkerPool().NewTaskPool(t)
 	if err != nil {
 		t.Fail(wlerrors.WithStack(err))
 
@@ -200,7 +200,7 @@ func IndexDirectory(t *task.Task) {
 	}
 
 	pool.SignalAllQueued()
-	pool.Wait(true, t)
+	pool.Wait(t)
 
 	errs := pool.Errors()
 	if len(errs) != 0 {

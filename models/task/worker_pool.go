@@ -50,8 +50,6 @@ type HandlerFunc func(task *Task)
 type WorkerPool struct {
 	ctx context.Context
 
-	busyCount *atomic.Int64 // Number of workers currently executing a task
-
 	// registeredJobs holds the templates for all registered jobs that can be dispatched in this worker pool, indexed by job name.
 	registeredJobs map[string]job
 	jobsMu         sync.RWMutex
@@ -96,8 +94,6 @@ func NewWorkerPool(initWorkers int) *WorkerPool {
 		taskMap:        map[string]*Task{},
 		taskPoolMap:    map[string]*Pool{},
 
-		busyCount: &atomic.Int64{},
-
 		taskQueue:  []*Task{},
 		taskStream: make(workChannel, initWorkers*2),
 
@@ -111,14 +107,14 @@ func NewWorkerPool(initWorkers int) *WorkerPool {
 	return newWp
 }
 
-// NewTaskPool `replace` spawns a temporary replacement thread on the parent worker pool.
-// This prevents a deadlock when the queue fills up while adding many tasks, and none are being executed
+// NewTaskPool creates a pool of tasks. Another worker takes the place of the one that runs `createdBy`,
+// so that task can add many tasks and wait for them without a deadlock.
 //
-// `parent` allows chaining of task pools for floating updates to the top. This makes
+// `createdBy` allows chaining of task pools for floating updates to the top. This makes
 // it possible for clients to subscribe to a single task, and get notified about
 // all of the sub-updates of that task
 // See taskPool.go
-func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) {
+func (wp *WorkerPool) NewTaskPool(createdBy *Task) (*Pool, error) {
 	if wp.ctx == nil {
 		return nil, wlerrors.New("worker pool not running, cannot create task pool")
 	}
@@ -143,10 +139,7 @@ func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) 
 
 	if createdBy != nil {
 		createdBy.SetChildTaskPool(tp)
-
-		if replace {
-			createdBy.ReplaceWorker()
-		}
+		createdBy.ReplaceWorker()
 	}
 
 	return tp, nil
@@ -512,8 +505,6 @@ func (wp *WorkerPool) execWorker() {
 					// Update the task's logger to include the worker ID
 					t.setCtx(wlog.WithContext(t.Ctx, &newl))
 
-					// Inc tasks being processed
-					wp.busyCount.Add(1)
 					wlog.FromContext(t.Ctx).Trace().Func(func(e *zerolog.Event) {
 						t.updateMu.RLock()
 						defer t.updateMu.RUnlock()
@@ -531,9 +522,6 @@ func (wp *WorkerPool) execWorker() {
 
 						e.Dur("task_duration_ms", t.ExeTime()).Dur("queue_time_ms", t.QueueTimeDuration()).Str("exit_status", string(t.exitStatus.Load())).Msgf("Task finished")
 					})
-
-					// Dec tasks being processed
-					wp.busyCount.Add(-1)
 
 					// Tasks must set their completed flag before exiting
 					// if it wasn't done in the work body, we do it for them

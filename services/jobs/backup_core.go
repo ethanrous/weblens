@@ -442,7 +442,7 @@ func getCoreFiles(ctx context_service.AppContext, core tower_model.Instance, act
 
 // copyFiles runs one copy task for each content ID and waits for all of them.
 func copyFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, filesByContent map[string][]history_model.FileState) ([]*task.Task, error) {
-	pool, err := ctx.TaskService.NewTaskPool(true, tsk)
+	pool, err := ctx.TaskService.NewTaskPool(tsk)
 	if err != nil {
 		return nil, err
 	}
@@ -464,7 +464,7 @@ func copyFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 	}
 
 	pool.SignalAllQueued()
-	pool.Wait(true, tsk)
+	pool.Wait(tsk)
 
 	return pool.GetTasks(), nil
 }
