@@ -1,5 +1,6 @@
 import type { PermissionsInfo, PermissionsParams, ShareInfo, UserInfo } from '@ethanrous/weblens-api'
 import { useWeblensAPI } from '~/api/AllApi'
+import { UNAUTHENTICATED_USER_NAME } from '~/types/user'
 
 export default class WeblensShare implements ShareInfo {
     private _permissions: Record<string, PermissionsInfo> = {}
@@ -96,21 +97,16 @@ export default class WeblensShare implements ShareInfo {
         return `${window.location.origin}/files/share/${this.shareID}${timeline ? '?timeline=true' : ''}`
     }
 
-    public checkPermission(permission: keyof PermissionsParams, username?: string): boolean {
-        if (!username) {
-            username = useUserStore().getActiveUsername()
-        }
+    public checkPermission(permission: keyof PermissionsParams): boolean {
+        const username = useUserStore().getActiveUsername()
 
         if (this.owner === username) {
             return true
         }
 
-        if (!this._permissions[username]) {
-            return false
-        }
-
-        const perms = this._permissions[username]
-        return !!perms[permission]
+        // On a public share, a user who is not an accessor has the public permissions.
+        const perms = this._permissions[username] ?? (this._public && this._permissions[UNAUTHENTICATED_USER_NAME])
+        return !!perms && !!perms[permission]
     }
 
     public async addAccessor(username: string) {

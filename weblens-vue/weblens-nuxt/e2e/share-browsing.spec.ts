@@ -39,6 +39,12 @@ test.describe('Share Browsing', () => {
 
         // The "Log In" button should be visible (unauthenticated)
         await expect(page.getByRole('button', { name: 'Log In' })).toBeVisible()
+
+        // A signed-in user who is not an accessor sees the same file
+        await createUser(api, 'share_visitor', 'sharevisitor1')
+        await login(page, 'share_visitor', 'sharevisitor1')
+        await page.goto(shareUrl)
+        await expect(page.getByText('shared-file.txt')).toBeVisible()
     })
 
     test('should navigate to shared root page', async ({ page, login: _login }) => {
