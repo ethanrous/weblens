@@ -750,10 +750,11 @@ declare const FilesApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath: (searchPath: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    autocompletePath: (searchPath: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Clear all cached zip files
@@ -862,10 +863,11 @@ declare const FilesApiAxiosParamCreator: (configuration?: Configuration) => {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles: (search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    searchFiles: (search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Begin a new upload task
@@ -924,10 +926,11 @@ declare const FilesApiFp: (configuration?: Configuration) => {
      *
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath(searchPath: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FolderInfo>>;
+    autocompletePath(searchPath: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FolderInfo>>;
     /**
      *
      * @summary Clear all cached zip files
@@ -1036,10 +1039,11 @@ declare const FilesApiFp: (configuration?: Configuration) => {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<SearchResult>>>;
+    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<SearchResult>>>;
     /**
      *
      * @summary Begin a new upload task
@@ -1098,10 +1102,11 @@ declare const FilesApiFactory: (configuration?: Configuration, basePath?: string
      *
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath(searchPath: string, options?: RawAxiosRequestConfig): AxiosPromise<FolderInfo>;
+    autocompletePath(searchPath: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<FolderInfo>;
     /**
      *
      * @summary Clear all cached zip files
@@ -1210,10 +1215,11 @@ declare const FilesApiFactory: (configuration?: Configuration, basePath?: string
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, options?: RawAxiosRequestConfig): AxiosPromise<Array<SearchResult>>;
+    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<SearchResult>>;
     /**
      *
      * @summary Begin a new upload task
@@ -1272,10 +1278,11 @@ declare class FilesApi extends BaseAPI {
      *
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath(searchPath: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FolderInfo, any, {}>>;
+    autocompletePath(searchPath: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FolderInfo, any, {}>>;
     /**
      *
      * @summary Clear all cached zip files
@@ -1384,10 +1391,11 @@ declare class FilesApi extends BaseAPI {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<SearchResult[], any, {}>>;
+    searchFiles(search: string, baseFolderID?: string, sortProp?: SearchFilesSortPropEnum, sortOrder?: SearchFilesSortOrderEnum, recursive?: boolean, regex?: boolean, tags?: string, tagJoinLogic?: SearchFilesTagJoinLogicEnum, includeContent?: boolean, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<SearchResult[], any, {}>>;
     /**
      *
      * @summary Begin a new upload task

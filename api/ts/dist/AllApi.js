@@ -486,10 +486,11 @@ var FilesApiAxiosParamCreator = function(configuration) {
      * 
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath: async (searchPath, options = {}) => {
+    autocompletePath: async (searchPath, shareID, options = {}) => {
       assertParamExists("autocompletePath", "searchPath", searchPath);
       const localVarPath = `/files/autocomplete`;
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -502,6 +503,9 @@ var FilesApiAxiosParamCreator = function(configuration) {
       const localVarQueryParameter = {};
       if (searchPath !== void 0) {
         localVarQueryParameter["searchPath"] = searchPath;
+      }
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
       }
       localVarHeaderParameter["Accept"] = "*/*";
       setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -860,10 +864,11 @@ var FilesApiAxiosParamCreator = function(configuration) {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles: async (search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options = {}) => {
+    searchFiles: async (search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options = {}) => {
       assertParamExists("searchFiles", "search", search);
       const localVarPath = `/files/search`;
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -900,6 +905,9 @@ var FilesApiAxiosParamCreator = function(configuration) {
       }
       if (includeContent !== void 0) {
         localVarQueryParameter["includeContent"] = includeContent;
+      }
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
       }
       localVarHeaderParameter["Accept"] = "*/*";
       setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -1075,12 +1083,13 @@ var FilesApiFp = function(configuration) {
      * 
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async autocompletePath(searchPath, options) {
+    async autocompletePath(searchPath, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.autocompletePath(searchPath, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.autocompletePath(searchPath, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FilesApi.autocompletePath"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -1259,12 +1268,13 @@ var FilesApiFp = function(configuration) {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options) {
+    async searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["FilesApi.searchFiles"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -1353,11 +1363,12 @@ var FilesApiFactory = function(configuration, basePath, axios) {
      * 
      * @summary Get path completion suggestions
      * @param {string} searchPath Search path
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    autocompletePath(searchPath, options) {
-      return localVarFp.autocompletePath(searchPath, options).then((request) => request(axios, basePath));
+    autocompletePath(searchPath, shareID, options) {
+      return localVarFp.autocompletePath(searchPath, shareID, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -1489,11 +1500,12 @@ var FilesApiFactory = function(configuration, basePath, axios) {
      * @param {string} [tags] Comma-separated list of tags to filter by
      * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
      * @param {boolean} [includeContent] Include semantic content matches
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options) {
-      return localVarFp.searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options).then((request) => request(axios, basePath));
+    searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options) {
+      return localVarFp.searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -1561,11 +1573,12 @@ var FilesApi = class extends BaseAPI {
    * 
    * @summary Get path completion suggestions
    * @param {string} searchPath Search path
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  autocompletePath(searchPath, options) {
-    return FilesApiFp(this.configuration).autocompletePath(searchPath, options).then((request) => request(this.axios, this.basePath));
+  autocompletePath(searchPath, shareID, options) {
+    return FilesApiFp(this.configuration).autocompletePath(searchPath, shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 
@@ -1697,11 +1710,12 @@ var FilesApi = class extends BaseAPI {
    * @param {string} [tags] Comma-separated list of tags to filter by
    * @param {SearchFilesTagJoinLogicEnum} [tagJoinLogic] Logic to combine multiple tags with, either \&#39;and\&#39; or \&#39;or\&#39;
    * @param {boolean} [includeContent] Include semantic content matches
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options) {
-    return FilesApiFp(this.configuration).searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, options).then((request) => request(this.axios, this.basePath));
+  searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options) {
+    return FilesApiFp(this.configuration).searchFiles(search, baseFolderID, sortProp, sortOrder, recursive, regex, tags, tagJoinLogic, includeContent, shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 

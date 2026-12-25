@@ -736,6 +736,7 @@ func ClearZipCache(ctx context_service.RequestContext) {
 //	@Summary	Get path completion suggestions
 //	@Tags		Files
 //	@Param		searchPath	query		string							true	"Search path"
+//	@Param		shareID		query		string							false	"Share ID"
 //	@Success	200			{object}	wlstructs.FolderInfoResponse	"Path info"
 //	@Failure	400
 //	@Failure	500
@@ -765,7 +766,7 @@ func AutocompletePath(ctx context_service.RequestContext) {
 		return
 	}
 
-	if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, folder, ctx.Share); err != nil {
+	if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, folder, ctx.Share, share_model.SharePermissionView); err != nil {
 		ctx.Error(http.StatusForbidden, err)
 
 		return

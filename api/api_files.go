@@ -151,11 +151,18 @@ type ApiAutocompletePathRequest struct {
 	ctx context.Context
 	ApiService *FilesAPIService
 	searchPath *string
+	shareID *string
 }
 
 // Search path
 func (r ApiAutocompletePathRequest) SearchPath(searchPath string) ApiAutocompletePathRequest {
 	r.searchPath = &searchPath
+	return r
+}
+
+// Share ID
+func (r ApiAutocompletePathRequest) ShareID(shareID string) ApiAutocompletePathRequest {
+	r.shareID = &shareID
 	return r
 }
 
@@ -201,6 +208,9 @@ func (a *FilesAPIService) AutocompletePathExecute(r ApiAutocompletePathRequest) 
 	}
 
 	parameterAddToHeaderOrQuery(localVarQueryParams, "searchPath", r.searchPath, "", "")
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 
@@ -1467,6 +1477,7 @@ type ApiSearchFilesRequest struct {
 	tags *string
 	tagJoinLogic *string
 	includeContent *bool
+	shareID *string
 }
 
 // Filename to search for
@@ -1520,6 +1531,12 @@ func (r ApiSearchFilesRequest) TagJoinLogic(tagJoinLogic string) ApiSearchFilesR
 // Include semantic content matches
 func (r ApiSearchFilesRequest) IncludeContent(includeContent bool) ApiSearchFilesRequest {
 	r.includeContent = &includeContent
+	return r
+}
+
+// Share ID
+func (r ApiSearchFilesRequest) ShareID(shareID string) ApiSearchFilesRequest {
+	r.shareID = &shareID
 	return r
 }
 
@@ -1612,6 +1629,9 @@ func (a *FilesAPIService) SearchFilesExecute(r ApiSearchFilesRequest) ([]SearchR
 		var defaultValue bool = true
 		parameterAddToHeaderOrQuery(localVarQueryParams, "includeContent", defaultValue, "", "")
 		r.includeContent = &defaultValue
+	}
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
 	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}

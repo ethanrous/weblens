@@ -275,6 +275,8 @@ const useFilesStore = defineStore('files', () => {
                 searchWithRegex.value,
                 Array.from(filterTagIDs.value).join(','),
                 filterTagMode.value,
+                undefined,
+                locationStore.activeShareID,
             )
 
             const results = (res.data ?? [])

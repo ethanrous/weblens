@@ -99,7 +99,7 @@ No authorization required
 
 ## AutocompletePath
 
-> FolderInfo AutocompletePath(ctx).SearchPath(searchPath).Execute()
+> FolderInfo AutocompletePath(ctx).SearchPath(searchPath).ShareID(shareID).Execute()
 
 Get path completion suggestions
 
@@ -117,10 +117,11 @@ import (
 
 func main() {
 	searchPath := "searchPath_example" // string | Search path
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.FilesAPI.AutocompletePath(context.Background()).SearchPath(searchPath).Execute()
+	resp, r, err := apiClient.FilesAPI.AutocompletePath(context.Background()).SearchPath(searchPath).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FilesAPI.AutocompletePath``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -142,6 +143,7 @@ Other parameters are passed through a pointer to a apiAutocompletePathRequest st
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **searchPath** | **string** | Search path | 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 
@@ -889,7 +891,7 @@ No authorization required
 
 ## SearchFiles
 
-> []SearchResult SearchFiles(ctx).Search(search).BaseFolderID(baseFolderID).SortProp(sortProp).SortOrder(sortOrder).Recursive(recursive).Regex(regex).Tags(tags).TagJoinLogic(tagJoinLogic).IncludeContent(includeContent).Execute()
+> []SearchResult SearchFiles(ctx).Search(search).BaseFolderID(baseFolderID).SortProp(sortProp).SortOrder(sortOrder).Recursive(recursive).Regex(regex).Tags(tags).TagJoinLogic(tagJoinLogic).IncludeContent(includeContent).ShareID(shareID).Execute()
 
 Search for files by filename or content
 
@@ -915,10 +917,11 @@ func main() {
 	tags := "tags_example" // string | Comma-separated list of tags to filter by (optional)
 	tagJoinLogic := "tagJoinLogic_example" // string | Logic to combine multiple tags with, either 'and' or 'or' (optional) (default to "or")
 	includeContent := true // bool | Include semantic content matches (optional) (default to true)
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.FilesAPI.SearchFiles(context.Background()).Search(search).BaseFolderID(baseFolderID).SortProp(sortProp).SortOrder(sortOrder).Recursive(recursive).Regex(regex).Tags(tags).TagJoinLogic(tagJoinLogic).IncludeContent(includeContent).Execute()
+	resp, r, err := apiClient.FilesAPI.SearchFiles(context.Background()).Search(search).BaseFolderID(baseFolderID).SortProp(sortProp).SortOrder(sortOrder).Recursive(recursive).Regex(regex).Tags(tags).TagJoinLogic(tagJoinLogic).IncludeContent(includeContent).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FilesAPI.SearchFiles``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -948,6 +951,7 @@ Name | Type | Description  | Notes
  **tags** | **string** | Comma-separated list of tags to filter by | 
  **tagJoinLogic** | **string** | Logic to combine multiple tags with, either &#39;and&#39; or &#39;or&#39; | [default to &quot;or&quot;]
  **includeContent** | **bool** | Include semantic content matches | [default to true]
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 
