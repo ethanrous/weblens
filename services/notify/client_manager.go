@@ -601,8 +601,16 @@ func (cm *ClientManager) removeClient(ctx context.Context, client *websocket_mod
 		wlog.FromContext(ctx).Debug().Msgf("Client [%s] disconnected", client.GetUser().GetUsername())
 	} else if remote := client.GetInstance(); remote != nil {
 		cm.clientMu.Lock()
-		delete(cm.remoteClientMap, client.GetInstance().TowerID)
+		// A tower that reconnected already has a newer client
+		isCurrent := cm.remoteClientMap[remote.TowerID] == client
+		if isCurrent {
+			delete(cm.remoteClientMap, remote.TowerID)
+		}
 		cm.clientMu.Unlock()
+
+		if !isCurrent {
+			return nil
+		}
 
 		notif := NewSystemNotification(websocket_mod.RemoteConnectionChangedEvent, websocket_mod.WsData{"towerID": remote.TowerID, "online": false})
 

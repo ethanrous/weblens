@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/models/client"
+	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -19,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/posener/wstest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type mockWsHandler struct {
@@ -81,11 +83,15 @@ func (s *mockWsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wlog.GlobalLogger().Info().Msg("Mock WS handler connection closed")
 }
 
-func mockClientConnect(ctx context.Context, manager *notify.ClientManager) (*client.WsClient, *mockWsHandler, error) {
+func mockDial() (*websocket.Conn, *mockWsHandler, error) {
 	h := &mockWsHandler{connReady: make(chan struct{})}
-	d := wstest.NewDialer(h)
+	conn, _, err := wstest.NewDialer(h).Dial("ws://whatever/ws", nil)
 
-	conn, _, err := d.Dial("ws://whatever/ws", nil)
+	return conn, h, err
+}
+
+func mockClientConnect(ctx context.Context, manager *notify.ClientManager) (*client.WsClient, *mockWsHandler, error) {
+	conn, h, err := mockDial()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -447,6 +453,23 @@ func TestClientDisconnect(t *testing.T) {
 
 		assert.Empty(t, m.GetSubscribers(appCtx, websocket_mod.FolderSubscribe, fileID))
 		assert.Empty(t, m.GetAllClients())
+	})
+
+	t.Run("late disconnect of a tower keeps its newer client", func(t *testing.T) {
+		m := notify.NewClientManager(appCtx)
+		remote := &tower.Instance{TowerID: "tower-123"}
+
+		oldConn, _, err := mockDial()
+		require.NoError(t, err)
+
+		newConn, _, err := mockDial()
+		require.NoError(t, err)
+
+		oldClient := m.RemoteConnect(appCtx, oldConn, remote)
+		newClient := m.RemoteConnect(appCtx, newConn, remote)
+
+		require.NoError(t, m.ClientDisconnect(appCtx, oldClient))
+		assert.Same(t, newClient, m.GetClientByTowerID(remote.TowerID))
 	})
 
 	t.Run("all clients disconnect successfully", func(t *testing.T) {

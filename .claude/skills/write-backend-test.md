@@ -120,7 +120,6 @@ The e2e directory already has test files organized by domain:
 | `rest_media_test.go` | Media endpoints |
 | `rest_history_test.go` | File history |
 | `rest_tower_test.go` | Server info, health |
-| `rest_backup_test.go` | Backup workflow |
 | `backup_test.go` | Backup integration (core + backup servers) |
 | `startup_test.go` | Server startup scenarios |
 

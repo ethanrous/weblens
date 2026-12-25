@@ -10,7 +10,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/jobs"
-	"github.com/ethanrous/weblens/services/proxy"
 )
 
 // LaunchBackup godoc
@@ -49,32 +48,15 @@ func LaunchBackup(ctx ctxservice.RequestContext) {
 		return
 	}
 
-	// If the local is core, we essentially forward the backup request to the specified backup server
 	if local.IsCore() {
-		remote, err := tower_model.GetTowerByID(ctx, remoteTowerID)
+		_, err := tower_model.GetTowerByID(ctx, remoteTowerID)
 		if err != nil {
 			ctx.Error(http.StatusNotFound, err)
 
 			return
 		}
 
-		// Create a proxy API client to communicate with the remote tower
-		remoteClient, err := proxy.APIClientFromTower(remote)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		// Launch the backup on the remote tower
-		_, err = remoteClient.TowersAPI.LaunchBackup(ctx, local.TowerID).Execute()
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		// Notify the client via WebSocket that the backup has been initiated
+		// A core has no address for its backup towers, so it asks over the connection that the backup tower opened
 		client := ctx.ClientService.GetClientByTowerID(remoteTowerID)
 		msg := websocket.WsResponseInfo{
 			EventTag: "do_backup",

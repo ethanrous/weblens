@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -207,12 +208,12 @@ func TestBackupFilesDeleted(t *testing.T) {
 	err = coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, originalFile)
 	require.NoError(t, err)
 
-	// Launch the backup task again on the backup server
-	launchBackupAndWait(t, backupSetup)
+	// Launch the next backup from the core server
+	_, err = getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI.LaunchBackup(t.Context(), backupSetup.ctx.GetTowerID()).Execute()
+	require.NoError(t, err)
 
 	// Verify that the file is no longer present on the backup server
-	deletedFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
-	if assert.NoError(t, err) {
-		assert.False(t, deletedFile.Exists())
-	}
+	assert.Eventually(t, func() bool { return !createdFile.Exists() }, 5*time.Second, 10*time.Millisecond)
+
+	backupSetup.ctx.TaskService.GetTasksByJobName(job.BackupTask)[0].Wait()
 }
