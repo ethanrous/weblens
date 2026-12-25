@@ -208,6 +208,8 @@ func IndexDirectory(t *task.Task) {
 		result := task.Result{
 			"failedCount": len(errs),
 		}
+		t.SetResult(result)
+
 		taskNotif := notify.NewTaskNotification(t, websocket.TaskFailedEvent, result)
 		ctx.Notify(ctx, taskNotif)
 
@@ -221,6 +223,8 @@ func IndexDirectory(t *task.Task) {
 
 	// Let any client subscribers know we are done
 	result := GetScanResult(t)
+	t.SetResult(result)
+
 	notif := notify.NewPoolNotification(pool, websocket.DirectoryIndexCompleteEvent, result)
 	ctx.Notify(ctx, notif)
 

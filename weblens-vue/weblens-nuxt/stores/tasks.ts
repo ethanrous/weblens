@@ -36,6 +36,7 @@ export const useTasksStore = defineStore('tasks', () => {
         if (!tasks.value.has(taskID)) {
             task = new Task(params)
             tasks.value.set(taskID, task)
+            useReconnectListener().addTaskSub(taskID)
         } else {
             task = tasks.value.get(taskID)!
             task.updateProgress(params)
