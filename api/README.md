@@ -179,8 +179,6 @@ Class | Method | HTTP request | Description
  - [FilesListParams](docs/FilesListParams.md)
  - [FolderInfo](docs/FolderInfo.md)
  - [GithubComEthanrousWeblensModelsTagTag](docs/GithubComEthanrousWeblensModelsTagTag.md)
- - [HistoryFileAction](docs/HistoryFileAction.md)
- - [HistoryFileActionType](docs/HistoryFileActionType.md)
  - [LoginBody](docs/LoginBody.md)
  - [MediaBatchInfo](docs/MediaBatchInfo.md)
  - [MediaIDsParams](docs/MediaIDsParams.md)
@@ -211,7 +209,6 @@ Class | Method | HTTP request | Description
  - [UserInfoArchive](docs/UserInfoArchive.md)
  - [WLResponseInfo](docs/WLResponseInfo.md)
  - [WeblensErrorInfo](docs/WeblensErrorInfo.md)
- - [WlfsFilepath](docs/WlfsFilepath.md)
  - [WlstructsInitServerParams](docs/WlstructsInitServerParams.md)
  - [WlstructsSetConfigParam](docs/WlstructsSetConfigParam.md)
 

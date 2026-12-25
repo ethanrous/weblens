@@ -13,4 +13,5 @@ type FileActionInfo struct {
 	Size            int64  `json:"size" validate:"required" format:"int64"`
 	ContentID       string `json:"contentID,omitempty"`
 	LiveParentID    string `json:"liveParentID,omitempty"`
+	Doer            string `json:"doer,omitempty"` // Only set in responses for admins
 } //	@name	FileActionInfo

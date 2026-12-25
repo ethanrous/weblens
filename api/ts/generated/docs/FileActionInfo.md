@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **actionType** | **string** |  | [default to undefined]
 **contentID** | **string** |  | [optional] [default to undefined]
 **destinationPath** | **string** |  | [optional] [default to undefined]
+**doer** | **string** | Only set in responses for admins | [optional] [default to undefined]
 **eventID** | **string** |  | [default to undefined]
 **fileID** | **string** |  | [default to undefined]
 **filepath** | **string** |  | [optional] [default to undefined]
@@ -26,6 +27,7 @@ const instance: FileActionInfo = {
     actionType,
     contentID,
     destinationPath,
+    doer,
     eventID,
     fileID,
     filepath,

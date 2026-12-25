@@ -332,7 +332,7 @@ No authorization required
 
 ## GetPagedHistoryActions
 
-> []HistoryFileAction GetPagedHistoryActions(ctx).Page(page).PageSize(pageSize).Execute()
+> []FileActionInfo GetPagedHistoryActions(ctx).Page(page).PageSize(pageSize).Execute()
 
 Get a page of file actions
 
@@ -359,7 +359,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetPagedHistoryActions``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
 	}
-	// response from `GetPagedHistoryActions`: []HistoryFileAction
+	// response from `GetPagedHistoryActions`: []FileActionInfo
 	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetPagedHistoryActions`: %v\n", resp)
 }
 ```
@@ -380,7 +380,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**[]HistoryFileAction**](HistoryFileAction.md)
+[**[]FileActionInfo**](FileActionInfo.md)
 
 ### Authorization
 

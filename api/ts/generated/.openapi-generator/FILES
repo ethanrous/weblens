@@ -24,8 +24,6 @@ docs/FilesListParams.md
 docs/FolderApi.md
 docs/FolderInfo.md
 docs/GithubComEthanrousWeblensModelsTagTag.md
-docs/HistoryFileAction.md
-docs/HistoryFileActionType.md
 docs/LoginBody.md
 docs/MediaApi.md
 docs/MediaBatchInfo.md
@@ -61,7 +59,6 @@ docs/UserInfoArchive.md
 docs/UsersApi.md
 docs/WLResponseInfo.md
 docs/WeblensErrorInfo.md
-docs/WlfsFilepath.md
 docs/WlstructsInitServerParams.md
 docs/WlstructsSetConfigParam.md
 git_push.sh
