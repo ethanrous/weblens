@@ -31,6 +31,11 @@ func Routes(cnf config.Provider) *router.Router {
 		router.ShareInjector,
 	)
 
+	// Upload chunks are larger than any other body, so they do not have the limit below
+	r.Put("/upload/{uploadID}/file/{fileID}", router.RequireSignIn, router.RequireCoreTower, file_api.HandleUploadChunk)
+
+	r.Use(router.LimitBody)
+
 	r.Get("/health", tower_api.GetServerHealthStatus)
 	r.Get("/info", tower_api.GetServerInfo)
 	r.Get("/ws", router.RequireSignIn, websocket.Connect)
@@ -132,7 +137,6 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Group("/{uploadID}", func() {
 			r.Get("", file_api.GetUploadResult)
 			r.Post("", file_api.NewFileUpload)
-			r.Put("/file/{fileID}", file_api.HandleUploadChunk)
 		})
 	}, router.RequireSignIn, router.RequireCoreTower)
 
