@@ -2007,7 +2007,16 @@ func TestPool_GetRootPool_NestedPools(t *testing.T) {
 
 		wp.RegisterJob("root-pool-job", waitForThree("child-pool-job"))
 		wp.RegisterJob("child-pool-job", waitForThree("failing-job"))
-		wp.RegisterJob("failing-job", func(tsk *task.Task) { tsk.Fail(intentionalFailure) })
+
+		var running atomic.Int64
+
+		wp.RegisterJob("failing-job", func(tsk *task.Task) {
+			assert.EqualValues(t, 1, running.Add(1))
+			time.Sleep(time.Millisecond)
+			running.Add(-1)
+
+			tsk.Fail(intentionalFailure)
+		})
 
 		for range 20 {
 			tsk, err := wp.DispatchJob(context.Background(), "root-pool-job", newUniqueMeta("root-pool-job"), nil)

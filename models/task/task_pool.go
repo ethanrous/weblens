@@ -1,7 +1,6 @@
 package task
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"math"
@@ -30,7 +29,6 @@ type Pool struct {
 	completedTasks atomic.Int64
 	createdAt      time.Time
 	createdBy      *Task
-	endQueueThread context.CancelFunc
 	erroredTasks   []*Task
 	exitLock       sync.Mutex
 	id             string
@@ -203,15 +201,11 @@ func (tp *Pool) Wait(supplementWorker bool, task ...*Task) {
 
 	// If we want to park another thread that is currently executing a task,
 	// e.g a directory scan waiting for the child file scans to complete,
-	// we want to add a worker to the pool temporarily to supplement this one
+	// we want another worker to take its place
 	if supplementWorker {
-		ctx, cancel := context.WithCancel(tp.workerPool.ctx)
-		defer cancel()
-
-		tp.workerPool.busyCount.Add(-1)
-		defer tp.workerPool.busyCount.Add(1)
-
-		tp.workerPool.execWorker(ctx)
+		for _, t := range task {
+			t.ReplaceWorker()
+		}
 	}
 
 	tp.log.Trace().Func(func(e *zerolog.Event) {
@@ -357,10 +351,6 @@ func (tp *Pool) SignalAllQueued() {
 	// If all tasks have already finished, there is no exiting task left to close the pool.
 	if tp.completedTasks.Load() == tp.totalTasks.Load() {
 		tp.handlePoolDeconstruction()
-	}
-
-	if tp.endQueueThread != nil {
-		tp.endQueueThread()
 	}
 }
 

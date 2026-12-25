@@ -145,6 +145,9 @@ func HandleFileUploads(tsk *task.Task) {
 		return
 	}
 
+	// An upload mostly waits for its client, so another worker takes its place.
+	tsk.ReplaceWorker()
+
 	// This map will only be accessed by this task and by this 1 thread,
 	// so we do not need any synchronization here
 	fileMap := map[string]*job_model.FileUploadProgress{}

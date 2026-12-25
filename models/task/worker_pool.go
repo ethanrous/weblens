@@ -136,14 +136,6 @@ func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) 
 		}
 	}
 
-	if replace {
-		ctx, cancel := context.WithCancel(wp.ctx)
-
-		tp.endQueueThread = cancel
-
-		wp.execWorker(ctx)
-	}
-
 	wp.taskPoolMu.Lock()
 	defer wp.taskPoolMu.Unlock()
 
@@ -151,6 +143,10 @@ func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) 
 
 	if createdBy != nil {
 		createdBy.SetChildTaskPool(tp)
+
+		if replace {
+			createdBy.ReplaceWorker()
+		}
 	}
 
 	return tp, nil
@@ -365,7 +361,7 @@ func (wp *WorkerPool) Run(ctx context.Context) {
 	// go wp.statusReporter(ctx)
 
 	for range wp.baseWorkers {
-		wp.execWorker(ctx)
+		wp.execWorker()
 	}
 }
 
@@ -464,11 +460,9 @@ func spawn(ctx context.Context, fn func()) {
 	}()
 }
 
-// execWorker starts a worker that executes tasks from the task stream until workerCtx is done.
-//
-// A task that waits for other tasks starts a replacement worker, and cancels its context when it wakes up.
-// Nothing else stops a replacement, so waiting tasks cannot take up every worker.
-func (wp *WorkerPool) execWorker(workerCtx context.Context) {
+// execWorker starts a worker that executes tasks from the task stream until the pool shuts down or Task.ReplaceWorker replaces it.
+func (wp *WorkerPool) execWorker() {
+	workerCtx := wp.ctx
 	workerID := wp.currentWorkers.Add(1) - 1
 
 	spawn(workerCtx, func() {
@@ -547,7 +541,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context) {
 						t.Success("closed by worker pool")
 					}
 
-					if canContinue := wp.completeTask(t, workerID); !canContinue {
+					if canContinue := wp.completeTask(t, workerID); !canContinue || t.workerReplaced.Load() {
 						return
 					}
 				}
