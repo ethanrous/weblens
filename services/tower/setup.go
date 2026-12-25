@@ -2,7 +2,6 @@ package tower
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/ethanrous/weblens/models/auth"
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -142,7 +141,7 @@ func newOwner(ctx context.Context, initBody wlstructs.InitServerParams, withAPIK
 
 		err = access_service.SetSessionToken(reqCtx)
 		if err != nil {
-			reqCtx.Error(http.StatusInternalServerError, err)
+			return nil, err
 		}
 	}
 

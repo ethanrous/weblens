@@ -1,12 +1,15 @@
 package e2e_test
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -15,6 +18,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func TestGetServerInfo(t *testing.T) {
@@ -46,6 +50,33 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 			assert.Equal(t, !allowPublic, resp.StatusCode == http.StatusForbidden, "got status %d", resp.StatusCode)
 		})
 	}
+}
+
+func TestInitializeTowerSessionError(t *testing.T) {
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start core test server")
+
+	setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+	require.NoError(t, err, "Failed to start test server")
+
+	// Make Mongo reject every new session
+	err = setup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: session.CollectionKey}, {Key: "validator", Value: bson.M{"never": true}}}).Err()
+	require.NoError(t, err)
+
+	_, resp, err := getAPIClientFromConfig(setup.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+		Name:        "backup",
+		Role:        string(tower.RoleBackup),
+		Username:    "admin",
+		Password:    "adminadmin1",
+		CoreAddress: &coreSetup.address,
+		CoreKey:     &coreSetup.token,
+	}).Execute()
+	require.Error(t, err)
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
+	assert.Contains(t, string(body), "session")
 }
 
 func TestGetRemotes(t *testing.T) {
