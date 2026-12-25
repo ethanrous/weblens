@@ -19,9 +19,6 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-// ErrChildrenAlreadyLoaded indicates that a directory's children have already been loaded.
-var ErrChildrenAlreadyLoaded = wlerrors.Errorf("children already loaded")
-
 type doFileCreationContextKey struct{}
 
 func init() {
@@ -240,37 +237,57 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 	return f, nil
 }
 
+// loadOneDirectory returns the children of dir, and loads them from disk first if needed.
 func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFileImpl) ([]*file_model.WeblensFileImpl, error) {
-	if dir.ChildrenLoaded() {
-		return nil, wlerrors.WithStack(ErrChildrenAlreadyLoaded)
-	}
-
 	if !dir.IsDir() {
 		return nil, wlerrors.WithStack(file_model.ErrDirectoryRequired)
 	}
 
-	pathMap, err := loadLifetimes(ctx, dir.GetPortablePath())
+	err := dir.WithLock(func() error {
+		if dir.ChildrenLoaded() {
+			return nil
+		}
+
+		return addMissingChildren(ctx, dir)
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	children := []*file_model.WeblensFileImpl{}
+	return dir.GetChildren(), nil
+}
+
+// addMissingChildren adds the files that dir has on disk, but not in memory.
+func addMissingChildren(ctx context_service.AppContext, dir *file_model.WeblensFileImpl) error {
+	pathMap, err := loadLifetimes(ctx, dir.GetPortablePath())
+	if err != nil {
+		return err
+	}
 
 	childPaths, err := getChildFilepaths(dir.GetPortablePath())
 	if err != nil && isUnreadable(err) && !dir.GetPortablePath().IsRoot() {
 		ctx.Log().Warn().Err(err).Msgf("Cannot read folder [%s], skipping its children", dir.GetPortablePath())
 
-		return children, nil
+		return nil
 	} else if err != nil {
-		return nil, err
+		return err
 	}
 
 	doFileCreation, _ := ctx.Value(doFileCreationContextKey{}).(bool)
 
+	// An empty folder is read again the next time, so files that appear in it later are found
+	complete := len(childPaths) != 0
+
 	for _, childPath := range childPaths {
+		if _, err := dir.GetChild(childPath.Filename()); err == nil {
+			continue
+		}
+
 		child, err := handleFileCreation(ctx, childPath, pathMap, doFileCreation)
 		if err != nil && wlerrors.Is(err, file_model.ErrFileHistoryMissing) {
 			ctx.Log().Warn().Msgf("File [%s] missing history entry, skipping", childPath)
+
+			complete = false
 
 			continue
 		} else if err != nil && isUnreadable(err) {
@@ -278,30 +295,32 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 
 			continue
 		} else if err != nil {
-			return nil, wlerrors.Errorf("failed to handle file creation for [%s]: %w", childPath, err)
+			return wlerrors.Errorf("failed to handle file creation for [%s]: %w", childPath, err)
 		}
 
 		err = child.SetParent(dir)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		err = dir.AddChild(child)
 		if err != nil && wlerrors.Is(err, file_model.ErrFileAlreadyExists) {
 			continue
 		} else if err != nil {
-			return nil, err
+			return err
 		}
 
 		err = ctx.FileService.AddFile(ctx, child)
 		if err != nil {
-			return nil, wlerrors.Errorf("failed to add child [%s] to tree: %w", child.GetPortablePath(), err)
+			return wlerrors.Errorf("failed to add child [%s] to tree: %w", child.GetPortablePath(), err)
 		}
-
-		children = append(children, child)
 	}
 
-	return children, nil
+	if complete {
+		dir.SetChildrenLoaded()
+	}
+
+	return nil
 }
 
 func loadFsCore(ctx context.Context) error {

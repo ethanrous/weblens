@@ -210,14 +210,12 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 		return nil, wlerrors.Errorf("invalid filename: %w", err)
 	}
 
-	childPath := parent.GetPortablePath().Child(filename, false)
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		newF, err := touch(parent.GetPortablePath().Child(filename, false), os.O_EXCL)
+		if err != nil || len(data) == 0 {
+			return newF, err
+		}
 
-	newF, err := touch(childPath, os.O_EXCL)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(data) != 0 {
 		for _, d := range data {
 			_, err = newF.Write(d)
 			if err != nil {
@@ -228,17 +226,9 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 		wlog.FromContext(ctx).Trace().Msgf("Generating content ID for new file [%s] (size now %d ## %d)", newF.GetPortablePath(), newF.Size(), len(data))
 
 		_, err = file_model.GenerateContentID(ctx, newF)
-		if err != nil {
-			return nil, err
-		}
-	}
 
-	err = fs.createCommon(ctx, newF, parent)
-	if err != nil {
-		return nil, err
-	}
-
-	return newF, nil
+		return newF, err
+	})
 }
 
 // CreateFolder creates a new folder in the specified parent directory.
@@ -247,19 +237,9 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 		return nil, wlerrors.Errorf("invalid folder name: %w", err)
 	}
 
-	childPath := parent.GetPortablePath().Child(folderName, true)
-
-	dir, err := mkdir(childPath)
-	if err != nil {
-		return nil, err
-	}
-
-	err = fs.createCommon(ctx, dir, parent)
-	if err != nil {
-		return nil, err
-	}
-
-	return dir, nil
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		return mkdir(parent.GetPortablePath().Child(folderName, true))
+	})
 }
 
 // ReturnFilesFromTrash moves files from the trash back to their previous locations.
@@ -848,6 +828,23 @@ func (fs *ServiceImpl) setFileInternal(id string, f *file_model.WeblensFileImpl)
 
 // SkipJournalKey can be set in the context to skip journaling for file operations.
 const SkipJournalKey = "skipJournal"
+
+// createIn creates a file or folder on disk and adds it to parent. A load of parent sees it only after both.
+func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensFileImpl, create func() (*file_model.WeblensFileImpl, error)) (newF *file_model.WeblensFileImpl, err error) {
+	err = parent.WithLock(func() error {
+		newF, err = create()
+		if err != nil {
+			return err
+		}
+
+		return fs.createCommon(ctx, newF, parent)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return newF, nil
+}
 
 // createCommon contains common logic for creating files and folders.
 // This includes setting the parent, adding to the parent's children, journaling the creation action, and notifying listeners.

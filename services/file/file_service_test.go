@@ -231,9 +231,16 @@ func TestFileService_MoveFiles_Integration(t *testing.T) {
 		sourceFile := createTestFile(t, ctx, fs, userHome, "source.txt", []byte("test content"))
 		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
 
+		// The folder has a file on disk that is not loaded yet
+		require.NoError(t, os.WriteFile(destFolder.GetPortablePath().Child("on-disk.txt", false).ToAbsolute(), []byte("on disk"), 0o600))
+
 		// Move the file
 		err = fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{sourceFile}, destFolder)
 		require.NoError(t, err)
+
+		children, err := fs.GetChildren(ctx, destFolder)
+		require.NoError(t, err)
+		assert.Len(t, children, 2)
 
 		// Verify: file at new location
 		expectedPath := file_model.UsersRootPath.Child("testuser/dest/source.txt", false)
@@ -721,6 +728,12 @@ func TestFileService_RecursiveEnsureChildrenLoaded_Integration(t *testing.T) {
 		assert.True(t, folder.ChildrenLoaded())
 		assert.True(t, sub1.ChildrenLoaded())
 		assert.True(t, sub2.ChildrenLoaded())
+
+		// Verify a load continues below folders that are loaded already
+		sub3 := createTestFolder(t, ctx, fs, folder, "sub3")
+		require.NoError(t, os.WriteFile(sub3.GetPortablePath().Child("file3.txt", false).ToAbsolute(), []byte("content3"), 0o600))
+		require.NoError(t, LoadFilesRecursively(appCtx.WithValue(doFileCreationContextKey{}, true), folder))
+		assert.Len(t, sub3.GetChildren(), 1)
 	})
 
 	t.Run("returns error for non-directory", func(t *testing.T) {
@@ -893,6 +906,40 @@ func TestFileService_CreateFile_Integration(t *testing.T) {
 		taken, err := os.ReadFile(takenPath)
 		require.NoError(t, err)
 		assert.Equal(t, "taken", string(taken))
+	})
+	t.Run("adds a file once while its folder is loaded", func(t *testing.T) {
+		ctx, _ := newIntegrationTestContext(t)
+		appCtx, ok := ctxservice.FromContext(ctx)
+		require.True(t, ok)
+
+		fs := appCtx.GetFileService()
+
+		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
+		require.NoError(t, err)
+
+		for i := range 10 {
+			folder := createTestFolder(t, ctx, fs, userHome, strconv.Itoa(i))
+			names := []string{"1", "2", "3", "4", "5"}
+
+			var wg sync.WaitGroup
+
+			for _, name := range names {
+				wg.Go(func() {
+					_, err := fs.CreateFile(ctx, folder, name)
+					assert.NoError(t, err)
+				})
+				wg.Go(func() {
+					_, err := fs.GetChildren(ctx, folder)
+					assert.NoError(t, err)
+				})
+			}
+
+			wg.Wait()
+
+			creates, err := history.GetActionsAtPathAfter(ctx, folder.GetPortablePath(), time.Time{}, history.GetActionsOptions{IncludeChildren: true})
+			require.NoError(t, err)
+			assert.Len(t, creates, len(names)+1)
+		}
 	})
 }
 
@@ -1182,6 +1229,10 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child2.txt"), []byte("content2"), 0o600))
 		require.NoError(t, os.Symlink("missing", filepath.Join(folderPath, "broken-link")))
 		require.NoError(t, os.Mkdir(filepath.Join(folderPath, "locked"), 0o000))
+
+		// A lookup does not add new files, and leaves them for the next load
+		_, err = fs.GetFileByFilepath(ctx, folder.GetPortablePath().Child("child1.txt", false))
+		require.ErrorIs(t, err, file_model.ErrFileNotFound)
 
 		// Entries that cannot be read do not stop the others from loading
 		require.NoError(t, fs.RecursiveEnsureChildrenLoaded(ctx, folder))
