@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -97,8 +96,7 @@ func serveStaticContent(ctx context_service.RequestContext, filename string) {
 		staticDir = testDir
 	}
 
-	fullPath := filepath.Join(staticDir, filename)
-	ctx.Log().Debug().Msgf("Serving static content: %s", fullPath)
+	ctx.Log().Debug().Msgf("Serving static content: %s", filename)
 
-	http.ServeFile(ctx.W, ctx.Req, fullPath)
+	http.ServeFileFS(ctx.W, ctx.Req, os.DirFS(staticDir), filename)
 }
