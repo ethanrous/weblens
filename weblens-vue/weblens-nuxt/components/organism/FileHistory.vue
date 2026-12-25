@@ -113,7 +113,12 @@ const { data: historyData, error } = useAsyncData(
         return history
     },
     {
-        watch: [() => locationStore.activeFolderID, () => locationStore.isHistoryOpen, () => filesStore.files.length],
+        watch: [
+            () => locationStore.activeFolderID,
+            () => locationStore.isHistoryOpen,
+            // Changes when a file is added, removed or renamed, not when it is resized or scanned
+            () => filesStore.files.map((f) => f.portablePath).join(),
+        ],
     },
 )
 

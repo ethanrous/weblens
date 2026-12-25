@@ -25,8 +25,10 @@
                 size="14"
             />
 
+            <span v-else-if="isRename">{{ destPath.filename }}</span>
+
             <a
-                v-if="!wasTrashed"
+                v-else
                 :class="{
                     'inline-flex items-center text-inherit no-underline': true,
                     'hover:text-blue-600 hover:underline': shouldShowLink,
@@ -191,9 +193,20 @@ const wasTrashed = computed(() => {
     return destPath.value.isInTrash()
 })
 
+const isRename = computed(() => {
+    return (
+        props.action.actionType === FileAction.FileMove &&
+        originPath.value.parent?.toString() === destPath.value.parent?.toString()
+    )
+})
+
 const actionName = computed(() => {
     if (wasTrashed.value) {
         return 'Trashed'
+    }
+
+    if (isRename.value) {
+        return 'Renamed'
     }
 
     return friendlyActionName(props.action.actionType)

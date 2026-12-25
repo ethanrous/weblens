@@ -4,6 +4,7 @@ package history
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -419,6 +420,57 @@ func GetLastActionByFileIDBefore(ctx context.Context, fileID string, ts time.Tim
 	}
 
 	return
+}
+
+// FillContent sets the content ID and size of actions on files that were still uploading, from the create action that is saved when the upload ends.
+// It returns the actions without those on files whose upload did not end.
+func FillContent(ctx context.Context, actions ...*FileAction) ([]*FileAction, error) {
+	incomplete := func(action *FileAction) bool {
+		return action.ContentID == "" && !action.GetRelevantPath().IsDir()
+	}
+
+	fileIDs := []string{}
+
+	for _, action := range actions {
+		if incomplete(action) {
+			fileIDs = append(fileIDs, action.FileID)
+		}
+	}
+
+	if len(fileIDs) == 0 {
+		return actions, nil
+	}
+
+	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
+	if err != nil {
+		return nil, err
+	}
+
+	cursor, err := col.Find(ctx, bson.M{"actionType": FileCreate, "fileID": bson.M{"$in": fileIDs}})
+	if err != nil {
+		return nil, err
+	}
+
+	var creates []FileAction
+
+	err = cursor.All(ctx, &creates)
+	if err != nil {
+		return nil, err
+	}
+
+	createsByID := make(map[string]FileAction, len(creates))
+	for _, create := range creates {
+		createsByID[create.FileID] = create
+	}
+
+	return slices.DeleteFunc(actions, func(action *FileAction) bool {
+		create, ok := createsByID[action.FileID]
+		if ok {
+			action.ContentID, action.Size = create.ContentID, create.Size
+		}
+
+		return !ok && incomplete(action)
+	}), nil
 }
 
 // UpdateAction updates an existing FileAction in the database.

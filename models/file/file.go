@@ -617,7 +617,7 @@ func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) er
 	delete(f.childrenMap, oldPath.Filename())
 	f.childrenMap[newName] = child
 
-	child.setPathRecursive(newPath)
+	child.SetPathRecursive(newPath)
 
 	return nil
 }
@@ -946,6 +946,16 @@ func (f *WeblensFileImpl) IsPastFile() bool {
 	return f.pastFile
 }
 
+// SetPathRecursive sets the portable filepath of the file, and moves the paths of its descendants along.
+func (f *WeblensFileImpl) SetPathRecursive(path file_system.Filepath) {
+	f.SetPortablePath(path)
+
+	for _, child := range f.GetChildren() {
+		childPath := child.GetPortablePath()
+		child.SetPathRecursive(path.Child(childPath.Filename(), childPath.IsDir()))
+	}
+}
+
 func (f *WeblensFileImpl) dirComputeSize() int64 {
 	size := int64(0)
 
@@ -959,15 +969,6 @@ func (f *WeblensFileImpl) dirComputeSize() int64 {
 	}
 
 	return size
-}
-
-func (f *WeblensFileImpl) setPathRecursive(path file_system.Filepath) {
-	f.SetPortablePath(path)
-
-	for _, child := range f.GetChildren() {
-		childPath := child.GetPortablePath()
-		child.setPathRecursive(path.Child(childPath.Filename(), childPath.IsDir()))
-	}
 }
 
 func (f *WeblensFileImpl) setModifyDate(newModifyDate time.Time) {

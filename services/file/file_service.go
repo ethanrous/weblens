@@ -538,13 +538,36 @@ func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensF
 		return err
 	}
 
-	appCtx.Log().Debug().Msgf("Renaming file [%s] to [%s]", file.GetPortablePath(), newName)
+	// Only children in memory get a history entry
+	if file.IsDir() {
+		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
+		if err != nil {
+			return err
+		}
+	}
+
+	oldPath := file.GetPortablePath()
+	ctx = history.WithFileEvent(ctx)
+
+	actions, err := moveActions(ctx, file, oldPath.Dir().Child(newName, oldPath.IsDir()))
+	if err != nil {
+		return err
+	}
+
+	appCtx.Log().Debug().Msgf("Renaming file [%s] to [%s]", oldPath, newName)
 
 	parent := file.GetParent()
 
 	err = parent.RenameChild(file, newName)
 	if err != nil {
 		return err
+	}
+
+	err = db.WithTransaction(ctx, func(ctx context.Context) error {
+		return history.SaveActions(ctx, actions)
+	})
+	if err != nil {
+		return errors.Join(err, parent.RenameChild(file, oldPath.Filename()))
 	}
 
 	parent.SetModifiedTime(time.Now())
@@ -843,6 +866,32 @@ func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_mode
 	return nil
 }
 
+// moveActions returns the history entries for moving a file to newPath, one for the file and one for each descendant in memory.
+func moveActions(ctx context.Context, file *file_model.WeblensFileImpl, newPath file_system.Filepath) ([]history.FileAction, error) {
+	actions := []history.FileAction{}
+
+	if _, skipJournal := ctx.Value(SkipJournalKey).(bool); skipJournal {
+		return actions, nil
+	}
+
+	oldPath := file.GetPortablePath()
+
+	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		origin := f.GetPortablePath()
+
+		destination, err := origin.ReplacePrefix(oldPath, newPath)
+		if err != nil {
+			return err
+		}
+
+		actions = append(actions, history.NewMoveAction(ctx, origin, destination, f))
+
+		return nil
+	})
+
+	return actions, err
+}
+
 func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
 	if len(files) == 0 {
 		return nil
@@ -863,6 +912,11 @@ func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*fi
 			return err
 		}
 
+		actions, err := moveActions(ctx, file, newPath)
+		if err != nil {
+			return err
+		}
+
 		// Remove the file from the old parent
 		oldParent := file.GetParent()
 
@@ -871,46 +925,12 @@ func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*fi
 			return err
 		}
 
-		actions := []history.FileAction{}
-
-		_, skipJournal := ctx.Value(SkipJournalKey).(bool)
-
-		err = file.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
-			if wfi == file {
-				file.SetPortablePath(newPath)
-
-				return nil
-			}
-
-			descendantOldPath := wfi.GetPortablePath()
-
-			descendantNewPath, err := wfi.GetPortablePath().ReplacePrefix(oldParent.GetPortablePath().Child(oldPath.Filename(), true), destFolder.GetPortablePath().Child(file.GetPortablePath().Filename(), true))
-			if err != nil {
-				return err
-			}
-
-			if !skipJournal {
-				action := history.NewMoveAction(ctx, descendantOldPath, descendantNewPath, wfi)
-				actions = append(actions, action)
-			}
-
-			wfi.SetPortablePath(descendantNewPath)
-
-			return nil
-		})
+		err = history.SaveActions(ctx, actions)
 		if err != nil {
 			return err
 		}
 
-		if !skipJournal {
-			action := history.NewMoveAction(ctx, oldPath, newPath, file)
-			actions = append(actions, action)
-
-			err = history.SaveActions(ctx, actions)
-			if err != nil {
-				return err
-			}
-		}
+		file.SetPathRecursive(newPath)
 
 		err = rename(oldPath, newPath)
 		if err != nil {

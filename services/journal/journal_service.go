@@ -28,13 +28,13 @@ func getPastFileIDAtPath(ctx context.Context, path wlfs.Filepath, time time.Time
 		return "", err
 	}
 
-	if len(actions) != 1 {
-		return "", wlerrors.Errorf("could not determine past file ID at path [%s] (ambiguous, %d actions found)", path, len(actions))
+	for _, action := range actions {
+		if action.GetRelevantPath() == path {
+			return action.FileID, nil
+		}
 	}
 
-	lastAction := actions[len(actions)-1]
-
-	return lastAction.FileID, nil
+	return "", wlerrors.Errorf("no file found at path [%s] before time [%s]", path, time)
 }
 
 // getPastFileChildren retrieves the children of a past file at a specific point in time.
@@ -50,32 +50,36 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 		return nil, err
 	}
 
-	childActions := make(map[wlfs.Filepath]history.FileAction)
+	// The newest action on a path decides if a file is there. A file that is moved or deleted leaves its origin path.
+	lastActions := make(map[wlfs.Filepath]*history.FileAction)
 
-	for _, action := range actions {
-		if action.GetRelevantPath() == path {
-			continue
-		}
+	for i := range actions {
+		action := &actions[i]
 
-		pathKey := action.GetRelevantPath()
-		if action.ActionType == history.FileMove && action.OriginPath.Dir() == path {
-			pathKey = action.OriginPath
+		for _, actionPath := range []wlfs.Filepath{action.GetRelevantPath(), action.GetOriginPath()} {
+			if _, ok := lastActions[actionPath]; !ok {
+				lastActions[actionPath] = action
+			}
 		}
+	}
 
-		if _, ok := childActions[pathKey]; !ok {
-			childActions[pathKey] = action
+	childActions := []*history.FileAction{}
+
+	for actionPath, action := range lastActions {
+		if destPath := action.GetRelevantPath(); actionPath == destPath && destPath.Dir() == path {
+			childActions = append(childActions, action)
 		}
+	}
+
+	childActions, err = history.FillContent(ctx, childActions...)
+	if err != nil {
+		return nil, err
 	}
 
 	children := make(map[wlfs.Filepath]*file_model.WeblensFileImpl)
 
-	for pathKey, action := range childActions {
+	for _, action := range childActions {
 		destPath := action.GetRelevantPath()
-
-		// If the destination is not the same as the path we are looking for, skip it
-		if pathKey != destPath {
-			continue
-		}
 
 		child := file_model.NewWeblensFile(file_model.NewFileOptions{
 			Path:         destPath,
@@ -134,6 +138,13 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 
 		// Choose the most recent action at that path before the timestamp, which should correspond to the file that existed at that path at that time.
 		lastActionInPast = actions[len(actions)-1]
+	}
+
+	complete, err := history.FillContent(ctx, &lastActionInPast)
+	if err != nil {
+		return nil, err
+	} else if len(complete) == 0 {
+		return nil, wlerrors.WithStack(file_model.ErrFileNotFound)
 	}
 
 	path := lastActionInPast.GetRelevantPath()
