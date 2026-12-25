@@ -124,7 +124,8 @@ func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifet
 
 	if o.ActiveOnly {
 		pipe = append(pipe,
-			bson.D{{Key: "$sort", Value: bson.D{{Key: "timestamp", Value: 1}}}},
+			// The actions of one event have the same time. Their IDs have the order in which they were made.
+			bson.D{{Key: "$sort", Value: bson.D{{Key: "timestamp", Value: 1}, {Key: "_id", Value: 1}}}},
 			fileIDGroup,
 			bson.D{{Key: "$match", Value: bson.D{{Key: "actions", Value: bson.D{{Key: "$not", Value: bson.D{{Key: "$elemMatch", Value: bson.D{{Key: "actionType", Value: "fileDelete"}}}}}}}}}},
 			// Compute the file's current path from its last action (destinationPath for moves, filepath otherwise)
