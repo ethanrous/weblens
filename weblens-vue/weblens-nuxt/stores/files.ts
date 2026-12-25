@@ -37,7 +37,6 @@ const folderSettingsDefault: FolderSettings = {
 
 const useFilesStore = defineStore('files', () => {
     // External //
-    const router = useRouter()
     const userStore = useUserStore()
     const locationStore = useLocationStore()
     const mediaStore = useMediaStore()
@@ -61,8 +60,8 @@ const useFilesStore = defineStore('files', () => {
 
     const foldersSettings = useStorage('wl-folders-settings', {} as Record<string, FolderSettings>)
 
-    const searchRecursively = ref<boolean>(false)
-    const searchWithRegex = ref<boolean>(false)
+    const searchRecursively = locationStore.queryFlag('recursive')
+    const searchWithRegex = locationStore.queryFlag('regex')
     const filterTagIDs = ref<Set<string>>(new Set())
     const filterTagMode = ref<'and' | 'or'>('and')
 
@@ -85,30 +84,6 @@ const useFilesStore = defineStore('files', () => {
         },
         { immediate: true },
     )
-
-    // Sync searchRecursively with ?recursive query param
-    watch(
-        () => locationStore.getQueryParam('recursive'),
-        (newVal) => {
-            searchRecursively.value = newVal === 'true'
-        },
-        { immediate: true },
-    )
-    watch(searchRecursively, () => {
-        locationStore.setQueryParam('recursive', searchRecursively.value ? 'true' : null)
-    })
-
-    // Sync searchWithRegex with ?regex query param
-    watch(
-        () => locationStore.getQueryParam('regex'),
-        (newVal) => {
-            searchWithRegex.value = newVal === 'true'
-        },
-        { immediate: true },
-    )
-    watch(searchWithRegex, () => {
-        locationStore.setQueryParam('regex', searchWithRegex.value ? 'true' : null)
-    })
 
     const {
         data: filesResponse,
@@ -390,8 +365,7 @@ const useFilesStore = defineStore('files', () => {
     watch(
         () => locationStore.search,
         (search) => {
-            searchUpToDate.value =
-                !searchRecursively.value || search.trim() === '' || search === router.currentRoute.value.query.search
+            searchUpToDate.value = !searchRecursively.value || search.trim() === '' || locationStore.isSearchFromURL()
         },
     )
 
