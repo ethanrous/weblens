@@ -110,6 +110,11 @@ func TestCanUserAccessFile_PublicUser_PublicShare(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, perms.CanView)
 	assert.True(t, perms.CanDownload)
+
+	// A signed-in user who is not an accessor gets the public permissions only
+	otherUser := &user_model.User{Username: "otheruser", UserPerms: user_model.UserPermissionBasic}
+	_, err = auth.CanUserAccessFile(ctx, otherUser, file, share, share_model.SharePermissionEdit)
+	assert.ErrorIs(t, err, auth.ErrFileAccessNotPermitted)
 }
 
 func TestCanUserAccessFile_PublicUser_PrivateShare(t *testing.T) {
@@ -150,7 +155,7 @@ func TestCanUserAccessFile_PublicUser_CacheFile(t *testing.T) {
 	assert.ErrorIs(t, err, auth.ErrFileAccessNotPermitted)
 }
 
-func TestCanUserAccessFile_PublicShare_NoPublicPerms_ReturnsNonNil(t *testing.T) {
+func TestCanUserAccessFile_PublicShare_NoPublicPerms(t *testing.T) {
 	ctx := context.Background()
 
 	// A regular signed-in user who is not the owner and not in the share's accessors.
@@ -163,7 +168,6 @@ func TestCanUserAccessFile_PublicShare_NoPublicPerms_ReturnsNonNil(t *testing.T)
 		GenerateID: true,
 	})
 
-	// A public share created via CreateFileShare is Public=true with no PUBLIC entry in its map.
 	share := &share_model.FileShare{
 		ShareID: primitive.NewObjectID(),
 		FileID:  file.ID(),
@@ -173,7 +177,7 @@ func TestCanUserAccessFile_PublicShare_NoPublicPerms_ReturnsNonNil(t *testing.T)
 
 	perms, err := auth.CanUserAccessFile(ctx, otherUser, file, share)
 	require.NoError(t, err)
-	require.NotNil(t, perms, "a public share with no explicit perms must return non-nil perms; callers dereference the result")
+	assert.True(t, perms.CanView)
 }
 
 func TestCanUserAccessFile_SystemUser(t *testing.T) {
