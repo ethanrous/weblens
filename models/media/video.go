@@ -181,7 +181,8 @@ func (vs *VideoStreamer) probeSourceBitrate(f *file_model.WeblensFileImpl) (vide
 
 	bitRateStr, ok := formatChunk["bit_rate"].(string)
 	if !ok {
-		return 0, 0, wlerrors.New("bitrate does not exist or is not a string")
+		// ffprobe has no bitrate for a file without a duration. libx264 picks one when it gets 0.
+		bitRateStr = "0"
 	}
 
 	videoBitrate, err = strconv.ParseInt(bitRateStr, 10, 64)
