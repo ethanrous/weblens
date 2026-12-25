@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ethanrous/weblens/modules/wlatomic"
@@ -75,6 +76,9 @@ type Task struct {
 	stopShutdownLinkOnce sync.Once
 
 	WorkerID int64
+
+	// workerReplaced ends the worker of this task when the task is done.
+	workerReplaced atomic.Bool
 }
 
 // Priority constants for task scheduling. Higher values run first.
@@ -173,6 +177,14 @@ func (t *Task) GetWorkerID() int {
 	defer t.updateMu.RUnlock()
 
 	return int(t.WorkerID)
+}
+
+// ReplaceWorker starts another worker in place of the one that runs this task, which then ends with the task.
+// Call it from inside of a task that is about to wait, so the count of workers that are free to run tasks stays the same.
+func (t *Task) ReplaceWorker() {
+	if t.workerReplaced.CompareAndSwap(false, true) {
+		t.GetTaskPool().GetWorkerPool().execWorker()
+	}
 }
 
 // GetChildTaskPool returns the child task pool, if any.

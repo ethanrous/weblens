@@ -1,7 +1,6 @@
 package task
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"math"
@@ -30,7 +29,6 @@ type Pool struct {
 	completedTasks atomic.Int64
 	createdAt      time.Time
 	createdBy      *Task
-	endQueueThread context.CancelFunc
 	erroredTasks   []*Task
 	exitLock       sync.Mutex
 	id             string
@@ -190,28 +188,14 @@ func (tp *Pool) Status() PoolStatus {
 // **If you never call tp.SignalAllQueued(), the waiters will never wake up**
 // Make sure that you SignalAllQueued before parking here if it is the only thread
 // loading tasks.
-// If you are parking a thread that is currently executing a task, you can
-// pass that task in as well, and that task will also listen for exit events.
-func (tp *Pool) Wait(supplementWorker bool, task ...*Task) {
+// Call it from inside of the task that created the pool. It also returns when that task is canceled.
+func (tp *Pool) Wait() {
 	// Waiting on global queues does not make sense, they are not meant to end
 	// or
 	// All the tasks were queued, and they have all finished,
 	// so no need to wait, we can "wake up" instantly.
 	if tp.treatAsGlobal || (tp.allQueuedFlag.Load() && tp.totalTasks.Load()-tp.completedTasks.Load() == 0) {
 		return
-	}
-
-	// If we want to park another thread that is currently executing a task,
-	// e.g a directory scan waiting for the child file scans to complete,
-	// we want to add a worker to the pool temporarily to supplement this one
-	if supplementWorker {
-		ctx, cancel := context.WithCancel(tp.workerPool.ctx)
-		defer cancel()
-
-		tp.workerPool.busyCount.Add(-1)
-		defer tp.workerPool.busyCount.Add(1)
-
-		tp.workerPool.execWorker(ctx)
 	}
 
 	tp.log.Trace().Func(func(e *zerolog.Event) {
@@ -223,36 +207,20 @@ func (tp *Pool) Wait(supplementWorker bool, task ...*Task) {
 		tp.log.Warn().Msg("Going to sleep on pool without allQueuedFlag set! This task pool may never wake up!")
 	}
 
-	for _, t := range task {
-		t.SetQueueState(Sleeping)
-		t.SetResult(Result{
-			"waiting": true,
-		})
-	}
+	tp.createdBy.SetQueueState(Sleeping)
+	tp.createdBy.SetResult(Result{"waiting": true})
 
 	defer func() {
-		for _, t := range task {
-			t.SetQueueState(Executing)
-			t.SetResult(Result{
-				"waiting": false,
-			})
-		}
+		tp.createdBy.SetQueueState(Executing)
+		tp.createdBy.SetResult(Result{"waiting": false})
 	}()
 
 	tp.waiterCount.Add(1)
 	defer tp.waiterCount.Add(-1)
 
-	if len(task) != 0 {
-		select {
-		case <-tp.createdBy.Ctx.Done():
-		case <-task[0].Ctx.Done():
-		case <-tp.waiterGate:
-		}
-	} else {
-		select {
-		case <-tp.createdBy.Ctx.Done():
-		case <-tp.waiterGate:
-		}
+	select {
+	case <-tp.createdBy.Ctx.Done():
+	case <-tp.waiterGate:
 	}
 
 	tp.log.Trace().Func(func(e *zerolog.Event) {
@@ -357,10 +325,6 @@ func (tp *Pool) SignalAllQueued() {
 	// If all tasks have already finished, there is no exiting task left to close the pool.
 	if tp.completedTasks.Load() == tp.totalTasks.Load() {
 		tp.handlePoolDeconstruction()
-	}
-
-	if tp.endQueueThread != nil {
-		tp.endQueueThread()
 	}
 }
 

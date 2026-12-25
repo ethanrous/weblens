@@ -365,7 +365,7 @@ func TestPool_ID(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		iPool, err := wp.NewTaskPool(false, nil)
+		iPool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -390,7 +390,7 @@ func TestPool_IsRoot(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,7 +422,7 @@ func TestPool_IsGlobal(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -436,7 +436,7 @@ func TestPool_GetWorkerPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -451,7 +451,7 @@ func TestPool_TaskCount(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -469,7 +469,7 @@ func TestPool_TaskCount(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -489,7 +489,7 @@ func TestPool_Status(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -505,7 +505,7 @@ func TestPool_Status(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -523,7 +523,7 @@ func TestPool_Status(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -543,7 +543,7 @@ func TestPool_GetRootPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -558,7 +558,7 @@ func TestPool_AddError(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -574,7 +574,7 @@ func TestPool_AddError(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -599,7 +599,7 @@ func TestPool_Errors(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -614,7 +614,7 @@ func TestPool_CreatedInTask(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -629,7 +629,7 @@ func TestPool_LockUnlock(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -644,7 +644,7 @@ func TestPool_LockUnlock(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -661,7 +661,7 @@ func TestPool_AddCleanup(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -682,7 +682,7 @@ func TestPool_HandleTaskExit(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -697,7 +697,7 @@ func TestPool_ConcurrentAccess(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -728,7 +728,7 @@ func TestPool_ConcurrentAccess(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -782,7 +782,7 @@ func TestWorkerPool_NewTaskPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -795,12 +795,12 @@ func TestWorkerPool_NewTaskPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool1, err := wp.NewTaskPool(false, nil)
+		pool1, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		pool2, err := wp.NewTaskPool(false, nil)
+		pool2, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -812,7 +812,7 @@ func TestWorkerPool_NewTaskPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -925,7 +925,7 @@ func TestWorkerPool_ConcurrentAccess(t *testing.T) {
 
 		for range 100 {
 			wg.Go(func() {
-				pool, err := wp.NewTaskPool(false, nil)
+				pool, err := wp.NewTaskPool(nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1112,7 +1112,7 @@ func TestTask_SetChildTaskPool(t *testing.T) {
 		wp.RegisterJob("parent-job", func(tsk *task.Task) {
 			var err error
 
-			childPool, err = wp.NewTaskPool(false, tsk)
+			childPool, err = wp.NewTaskPool(tsk)
 			if err != nil {
 				tsk.Fail(err)
 
@@ -1469,7 +1469,7 @@ func TestPool_Cancel(t *testing.T) {
 		started := make(chan struct{})
 		finished := make(chan struct{})
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1506,7 +1506,7 @@ func TestPool_SignalAllQueued(t *testing.T) {
 			wp := task.NewTestWorkerPool(2)
 			wp.Run(task.NewTestContext())
 
-			pool, err := wp.NewTaskPool(true, nil)
+			pool, err := wp.NewTaskPool(nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1537,7 +1537,7 @@ func TestPool_RemoveTask(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1619,7 +1619,7 @@ func TestPool_Wait(t *testing.T) {
 			var err error
 
 			// Create pool inside task so createdBy is set
-			pool, err = wp.NewTaskPool(false, parentTsk)
+			pool, err = wp.NewTaskPool(parentTsk)
 			if err != nil {
 				parentTsk.Fail(err)
 
@@ -1638,7 +1638,7 @@ func TestPool_Wait(t *testing.T) {
 			}
 
 			pool.SignalAllQueued()
-			pool.Wait(false, parentTsk)
+			pool.Wait()
 
 			mu.Lock()
 
@@ -1676,7 +1676,7 @@ func TestPool_Wait(t *testing.T) {
 		done := make(chan bool)
 
 		go func() {
-			globalPool.Wait(false)
+			globalPool.Wait()
 
 			done <- true
 		}()
@@ -1753,7 +1753,7 @@ func TestWorkerPool_DispatchJob_FullFlow(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1858,7 +1858,7 @@ func TestWorkerPool_NewTaskPool_WithCreatedBy(t *testing.T) {
 		wp.RegisterJob("parent-task", func(tsk *task.Task) {
 			var err error
 
-			childPool, err = wp.NewTaskPool(false, tsk)
+			childPool, err = wp.NewTaskPool(tsk)
 			if err != nil {
 				tsk.Fail(err)
 
@@ -1877,35 +1877,6 @@ func TestWorkerPool_NewTaskPool_WithCreatedBy(t *testing.T) {
 		assert.NotNil(t, childPool)
 		assert.NotNil(t, childPool.CreatedInTask())
 	})
-
-	t.Run("creates pool with replacement worker", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		var childPool *task.Pool
-
-		wp.RegisterJob("replacement-parent", func(tsk *task.Task) {
-			var err error
-
-			childPool, err = wp.NewTaskPool(true, tsk)
-			if err != nil {
-				tsk.Fail(err)
-
-				return
-			}
-
-			childPool.SignalAllQueued()
-			tsk.Success()
-		})
-
-		meta := task.NewTestMetadata("replacement-parent")
-		tsk, err := wp.DispatchJob(context.Background(), "replacement-parent", meta, nil)
-		assert.NoError(t, err)
-
-		tsk.Wait()
-
-		assert.NotNil(t, childPool)
-	})
 }
 
 func TestWorkerPool_GetTaskPoolByJobName_WithMatch(t *testing.T) {
@@ -1917,7 +1888,7 @@ func TestWorkerPool_GetTaskPoolByJobName_WithMatch(t *testing.T) {
 		canFinish := make(chan struct{})
 
 		wp.RegisterJob("pool-creator-job", func(tsk *task.Task) {
-			_, err := wp.NewTaskPool(false, tsk)
+			_, err := wp.NewTaskPool(tsk)
 			if err != nil {
 				tsk.Fail(err)
 
@@ -1949,7 +1920,7 @@ func TestTask_Q_WithPool(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
 		wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
+		pool, err := wp.NewTaskPool(nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1992,7 +1963,7 @@ func TestPool_GetRootPool_NestedPools(t *testing.T) {
 
 		waitForThree := func(jobName string) task.HandlerFunc {
 			return func(tsk *task.Task) {
-				pool, err := wp.NewTaskPool(true, tsk)
+				pool, err := wp.NewTaskPool(tsk)
 				tsk.ReqNoErr(err)
 
 				for range 3 {
@@ -2001,13 +1972,22 @@ func TestPool_GetRootPool_NestedPools(t *testing.T) {
 				}
 
 				pool.SignalAllQueued()
-				pool.Wait(true, tsk)
+				pool.Wait()
 			}
 		}
 
 		wp.RegisterJob("root-pool-job", waitForThree("child-pool-job"))
 		wp.RegisterJob("child-pool-job", waitForThree("failing-job"))
-		wp.RegisterJob("failing-job", func(tsk *task.Task) { tsk.Fail(intentionalFailure) })
+
+		var running atomic.Int64
+
+		wp.RegisterJob("failing-job", func(tsk *task.Task) {
+			assert.EqualValues(t, 1, running.Add(1))
+			time.Sleep(time.Millisecond)
+			running.Add(-1)
+
+			tsk.Fail(intentionalFailure)
+		})
 
 		for range 20 {
 			tsk, err := wp.DispatchJob(context.Background(), "root-pool-job", newUniqueMeta("root-pool-job"), nil)
@@ -2384,7 +2364,7 @@ func TestPool_QueuedTaskCancelCompletesPool(t *testing.T) {
 		var canceledTask *task.Task
 
 		wp.RegisterJob("parent-job", func(parentTsk *task.Task) {
-			pool, err := wp.NewTaskPool(false, parentTsk)
+			pool, err := wp.NewTaskPool(parentTsk)
 			if err != nil {
 				parentTsk.Fail(err)
 
@@ -2422,7 +2402,7 @@ func TestPool_QueuedTaskCancelCompletesPool(t *testing.T) {
 
 			close(release)
 
-			pool.Wait(false, parentTsk)
+			pool.Wait()
 
 			parentTsk.Success()
 		})

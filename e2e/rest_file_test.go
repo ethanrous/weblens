@@ -592,6 +592,19 @@ func TestDownloadFile(t *testing.T) {
 	homeID := userInfo.GetHomeID()
 	require.NotEmpty(t, homeID)
 
+	// Uploads that wait for their client do not keep other tasks from running.
+	for range coreSetup.cnf.WorkerCount + 1 {
+		idleUpload, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
+			RootFolderID: openapi.PtrString(homeID),
+			ChunkSize:    openapi.PtrInt32(1),
+		}).Execute()
+		require.NoError(t, err)
+
+		require.Eventually(t, func() bool {
+			return coreSetup.ctx.TaskService.GetTask(idleUpload.GetUploadID()).QueueState() == task.Executing
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+
 	// Upload a real JPEG image
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
