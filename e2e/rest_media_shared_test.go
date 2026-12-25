@@ -474,6 +474,13 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 	require.NoError(t, err, "share recipient should be able to fetch media image with shareID")
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
+	_, resp, err = viewerClient.MediaAPI.GetMediaImage(t.Context(), contentID, "webp").
+		Quality("video").
+		ShareID(shareID).
+		Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
 	// Only the last page of the two page document is cached
 	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
 		ContentID: "two-page-document",
