@@ -1493,10 +1493,11 @@ declare const FolderApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover: (folderID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    removeFolderCover: (folderID: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Dispatch a folder scan
@@ -1512,10 +1513,11 @@ declare const FolderApiAxiosParamCreator: (configuration?: Configuration) => {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover: (folderID: string, contentID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    setFolderCover: (folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
 };
 /**
  * FolderApi - functional programming interface
@@ -1554,10 +1556,11 @@ declare const FolderApiFp: (configuration?: Configuration) => {
      *
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover(folderID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
      *
      * @summary Dispatch a folder scan
@@ -1573,10 +1576,11 @@ declare const FolderApiFp: (configuration?: Configuration) => {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
 };
 /**
  * FolderApi - factory interface
@@ -1615,10 +1619,11 @@ declare const FolderApiFactory: (configuration?: Configuration, basePath?: strin
      *
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover(folderID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
      *
      * @summary Dispatch a folder scan
@@ -1634,10 +1639,11 @@ declare const FolderApiFactory: (configuration?: Configuration, basePath?: strin
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
 };
 /**
  * FolderApi - object-oriented interface
@@ -1676,10 +1682,11 @@ declare class FolderApi extends BaseAPI {
      *
      * @summary Remove the cover image of a folder
      * @param {string} folderID Folder ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    removeFolderCover(folderID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    removeFolderCover(folderID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
      *
      * @summary Dispatch a folder scan
@@ -1695,10 +1702,11 @@ declare class FolderApi extends BaseAPI {
      * @summary Set the cover image of a folder
      * @param {string} folderID Folder ID
      * @param {string} contentID Content ID of the media to use as cover
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    setFolderCover(folderID: string, contentID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    setFolderCover(folderID: string, contentID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
 }
 declare const GetFolderSortPropEnum: {
     readonly Name: "name";

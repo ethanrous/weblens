@@ -97,8 +97,10 @@ export async function handleDownload(
         })
         return
     } else {
+        const shareID = useFilesStore().getShareID(targetFiles[0].ID())
         const { taskID, takeoutInfo: takeoutInfoPromise } = await downloadManyFiles(
             targetFiles.map((file) => file.ID()),
+            shareID,
         )
         return {
             zipTaskID: taskID,
@@ -111,11 +113,9 @@ export async function handleDownload(
                 }
 
                 let filename: string
-                let shareID: string | undefined
                 if (targetFiles.length === 1) {
                     // Single directory: use the directory name (backend returns dirname.zip)
                     filename = takeoutInfo.filename
-                    shareID = targetFiles[0].shareID
                 } else {
                     // Multiple files: use taskID.weblens.zip
                     if (!taskID) {
@@ -138,20 +138,14 @@ export async function downloadSingleFile(
     filename: string,
     format?: AllowedDownloadFormats,
     quality: number = 100,
-    shareID?: string,
+    shareID: string | undefined = useFilesStore().getShareID(fileID),
 ) {
     let formatStr: `image/${Exclude<AllowedDownloadFormats, 'zip'>}` | undefined
     if (format && format !== 'zip') {
         formatStr = `image/${format}`
     }
 
-    const args = await FilesApiAxiosParamCreator().downloadFile(
-        fileID,
-        shareID ?? useLocationStore().activeShareID,
-        formatStr,
-        quality,
-        format === 'zip',
-    )
+    const args = await FilesApiAxiosParamCreator().downloadFile(fileID, shareID, formatStr, quality, format === 'zip')
 
     const url = API_ENDPOINT.value + args.url
 
@@ -169,12 +163,8 @@ export async function downloadSingleFile(
 
 export async function downloadManyFiles(
     fileIDs: string[],
+    shareID?: string,
 ): Promise<{ taskID?: string; takeoutInfo: Promise<TakeoutInfo> }> {
-    let shareID: string | undefined = useLocationStore().activeShareID
-    if (!shareID && useFilesStore().getFileByID(fileIDs[0])) {
-        shareID = useFilesStore().getFileByID(fileIDs[0])?.shareID
-    }
-
     const res = await useWeblensAPI().FilesAPI.createTakeout(
         {
             fileIDs: fileIDs,
@@ -210,6 +200,7 @@ export async function moveFiles(target: WeblensFile) {
     const filesStore = useFilesStore()
 
     const selectedIds = [...filesStore.selectedFiles]
+    const shareID = filesStore.getShareID(selectedIds[0])
 
     filesStore.removeFiles(...selectedIds)
 
@@ -220,6 +211,6 @@ export async function moveFiles(target: WeblensFile) {
             fileIDs: selectedIds,
             newParentID: target.ID(),
         },
-        useLocationStore().activeShareID,
+        shareID,
     )
 }

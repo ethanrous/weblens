@@ -198,7 +198,10 @@ async function handleRemoveCover() {
     isRemovingCover.value = true
 
     try {
-        await useWeblensAPI().FoldersAPI.removeFolderCover(props.targetFile.id)
+        await useWeblensAPI().FoldersAPI.removeFolderCover(
+            props.targetFile.id,
+            filesStore.getShareID(props.targetFile.id),
+        )
         menuStore.setMenuOpen(false)
     } catch (error) {
         console.error('Error removing cover:', error)
@@ -368,7 +371,10 @@ async function handleDeleteFile(): Promise<void> {
     } else if (locationStore.isInTrash) {
         await useWeblensAPI().FilesAPI.deleteFiles({ fileIDs: props.selectedFiles })
     } else {
-        await useWeblensAPI().FilesAPI.moveFiles({ fileIDs: props.selectedFiles, newParentID: userStore.user.trashID })
+        await useWeblensAPI().FilesAPI.moveFiles(
+            { fileIDs: props.selectedFiles, newParentID: userStore.user.trashID },
+            filesStore.getShareID(props.selectedFiles[0]),
+        )
     }
 
     menuStore.setMenuOpen(false)

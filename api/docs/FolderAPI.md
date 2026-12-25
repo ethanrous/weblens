@@ -225,7 +225,7 @@ No authorization required
 
 ## RemoveFolderCover
 
-> RemoveFolderCover(ctx, folderID).Execute()
+> RemoveFolderCover(ctx, folderID).ShareID(shareID).Execute()
 
 Remove the cover image of a folder
 
@@ -243,10 +243,11 @@ import (
 
 func main() {
 	folderID := "folderID_example" // string | Folder ID
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.FolderAPI.RemoveFolderCover(context.Background(), folderID).Execute()
+	r, err := apiClient.FolderAPI.RemoveFolderCover(context.Background(), folderID).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FolderAPI.RemoveFolderCover``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -270,6 +271,7 @@ Other parameters are passed through a pointer to a apiRemoveFolderCoverRequest s
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 
@@ -363,7 +365,7 @@ No authorization required
 
 ## SetFolderCover
 
-> SetFolderCover(ctx, folderID).ContentID(contentID).Execute()
+> SetFolderCover(ctx, folderID).ContentID(contentID).ShareID(shareID).Execute()
 
 Set the cover image of a folder
 
@@ -382,10 +384,11 @@ import (
 func main() {
 	folderID := "folderID_example" // string | Folder ID
 	contentID := "contentID_example" // string | Content ID of the media to use as cover
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.FolderAPI.SetFolderCover(context.Background(), folderID).ContentID(contentID).Execute()
+	r, err := apiClient.FolderAPI.SetFolderCover(context.Background(), folderID).ContentID(contentID).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FolderAPI.SetFolderCover``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -410,6 +413,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
  **contentID** | **string** | Content ID of the media to use as cover | 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 

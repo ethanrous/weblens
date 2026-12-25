@@ -1401,6 +1401,10 @@ paths:
         name: folderID
         required: true
         type: string
+      - description: Share ID
+        in: query
+        name: shareID
+        type: string
       responses:
         "200":
           description: OK
@@ -1427,6 +1431,10 @@ paths:
         in: query
         name: contentID
         required: true
+        type: string
+      - description: Share ID
+        in: query
+        name: shareID
         type: string
       responses:
         "200":

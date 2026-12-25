@@ -195,9 +195,11 @@ const configuration = new Configuration();
 const apiInstance = new FolderApi(configuration);
 
 let folderID: string; //Folder ID (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.removeFolderCover(
-    folderID
+    folderID,
+    shareID
 );
 ```
 
@@ -206,6 +208,7 @@ const { status, data } = await apiInstance.removeFolderCover(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **folderID** | [**string**] | Folder ID | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
@@ -307,10 +310,12 @@ const apiInstance = new FolderApi(configuration);
 
 let folderID: string; //Folder ID (default to undefined)
 let contentID: string; //Content ID of the media to use as cover (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.setFolderCover(
     folderID,
-    contentID
+    contentID,
+    shareID
 );
 ```
 
@@ -320,6 +325,7 @@ const { status, data } = await apiInstance.setFolderCover(
 |------------- | ------------- | ------------- | -------------|
 | **folderID** | [**string**] | Folder ID | defaults to undefined|
 | **contentID** | [**string**] | Content ID of the media to use as cover | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
