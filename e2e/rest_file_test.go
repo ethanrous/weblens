@@ -46,6 +46,34 @@ func TestGetFolder(t *testing.T) {
 	self := folderInfo.GetSelf()
 	assert.Equal(t, homeID, self.GetId())
 	assert.True(t, self.GetIsDir())
+
+	t.Run("a folder that cannot be read is an error", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+
+		folder, _, err := client.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+			ParentFolderID: homeID,
+			NewFolderName:  "locked",
+		}).Execute()
+		require.NoError(t, err)
+
+		folderPath := filepath.Join(coreSetup.cnf.DataPath, "users", "admin", "locked")
+		require.NoError(t, os.Chmod(folderPath, 0o000))
+		t.Cleanup(func() { _ = os.Chmod(folderPath, 0o755) })
+
+		_, resp, err := client.FolderAPI.GetFolder(t.Context(), folder.GetId()).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+
+		var apiErr *openapi.GenericOpenAPIError
+		require.ErrorAs(t, err, &apiErr)
+		assert.NotContains(t, string(apiErr.Body()), coreSetup.cnf.DataPath)
+
+		// The folder above it still opens
+		_, _, err = client.FolderAPI.GetFolder(t.Context(), homeID).Execute()
+		require.NoError(t, err)
+	})
 }
 
 func TestCreateFolder(t *testing.T) {
