@@ -91,12 +91,7 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 			return err
 		}
 	} else {
-		if !slices.Contains(existingMedia.FileIDs, meta.File.ID()) {
-			err = existingMedia.AddFileToMedia(ctx, meta.File.ID())
-			if err != nil {
-				return err
-			}
-		}
+		media.AddFile(meta.File)
 
 		// Check if the media has thumbnails cached on the filesystem. If not, we need to regenerate them.
 		isCached, err := media_service.IsCached(ctx, media)

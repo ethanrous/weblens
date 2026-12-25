@@ -13,7 +13,6 @@ type MediaBatchOptions struct {
 // MediaToMediaInfo converts a Media model to a MediaInfo transfer object.
 func MediaToMediaInfo(m *media_model.Media) wlstructs.MediaInfo {
 	return wlstructs.MediaInfo{
-		MediaID:    m.MediaID.Hex(),
 		ContentID:  m.ContentID,
 		FileIDs:    m.FileIDs,
 		CreateDate: m.CreateDate.UnixMilli(),

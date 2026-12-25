@@ -2,8 +2,6 @@ package wlstructs
 
 // MediaInfo represents metadata and properties of a media file.
 type MediaInfo struct {
-	MediaID string `json:"-" example:"5f9b3b3b7b4f3b0001b3b3b7"`
-
 	// Hash of the file content, to ensure that the same files don't get duplicated
 	ContentID string `json:"contentID"`
 

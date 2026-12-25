@@ -13,7 +13,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlslices"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -102,8 +101,6 @@ type Media struct {
 	// Lock to synchronize updates to the media
 	updateMu sync.RWMutex
 
-	MediaID primitive.ObjectID `bson:"_id,omitempty"`
-
 	// If the media is hidden from the timeline
 	// TODO: make this per user
 	Hidden bool `bson:"hidden"`
@@ -125,8 +122,8 @@ func SaveMedia(ctx context.Context, media *Media) error {
 	}
 
 	kept := bson.M{
-		"likedBy": bson.M{"$ifNull": bson.A{"$likedBy", bson.M{"$literal": media.LikedBy}}},
-		"hidden":  bson.M{"$ifNull": bson.A{"$hidden", media.Hidden}},
+		"likedBy": "$likedBy",
+		"hidden":  "$hidden",
 		"fileIDs": bson.M{"$setUnion": bson.A{
 			bson.M{"$ifNull": bson.A{"$fileIDs", bson.A{}}},
 			bson.M{"$literal": media.FileIDs},
