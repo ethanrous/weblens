@@ -16,7 +16,7 @@ export function SubToFolder(subID: string, shareID: string) {
         return
     }
 
-    useReconnectListener().addFolderSub(subID, shareID)
+    useReconnectListener().addSub(subID, WsSubscriptionType.Folder, shareID)
 
     useWebsocketStore().send({
         action: WsAction.Subscribe,
@@ -28,16 +28,13 @@ export function SubToFolder(subID: string, shareID: string) {
     })
 }
 
-export function SubToTask(taskID: string, lookingFor?: string[]) {
-    useReconnectListener().addTaskSub(taskID)
+export function SubToTask(taskID: string) {
+    useReconnectListener().addSub(taskID, WsSubscriptionType.Task)
 
     useWebsocketStore().send({
         action: WsAction.Subscribe,
         subscriptionType: WsSubscriptionType.Task,
         subscribeKey: taskID,
-        content: {
-            lookingFor: lookingFor,
-        },
     })
 }
 
@@ -60,7 +57,7 @@ export function UnsubFromFolder(subID: string) {
         return
     }
 
-    useReconnectListener().removeFolderSub(subID)
+    useReconnectListener().removeSub(subID)
 
     if (useWebsocketStore().status !== 'OPEN') {
         return

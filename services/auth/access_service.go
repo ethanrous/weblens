@@ -153,8 +153,8 @@ func CanUserAccessShare(user *user_model.User, share share_model.FileShare) bool
 }
 
 // CanUserAccessTask checks if a user has permission to follow or cancel a task.
-// This is true for admins, for the user who started the task, and for the owner of the files it scans.
-func CanUserAccessTask(ctx context.Context, user *user_model.User, t *task_model.Task) bool {
+// This is true for admins, for the user who started the task, and for users who can see the files it scans, also through the share.
+func CanUserAccessTask(ctx context.Context, user *user_model.User, t *task_model.Task, share *share_model.FileShare) bool {
 	if user.IsAdmin() {
 		return true
 	}
@@ -171,7 +171,7 @@ func CanUserAccessTask(ctx context.Context, user *user_model.User, t *task_model
 		return false
 	}
 
-	_, err := CanUserAccessFile(ctx, user, meta.File, nil)
+	_, err := CanUserAccessFile(ctx, user, meta.File, share, share_model.SharePermissionView)
 
 	return err == nil
 }

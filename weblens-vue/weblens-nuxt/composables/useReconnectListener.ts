@@ -1,51 +1,23 @@
-import { WsAction, WsSubscriptionType } from '~/types/websocket'
+import { WsAction, type WsSubscriptionType } from '~/types/websocket'
 
-const folderSubs = ref(new Map<string, string>())
-
-const taskSubs = ref(new Set<string>())
+const subs = new Map<string, { subscriptionType: WsSubscriptionType; shareID?: string }>()
 
 export function useReconnectListener() {
-    function addFolderSub(folderID: string, shareID: string) {
-        if (folderID) {
-            folderSubs.value.set(folderID, shareID)
-        }
+    function addSub(subscribeKey: string, subscriptionType: WsSubscriptionType, shareID?: string) {
+        subs.set(subscribeKey, { subscriptionType, shareID })
     }
 
-    function removeFolderSub(folderID: string) {
-        folderSubs.value.delete(folderID)
-    }
-
-    function addTaskSub(taskID: string) {
-        if (taskID) {
-            taskSubs.value.add(taskID)
-        }
-    }
-
-    function removeTaskSub(taskID: string) {
-        taskSubs.value.delete(taskID)
+    function removeSub(subscribeKey: string) {
+        subs.delete(subscribeKey)
     }
 
     // Takes the websocket send function as a parameter (rather than importing
     // the store or FileBrowserApi) to avoid a module import cycle.
     function replay(send: (data: object) => void) {
-        for (const [folderID, shareID] of folderSubs.value) {
-            send({
-                action: WsAction.Subscribe,
-                subscriptionType: WsSubscriptionType.Folder,
-                subscribeKey: folderID,
-                content: { shareID: shareID },
-            })
-        }
-
-        for (const taskID of taskSubs.value) {
-            send({
-                action: WsAction.Subscribe,
-                subscriptionType: WsSubscriptionType.Task,
-                subscribeKey: taskID,
-                content: {},
-            })
+        for (const [subscribeKey, { subscriptionType, shareID }] of subs) {
+            send({ action: WsAction.Subscribe, subscriptionType, subscribeKey, content: { shareID } })
         }
     }
 
-    return { addFolderSub, removeFolderSub, addTaskSub, removeTaskSub, replay }
+    return { addSub, removeSub, replay }
 }
