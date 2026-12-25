@@ -4,6 +4,7 @@ package file
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1152,10 +1153,7 @@ func DeleteFiles(ctx context_service.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
-const (
-	chunkChanSize     = 10
-	uploadIdleTimeout = time.Minute
-)
+const uploadIdleTimeout = time.Minute
 
 // NewUploadTask godoc
 //
@@ -1186,7 +1184,7 @@ func NewUploadTask(ctx context_service.RequestContext) {
 	}
 
 	meta := job.UploadFilesMeta{
-		ChunkStream:   make(chan job.FileChunk, chunkChanSize),
+		ChunkStream:   make(chan job.FileChunk),
 		Activity:      make(chan struct{}, 1),
 		IdleTimeout:   uploadIdleTimeout,
 		BytesReceived: map[string]int64{},
@@ -1294,40 +1292,21 @@ func NewFileUpload(ctx context_service.RequestContext) {
 	for i, newFInfo := range params.NewFiles {
 		parent := parents[i]
 
-		err = uTask.Manipulate(
-			func(meta task.Metadata) error {
-				uploadMeta := meta.(job.UploadFilesMeta)
+		var newF *file_model.WeblensFileImpl
 
-				var newF *file_model.WeblensFileImpl
+		if newFInfo.IsDir {
+			newF, err = ctx.FileService.CreateFolder(ctx, parent, newFInfo.NewFileName)
+		} else {
+			newF, err = addFileToUpload(ctx, uTask, parent, newFInfo)
+		}
 
-				if newFInfo.IsDir {
-					newF, err = ctx.FileService.CreateFolder(ctx, parent, newFInfo.NewFileName)
-					if err != nil {
-						return err
-					}
-				} else {
-					// We must not pass the event in here, as it will attempt to generate the contentID for the
-					// file before the file has content.
-					newF, err = ctx.FileService.CreateFile(ctx.WithValue(file_service.SkipJournalKey, true), parent, newFInfo.NewFileName)
-					if err != nil {
-						return err
-					}
-
-					uploadMeta.BytesReceived[newF.ID()] = 0
-
-					uploadMeta.ChunkStream <- job.FileChunk{NewFile: newF, Total: newFInfo.FileSize}
-				}
-
-				ids = append(ids, newF.ID())
-
-				return nil
-			},
-		)
 		if err != nil {
 			ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "Failed to add new file to upload task"))
 
 			return
 		}
+
+		ids = append(ids, newF.ID())
 	}
 
 	newInfo := wlstructs.FileIDArrayInfo{FileIDs: ids}
@@ -1357,6 +1336,44 @@ func (b chunkBody) Read(p []byte) (int, error) {
 	}
 
 	return n, err
+}
+
+// addFileToUpload creates an empty file and gives it to the upload job. It deletes the file if the upload ends first.
+func addFileToUpload(ctx context_service.RequestContext, t *task.Task, parent *file_model.WeblensFileImpl, params wlstructs.NewFileParams) (*file_model.WeblensFileImpl, error) {
+	// The upload job adds the file to the journal when the file has its content.
+	noJournalCtx := ctx.WithValue(file_service.SkipJournalKey, true)
+
+	newF, err := ctx.FileService.CreateFile(noJournalCtx, parent, params.NewFileName)
+	if err != nil {
+		return nil, err
+	}
+
+	err = sendToUpload(t, job.FileChunk{NewFile: newF, Total: params.FileSize})
+	if err != nil {
+		return nil, errors.Join(err, ctx.FileService.DeleteFiles(noJournalCtx, newF))
+	}
+
+	return newF, t.Manipulate(func(meta task.Metadata) error {
+		meta.(job.UploadFilesMeta).BytesReceived[newF.ID()] = 0
+
+		return nil
+	})
+}
+
+var errUploadEnded = wlerrors.Statusf(http.StatusNotFound, "upload has already ended")
+
+// sendToUpload waits until the upload job takes the chunk. It returns errUploadEnded if the upload ends first.
+func sendToUpload(t *task.Task, chunk job.FileChunk) error {
+	if ended, _ := t.Status(); ended {
+		return errUploadEnded
+	}
+
+	select {
+	case t.GetMeta().(job.UploadFilesMeta).ChunkStream <- chunk:
+		return nil
+	case <-t.Done():
+		return errUploadEnded
+	}
 }
 
 // readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
@@ -1487,12 +1504,13 @@ func HandleUploadChunk(ctx context_service.RequestContext) {
 			chunk = chunk[min(received-start, int64(len(chunk))):]
 
 			uploadMeta.BytesReceived[fileID] += int64(len(chunk))
-			uploadMeta.ChunkStream <- job.FileChunk{FileID: fileID, Chunk: chunk, Total: total}
 
-			return nil
+			return sendToUpload(t, job.FileChunk{FileID: fileID, Chunk: chunk, Total: total})
 		},
 	)
-	if err != nil {
+
+	// After an upload succeeds, every file is complete, so the chunk only repeats bytes that were received.
+	if _, exitStatus := t.Status(); err != nil && exitStatus != task.TaskSuccess {
 		ctx.Error(http.StatusRequestedRangeNotSatisfiable, wlerrors.Wrap(err, "Failed to add chunk to upload task"))
 
 		return

@@ -3,9 +3,7 @@ package jobs
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"slices"
-	"strings"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -16,7 +14,6 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
@@ -54,7 +51,6 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 			e.Msgf("Cleaning up file [%+v]", *f)
 		})
 	}
-	// e.Msgf("Upload fileMap has %d remaining - and chunk stream has %d remaining", len(fileMap), len(meta.ChunkStream))
 
 	select {
 	case <-tsk.Ctx.Done():
@@ -151,7 +147,6 @@ func HandleFileUploads(tsk *task.Task) {
 	// This map will only be accessed by this task and by this 1 thread,
 	// so we do not need any synchronization here
 	fileMap := map[string]*job_model.FileUploadProgress{}
-	usingFiles := []string{}
 	topLevels := []*file_model.WeblensFileImpl{}
 	timeout := false
 
@@ -174,9 +169,9 @@ func HandleFileUploads(tsk *task.Task) {
 		return
 	}
 
-	// Run until at least one file was added, every file is finished, and no chunks are waiting.
+	// Run until at least one file was added and every file is finished.
 WriterLoop:
-	for len(topLevels) == 0 || len(fileMap) != 0 || len(meta.ChunkStream) != 0 {
+	for len(topLevels) == 0 || len(fileMap) != 0 {
 		timeoutTicker.Reset(meta.IdleTimeout)
 
 		select {
@@ -210,24 +205,11 @@ WriterLoop:
 					File: chunk.NewFile, BytesWritten: 0, FileSizeTotal: total, Hash: sha256.New(),
 				}
 
-				slices_mod.InsertFunc(
-					usingFiles, chunk.NewFile.ID(),
-					func(a, b string) int { return strings.Compare(string(a), string(b)) },
-				)
-
 				tsk.Log().Trace().Func(func(e *zerolog.Event) {
 					e.Msgf("New upload [%s] of size [%d bytes]", chunk.NewFile.GetPortablePath(), total)
 				})
 
 				continue WriterLoop
-			}
-
-			// A total of -1 indicates that the upload for the specific file has had
-			// an error or been canceled, and should be removed.
-			if total == -1 {
-				delete(fileMap, chunk.FileID)
-
-				continue
 			}
 
 			// The route only queues chunks for files in the upload, so a missing entry is a finished file.
@@ -267,11 +249,7 @@ WriterLoop:
 				})
 
 				// Hash file content to get content ID.
-				uploadInfo.File.SetContentID(base64.URLEncoding.EncodeToString(uploadInfo.Hash.Sum(nil))[:20])
-
-				if uploadInfo.File.GetContentID() == "" {
-					tsk.Fail(wlerrors.Errorf("failed to generate contentID for file upload [%s]", uploadInfo.File.GetPortablePath()))
-				}
+				uploadInfo.File.SetContentID(file_model.HashToContentID(uploadInfo.Hash))
 
 				newAction := history.NewCreateAction(appCtx, uploadInfo.File)
 
@@ -289,15 +267,6 @@ WriterLoop:
 
 				notif := notify.NewFileNotification(appCtx, fInfo, websocket.FileCreatedEvent)
 				appCtx.Notify(appCtx, notif...)
-
-				// Remove the file from our local map
-				i, e := slices.BinarySearchFunc(
-					usingFiles, chunk.FileID,
-					func(a, b string) int { return strings.Compare(a, b) },
-				)
-				if e {
-					usingFiles = slices.Delete(usingFiles, i, i+1)
-				}
 
 				delete(fileMap, chunk.FileID)
 			}

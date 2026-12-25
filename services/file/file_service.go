@@ -978,6 +978,8 @@ func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*fi
 
 // deleteFilesWithTransaction records a delete and returns the notifications for each file. It may be retried, so it leaves disk and tree alone.
 func deleteFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl) ([][]websocket_mod.WsResponseInfo, error) {
+	_, skipJournal := ctx.Value(SkipJournalKey).(bool)
+
 	actions := []history.FileAction{}
 	notifs := make([][]websocket_mod.WsResponseInfo, len(files))
 
@@ -989,10 +991,11 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 					return err
 				}
 
-				newAction := history.NewDeleteAction(ctx, f)
-				actions = append(actions, newAction)
+				if !skipJournal {
+					actions = append(actions, history.NewDeleteAction(ctx, f))
+				}
 
-				if !f.IsDir() && f.Size() != 0 {
+				if !skipJournal && !f.IsDir() && f.Size() != 0 {
 					err = linkToRestore(ctx, f)
 					if err != nil {
 						return err
