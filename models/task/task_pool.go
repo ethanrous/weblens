@@ -312,7 +312,10 @@ func (tp *Pool) AddCleanup(fn PoolCleanupFunc) {
 
 // Errors returns the list of tasks that encountered errors in this pool.
 func (tp *Pool) Errors() []*Task {
-	return tp.erroredTasks
+	tp.taskLock.RLock()
+	defer tp.taskLock.RUnlock()
+
+	return slices.Clone(tp.erroredTasks)
 }
 
 // Cancel cancels all tasks in this pool.
