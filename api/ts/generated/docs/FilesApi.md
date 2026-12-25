@@ -999,6 +999,7 @@ No authorization required
 |**400** | Bad Request |  -  |
 |**401** | Unauthorized |  -  |
 |**404** | Not Found |  -  |
+|**413** | Request Entity Too Large |  -  |
 |**416** | Requested Range Not Satisfiable |  -  |
 |**500** | Internal Server Error |  -  |
 

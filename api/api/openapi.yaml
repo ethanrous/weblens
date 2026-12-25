@@ -2269,6 +2269,9 @@ paths:
         "404":
           content: {}
           description: Not Found
+        "413":
+          content: {}
+          description: Request Entity Too Large
         "416":
           content: {}
           description: Requested Range Not Satisfiable
