@@ -80,8 +80,9 @@ test.describe('Folder-Level Context Menu', () => {
         const contextMenu = fileBrowser.locator('#file-context-menu')
         await expect(contextMenu).toBeVisible({ timeout: 15000 })
 
-        // Scan triggers a background task; just verify the click doesn't error
+        // Scan triggers a background task; just verify that the click closes the menu
         await fileBrowser.getByRole('button', { name: 'Re-Index Folder' }).first().click()
+        await expect(contextMenu).toBeHidden()
     })
 })
 

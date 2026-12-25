@@ -283,6 +283,7 @@ function handleScan() {
     }
 
     ScanDirectory(props.targetFile)
+    menuStore.setMenuOpen(false)
 }
 
 async function goToFile() {
