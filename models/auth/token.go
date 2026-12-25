@@ -174,3 +174,15 @@ func DeleteToken(ctx context.Context, tokenID primitive.ObjectID) error {
 
 	return nil
 }
+
+// DeleteAllTokens removes every token of every user.
+func DeleteAllTokens(ctx context.Context) error {
+	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = col.DeleteMany(ctx, bson.M{})
+
+	return db.WrapError(err, "failed to delete tokens")
+}

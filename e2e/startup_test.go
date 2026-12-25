@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -43,7 +44,7 @@ func TestServerStartup(t *testing.T) {
 	}
 }
 
-func TestResetTowerEndsSessions(t *testing.T) {
+func TestResetTowerRevokesCredentials(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
 
@@ -57,4 +58,8 @@ func TestResetTowerEndsSessions(t *testing.T) {
 
 	_, err = session.GetByID(coreSetup.ctx, userSession.ID)
 	require.ErrorIs(t, err, session.ErrSessionNotFound)
+
+	apiKeys, err := auth.GetAllTokensByTowerID(coreSetup.ctx, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+	assert.Empty(t, apiKeys)
 }
