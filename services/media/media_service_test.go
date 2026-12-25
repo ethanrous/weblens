@@ -137,7 +137,10 @@ func TestImportMediaFromFile_Video(t *testing.T) {
 	}
 	stubCommand("ffmpeg", "thumbnail")
 
-	const videoStream = `{"width": 640, "height": 480}`
+	const (
+		videoStream   = `{"width": 640, "height": 480}`
+		rotatedStream = `{"width": 480, "height": 640, "side_data_list": [{"side_data_type": "Display Matrix", "rotation": -90}]}`
+	)
 
 	tests := []struct {
 		name    string
@@ -146,6 +149,7 @@ func TestImportMediaFromFile_Video(t *testing.T) {
 		wantMs  int
 	}{
 		{"shorter than one second", videoStream, `{"duration": "0.500000"}`, 500},
+		{"rotated", rotatedStream, `{"duration": "0.500000"}`, 500},
 		{"missing duration", videoStream, `{}`, 0},
 		{"zero duration", videoStream, `{"duration": "0.000000"}`, 0},
 		{"no video stream", ``, `{"duration": "0.500000"}`, 0},
