@@ -50,6 +50,16 @@ func TestCreateUser(t *testing.T) {
 	users, _, err := client.UsersAPI.GetUsers(t.Context()).Execute()
 	assert.NoError(t, err)
 	assert.Equal(t, 2, len(users))
+
+	// A user who is not an admin cannot create users
+	resp, err := signIn(t, coreSetup.cnf, "testuser", "TestPass123").UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
+		Username:     "seconduser",
+		Password:     "TestPass123",
+		FullName:     "Second User",
+		AutoActivate: &autoActivate,
+	}).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
 func TestLoginUser(t *testing.T) {

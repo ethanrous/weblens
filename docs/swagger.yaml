@@ -2867,7 +2867,10 @@ paths:
         "401":
           description: Unauthorized
       security:
-      - ApiKeyAuth: []
+      - SessionAuth:
+        - admin
+      - ApiKeyAuth:
+        - admin
       summary: Create a new user
       tags:
       - Users
