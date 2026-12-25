@@ -1794,27 +1794,23 @@ func TestWorkerPool_AddHit(t *testing.T) {
 }
 
 func TestWorkerPool_GetTasksByJobName_WithTasks(t *testing.T) {
-	t.Run("returns tasks by job name", func(t *testing.T) {
+	t.Run("returns every task with the job name", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(2)
 		wp.Run(task.NewTestContext())
 
-		started := make(chan struct{})
 		canFinish := make(chan struct{})
 
 		wp.RegisterJob("named-job", func(tsk *task.Task) {
-			close(started)
 			<-canFinish
 			tsk.Success()
 		})
 
-		meta := task.NewTestMetadata("named-job")
-		_, err := wp.DispatchJob(context.Background(), "named-job", meta, nil)
-		assert.NoError(t, err)
+		for range 2 {
+			_, err := wp.DispatchJob(context.Background(), "named-job", newUniqueMeta("named-job"), nil)
+			assert.NoError(t, err)
+		}
 
-		<-started
-
-		tasks := wp.GetTasksByJobName("named-job")
-		assert.NotEmpty(t, tasks)
+		assert.Len(t, wp.GetTasksByJobName("named-job"), 2)
 
 		close(canFinish)
 	})
