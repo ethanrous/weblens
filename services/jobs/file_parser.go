@@ -13,7 +13,6 @@ import (
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlog"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/embed"
 	media_service "github.com/ethanrous/weblens/services/media"
@@ -226,7 +225,7 @@ func IndexDirectory(t *task.Task) {
 func GetScanResult(t *task.Task) task.Result {
 	var tp *task.Pool
 
-	wlog.FromContext(t.Ctx).Trace().CallerSkipFrame(1).Msgf("Getting scan result for task %s", t.ID())
+	t.Log().Trace().CallerSkipFrame(1).Msgf("Getting scan result for task %s", t.ID())
 
 	if t.GetChildTaskPool() != nil {
 		tp = t.GetChildTaskPool().GetRootPool()

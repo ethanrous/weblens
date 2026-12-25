@@ -8,11 +8,14 @@ import (
 	"mime/multipart"
 	"net/http"
 	"testing"
+	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -547,6 +550,31 @@ func TestDownloadFile_ShareDownloadPermission(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		require.NotNil(t, body)
+	})
+
+	t.Run("only an accessor with edit can scan over the websocket", func(t *testing.T) {
+		header := http.Header{"Authorization": {"Bearer " + base64.StdEncoding.EncodeToString(downloaderToken.Token[:])}}
+
+		for _, canEdit := range []bool{true, false} {
+			_, _, err := adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "downloader").Request(openapi.PermissionsParams{
+				CanView: openapi.PtrBool(true), CanEdit: &canEdit,
+			}).Execute()
+			require.NoError(t, err)
+
+			conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", header)
+			require.NoError(t, err)
+
+			defer conn.Close() //nolint:errcheck
+
+			require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+				Action: websocket_mod.ScanDirectory, Content: websocket_mod.WsData{"folderID": folder.GetId(), "shareID": shareID},
+			}))
+			require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+			var res websocket_mod.WsResponseInfo
+			require.NoError(t, conn.ReadJSON(&res))
+			assert.Equal(t, canEdit, res.Error == "", res.Error)
+		}
 	})
 }
 
