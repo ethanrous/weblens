@@ -203,6 +203,7 @@ async function handleRemoveCover() {
             filesStore.getShareID(props.targetFile.id),
         )
         menuStore.setMenuOpen(false)
+        await filesStore.refreshSharedPage()
     } catch (error) {
         console.error('Error removing cover:', error)
     } finally {
@@ -362,21 +363,28 @@ async function handleDeleteFile(): Promise<void> {
         return
     }
 
-    if (!props.selectedFiles) {
+    // The selection follows the menu, which can move to another file during the request.
+    const fileIDs = props.selectedFiles
+    if (!fileIDs) {
         console.warn('No selected files to delete')
         return
     }
 
-    filesStore.setMovedFile(...props.selectedFiles)
+    filesStore.setMovedFile(...fileIDs)
     if (props.targetFile?.IsTrash()) {
         await useWeblensAPI().FilesAPI.deleteFiles({ fileIDs: [userStore.user.trashID] }, false, true)
     } else if (locationStore.isInTrash) {
-        await useWeblensAPI().FilesAPI.deleteFiles({ fileIDs: props.selectedFiles })
+        await useWeblensAPI().FilesAPI.deleteFiles({ fileIDs })
     } else {
         await useWeblensAPI().FilesAPI.moveFiles(
-            { fileIDs: props.selectedFiles, newParentID: userStore.user.trashID },
-            filesStore.getShareID(props.selectedFiles[0]),
+            { fileIDs, newParentID: userStore.user.trashID },
+            filesStore.getShareID(fileIDs[0]),
         )
+    }
+
+    // The "Shared" page gets no websocket event that removes the files.
+    if (locationStore.inShareRoot) {
+        filesStore.removeFiles(...fileIDs)
     }
 
     menuStore.setMenuOpen(false)

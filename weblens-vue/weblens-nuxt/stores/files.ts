@@ -114,6 +114,7 @@ const useFilesStore = defineStore('files', () => {
         data: filesResponse,
         error,
         status: folderStatus,
+        refresh: refreshFiles,
     } = useAsyncData(
         'files-' + locationStore.activeFolderID,
         async () => {
@@ -580,6 +581,13 @@ const useFilesStore = defineStore('files', () => {
         triggerRef(files)
     }
 
+    // The "Shared" page is not a folder, so it gets no websocket events for its files.
+    async function refreshSharedPage() {
+        if (locationStore.inShareRoot) {
+            await refreshFiles()
+        }
+    }
+
     function initFolderSettings() {
         if (foldersSettings.value[locationStore.activeFolderID]) {
             return
@@ -691,6 +699,7 @@ const useFilesStore = defineStore('files', () => {
         addFile,
         setMovedFile,
         removeFiles,
+        refreshSharedPage,
         getFileByID,
         getShareID,
         getFileByContentID,
