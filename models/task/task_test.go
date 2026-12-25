@@ -1499,27 +1499,35 @@ func TestPool_Cancel(t *testing.T) {
 }
 
 func TestPool_SignalAllQueued(t *testing.T) {
-	t.Run("signals all tasks queued", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
+	for _, canceled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("closes a pool whose tasks have all ended, canceled: %v", canceled), func(t *testing.T) {
+			wp := task.NewTestWorkerPool(2)
+			wp.Run(task.NewTestContext())
 
-		pool, err := wp.NewTaskPool(false, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+			pool, err := wp.NewTaskPool(true, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-		wp.RegisterJob("signal-job", func(tsk *task.Task) {
-			tsk.Success()
+			wp.RegisterJob("signal-job", func(tsk *task.Task) {
+				tsk.Success()
+			})
+
+			meta := task.NewTestMetadata("signal-job")
+			_, err = wp.DispatchJob(context.Background(), "signal-job", meta, pool)
+			assert.NoError(t, err)
+
+			require.Eventually(t, func() bool { return pool.GetCompletedTaskCount() == 1 }, 2*time.Second, time.Millisecond)
+
+			if canceled {
+				pool.Cancel()
+			}
+
+			pool.SignalAllQueued()
+
+			assert.Nil(t, wp.GetTaskPool(pool.ID()))
 		})
-
-		meta := task.NewTestMetadata("signal-job")
-		tsk, err := wp.DispatchJob(context.Background(), "signal-job", meta, pool)
-		assert.NoError(t, err)
-
-		pool.SignalAllQueued()
-
-		tsk.Wait()
-	})
+	}
 }
 
 func TestPool_RemoveTask(t *testing.T) {

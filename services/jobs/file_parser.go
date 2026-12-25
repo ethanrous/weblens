@@ -60,6 +60,9 @@ func IndexDirectory(t *task.Task) {
 		return
 	}
 
+	// Closes the pool if the scan ends early.
+	defer pool.SignalAllQueued()
+
 	// Any subscribers to the folder (or parent of the folder) we are indexing should also get updates about this index task.
 	ctx.ClientService.FolderSubToTask(ctx, meta.File.ID(), t)
 

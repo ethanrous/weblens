@@ -309,6 +309,9 @@ func DoBackup(tsk *task.Task) {
 			return err
 		}
 
+		// Closes the pool if the backup ends early.
+		defer pool.SignalAllQueued()
+
 		tsk.SetChildTaskPool(pool)
 
 		for _, a := range filteredActions {

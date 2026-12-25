@@ -341,32 +341,23 @@ func (tp *Pool) CreatedInTask() *Task {
 	return tp.createdBy
 }
 
-// SignalAllQueued marks that all tasks have been queued to this pool.
+// SignalAllQueued marks that all tasks have been queued to this pool. It can be called more than once.
 func (tp *Pool) SignalAllQueued() {
 	if tp.treatAsGlobal {
 		tp.log.Error().Msg("Attempt to signal all queued for global queue")
-	}
-
-	if tp.allQueuedFlag.Load() {
-		tp.log.Warn().Msg("Trying to signal all queued on already all-queued task pool")
 
 		return
 	}
 
 	tp.exitLock.Lock()
-	// If all tasks finish (e.g. early failure, etc.) before we signal that they are all queued,
-	// the final exiting task will not let the waiters out, so we must do it here. We must also
-	// remove the task pool from the worker pool for the same reason
-	if tp.completedTasks.Load() == tp.totalTasks.Load() {
-		tp.log.Debug().Msgf("SignalAllQueued: Task pool [%s] already complete, waking up waiters and removing task pool from worker pool", tp.ID())
-
-		tp.handlePoolDeconstruction()
-	} else {
-		tp.log.Trace().Msg("Task Pool NOT Complete")
-	}
+	defer tp.exitLock.Unlock()
 
 	tp.allQueuedFlag.Store(true)
-	tp.exitLock.Unlock()
+
+	// If all tasks have already finished, there is no exiting task left to close the pool.
+	if tp.completedTasks.Load() == tp.totalTasks.Load() {
+		tp.handlePoolDeconstruction()
+	}
 
 	if tp.endQueueThread != nil {
 		tp.endQueueThread()

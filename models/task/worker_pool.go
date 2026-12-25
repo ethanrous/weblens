@@ -140,8 +140,6 @@ func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) 
 		ctx, cancel := context.WithCancel(wp.ctx)
 
 		tp.endQueueThread = cancel
-		// A canceled pool closes without SignalAllQueued.
-		tp.AddCleanup(func(_ *Pool) { cancel() })
 
 		wp.execWorker(ctx)
 	}
