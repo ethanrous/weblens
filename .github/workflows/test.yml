@@ -118,10 +118,6 @@ jobs:
           run_install: |
             - cwd: weblens-vue/weblens-nuxt
 
-      - name: Install Playwright browsers
-        working-directory: weblens-vue/weblens-nuxt
-        run: pnpm exec playwright install --with-deps chromium
-
       - name: Run E2E tests
         run: |
           export WEBLENS_VERBOSE=true
