@@ -55,7 +55,7 @@
         </WeblensButton>
 
         <WeblensButton
-            v-if="!multipleSelected"
+            v-if="!multipleSelected && !targetFile?.IsSharedWithMe()"
             :label="targetFile?.shareID ? 'Edit Share' : 'Share'"
             fill-width
             :disabled="!canModifyTarget || protectedFile"
