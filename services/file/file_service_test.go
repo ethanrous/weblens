@@ -520,6 +520,10 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		subfolder := createTestFolder(t, ctx, fs, folder, "sub")
 		file := createTestFile(t, ctx, fs, subfolder, "file.txt", []byte("content"))
 
+		// Reads the paths of all files from the history
+		_, err = fs.GetChildren(ctx, createTestFolder(t, ctx, fs, userHome, "empty"))
+		require.NoError(t, err)
+
 		folderID := folder.ID()
 		subfolderID := subfolder.ID()
 		fileID := file.ID()
@@ -535,6 +539,16 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		// Verify: folder removed from disk
 		folderPath := file_model.UsersRootPath.Child("testuser/todelete", true)
 		assertFileNotExistsOnDisk(t, folderPath)
+
+		// Verify: a file that appears on disk at the old path is a new file
+		subfolder = createTestFolder(t, ctx, fs, createTestFolder(t, ctx, fs, userHome, "todelete"), "sub")
+		require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("other content"), 0o600))
+
+		children, err := fs.GetChildren(ctx, subfolder)
+		require.NoError(t, err)
+		require.Len(t, children, 1)
+		assert.NotEqual(t, fileID, children[0].ID())
+		assert.NotEqual(t, file.GetContentID(), children[0].GetContentID())
 	})
 
 	t.Run("deletes multiple files, keeping those that fail", func(t *testing.T) {
@@ -1157,6 +1171,32 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, kept, 1)
 		assert.Equal(t, "broken-link", kept[0].Name())
+	})
+
+	t.Run("loads files of a core on a backup tower", func(t *testing.T) {
+		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleBackup))
+		appCtx, ok := ctxservice.FromContext(ctx)
+		require.True(t, ok)
+
+		fs := appCtx.GetFileService()
+
+		backupRoot, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
+		require.NoError(t, err)
+
+		backupPath := createTestFolder(t, ctx, fs, backupRoot, "core-tower").GetPortablePath().Child("admin", true).Child("folder", true)
+		require.NoError(t, os.MkdirAll(backupPath.ToAbsolute(), os.ModePerm))
+
+		homePath := file_model.UsersRootPath.Child("admin", true)
+		require.NoError(t, history.SaveActions(ctx, []history.FileAction{
+			{ActionType: history.FileCreate, FileID: "home-id", TowerID: "core-tower", Filepath: homePath},
+			{ActionType: history.FileCreate, FileID: "folder-id", TowerID: "core-tower", Filepath: homePath.Child("folder", true)},
+			// A backup tower can have its own entry for the same move
+			{ActionType: history.FileMove, FileID: "folder-id", TowerID: appCtx.LocalTowerID, OriginPath: backupPath, DestinationPath: backupPath, Timestamp: time.Now()},
+		}))
+
+		folder, err := fs.GetFileByFilepath(ctx, backupPath)
+		require.NoError(t, err)
+		assert.Equal(t, "folder-id", folder.ID())
 	})
 }
 

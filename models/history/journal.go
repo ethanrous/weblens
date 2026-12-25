@@ -223,7 +223,23 @@ func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifet
 
 	o := compileLifetimeOpts(opts...)
 
-	pipe := bson.A{bson.D{{Key: "$match", Value: bson.D{{Key: "$or", Value: pathPrefixReFilter(o.PathPrefix, o.Depth)["$or"]}}}}}
+	pipe := bson.A{}
+
+	if !o.PathPrefix.IsZero() {
+		pipe = append(pipe,
+			bson.D{{Key: "$match", Value: pathPrefixReFilter(o.PathPrefix, o.Depth)}},
+			// Continue with all actions of the matching files, also those at other paths
+			bson.D{{Key: "$group", Value: bson.D{{Key: "_id", Value: "$fileID"}}}},
+			bson.D{{Key: "$lookup", Value: bson.D{
+				{Key: "from", Value: FileHistoryCollectionKey},
+				{Key: "localField", Value: "_id"},
+				{Key: "foreignField", Value: "fileID"},
+				{Key: "as", Value: "action"},
+			}}},
+			bson.D{{Key: "$unwind", Value: "$action"}},
+			bson.D{{Key: "$replaceRoot", Value: bson.D{{Key: "newRoot", Value: "$action"}}}},
+		)
+	}
 
 	if o.TowerID != "" {
 		pipe = append(pipe, bson.D{

@@ -554,7 +554,7 @@ func GetActionsPage(ctx context.Context, pageSize, pageNum int, _ string) ([]Fil
 // pathPrefixReFilter creates a MongoDB query filter that matches file actions at the given path
 // and its descendants up to the specified depth using regular expressions.
 func pathPrefixReFilter(path wlfs.Filepath, depth int) bson.M {
-	pathRe := regexp.QuoteMeta(path.ToPortable())
+	pathRe := "^" + regexp.QuoteMeta(path.ToPortable())
 	pathRe += `([^/]+/?){0,` + strconv.Itoa(depth) + `}/?$`
 
 	return bson.M{
