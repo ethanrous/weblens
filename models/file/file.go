@@ -620,7 +620,18 @@ func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) er
 
 	newPath := oldPath.Dir().Child(newName, oldPath.IsDir())
 
-	err := os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())
+	current, err := os.Lstat(oldPath.ToAbsolute())
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	// On a case-insensitive filesystem, a new name that differs only in case leads to the child itself.
+	taken, err := os.Lstat(newPath.ToAbsolute())
+	if err == nil && !(os.SameFile(current, taken) && strings.EqualFold(oldPath.Filename(), newName)) {
+		return wlerrors.WithStack(ErrFileAlreadyExists)
+	}
+
+	err = os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())
 	if err != nil {
 		return wlerrors.WithStack(err)
 	}
