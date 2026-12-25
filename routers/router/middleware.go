@@ -395,32 +395,6 @@ func QueryParamHandler(fieldKey string) func(next http.Handler) http.Handler {
 	}
 }
 
-// HeaderHandler adds request headers as fields to the context's logger when trace logging is enabled.
-func HeaderHandler(fieldKey string) func(next http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			log := zerolog.Ctx(r.Context())
-			next.ServeHTTP(w, r)
-
-			if log.GetLevel() > zerolog.TraceLevel {
-				return
-			}
-
-			log.UpdateContext(func(c zerolog.Context) zerolog.Context {
-				// Get the query parameters from the request
-				headers := r.Header
-				// Convert the query parameters to a string representation
-				for key, values := range headers {
-					value := strings.Join(values, ",")
-					c = c.Str(fieldKey+"_"+key, value)
-				}
-
-				return c
-			})
-		})
-	}
-}
-
 // NewHandler injects log into request contexts.
 // Each request gets its own copy of the logger to avoid data races
 // when UpdateContext is called by downstream middleware.
@@ -452,7 +426,6 @@ func LoggerMiddlewares() []func(http.Handler) http.Handler {
 		NewHandler(),
 		URLGroupHandler("url_group"),
 		QueryParamHandler("query"),
-		HeaderHandler("header"),
 		hlog.RemoteIPHandler("ip"),
 		hlog.RefererHandler("referer"),
 		hlog.RequestIDHandler("req_id", "Request-ID"),

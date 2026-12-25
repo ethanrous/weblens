@@ -20,7 +20,7 @@ const maxRetries = 5
 // ConnectToMongo establishes a connection to MongoDB with automatic retries and context-aware cleanup.
 func ConnectToMongo(ctx context.Context, mongoURI, mongoDbName string) (*mongo.Database, error) {
 	l := wlog.FromContext(ctx)
-	l.Debug().CallerSkipFrame(1).Msgf("Connecting to Mongo at %s with name %s ...", mongoURI, mongoDbName)
+	l.Debug().CallerSkipFrame(1).Msgf("Connecting to Mongo database %s ...", mongoDbName)
 
 	clientOptions := options.Client().ApplyURI(mongoURI)
 

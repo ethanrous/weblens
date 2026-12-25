@@ -2,6 +2,7 @@ package e2e_test
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -206,6 +208,15 @@ func TestBackupFilesInDirectories(t *testing.T) {
 
 		return coreErr == nil && remotesErr == nil && core.LastBackup != 0 && remotes[0].LastBackup != 0
 	}, 5*time.Second, 10*time.Millisecond)
+
+	// Verify that the backup server did not log the password hash of a core user or the API key for the core server
+	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
+	require.NoError(t, err)
+
+	logs, err := os.ReadFile(backupSetup.cnf.LogPath)
+	require.NoError(t, err)
+	assert.False(t, strings.Contains(string(logs), coreOwner.Password))
+	assert.False(t, strings.Contains(string(logs), coreSetup.token))
 }
 
 func TestBackupFilesMoved(t *testing.T) {

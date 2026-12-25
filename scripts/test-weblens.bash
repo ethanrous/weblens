@@ -26,7 +26,7 @@ run_native_tests() {
     export WEBLENS_LOG_LEVEL="${WEBLENS_LOG_LEVEL:-debug}"
     export WEBLENS_LOG_FORMAT="dev"
 
-    echo "Running tests with mongo [$WEBLENS_MONGODB_URI] and test target: [$target]"
+    echo "Running tests with test target: [$target]"
 
     local cover_flags=()
     if [[ -z "${CI:-}" ]]; then
