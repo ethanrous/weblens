@@ -7,6 +7,7 @@ import (
 
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
+	share_model "github.com/ethanrous/weblens/models/share"
 	tag_model "github.com/ethanrous/weblens/models/tag"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -408,6 +409,7 @@ func GetTagsForFile(ctx context_service.RequestContext) {
 //	@Tags		Tags
 //	@Produce	json
 //	@Param		tagID	path		string				true	"Tag ID"
+//	@Param		shareID	query		string				false	"Share ID"
 //	@Success	200		{object}	wlstructs.FilesInfo	"Files in the tag"
 //	@Failure	400
 //	@Failure	401
@@ -437,7 +439,7 @@ func GetFilesByTag(ctx context_service.RequestContext) {
 		}
 
 		// Verify the requester can access this file
-		if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, file, ctx.Share); err != nil {
+		if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, file, ctx.Share, share_model.SharePermissionView); err != nil {
 			continue
 		}
 

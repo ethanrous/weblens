@@ -328,6 +328,13 @@ type ApiGetFilesByTagRequest struct {
 	ctx context.Context
 	ApiService *TagsAPIService
 	tagID string
+	shareID *string
+}
+
+// Share ID
+func (r ApiGetFilesByTagRequest) ShareID(shareID string) ApiGetFilesByTagRequest {
+	r.shareID = &shareID
+	return r
 }
 
 func (r ApiGetFilesByTagRequest) Execute() (*FilesInfo, *http.Response, error) {
@@ -371,6 +378,9 @@ func (a *TagsAPIService) GetFilesByTagExecute(r ApiGetFilesByTagRequest) (*Files
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.shareID != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "shareID", r.shareID, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 

@@ -2470,10 +2470,11 @@ declare const TagsApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag: (tagID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    getFilesByTag: (tagID: string, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Get a tag by ID
@@ -2549,10 +2550,11 @@ declare const TagsApiFp: (configuration?: Configuration) => {
      *
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag(tagID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FilesInfo>>;
+    getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FilesInfo>>;
     /**
      *
      * @summary Get a tag by ID
@@ -2628,10 +2630,11 @@ declare const TagsApiFactory: (configuration?: Configuration, basePath?: string,
      *
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag(tagID: string, options?: RawAxiosRequestConfig): AxiosPromise<FilesInfo>;
+    getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<FilesInfo>;
     /**
      *
      * @summary Get a tag by ID
@@ -2707,10 +2710,11 @@ declare class TagsApi extends BaseAPI {
      *
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag(tagID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FilesInfo, any, {}>>;
+    getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<FilesInfo, any, {}>>;
     /**
      *
      * @summary Get a tag by ID

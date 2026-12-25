@@ -216,7 +216,7 @@ No authorization required
 
 ## GetFilesByTag
 
-> FilesInfo GetFilesByTag(ctx, tagID).Execute()
+> FilesInfo GetFilesByTag(ctx, tagID).ShareID(shareID).Execute()
 
 Get all files in a tag
 
@@ -234,10 +234,11 @@ import (
 
 func main() {
 	tagID := "tagID_example" // string | Tag ID
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.TagsAPI.GetFilesByTag(context.Background(), tagID).Execute()
+	resp, r, err := apiClient.TagsAPI.GetFilesByTag(context.Background(), tagID).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `TagsAPI.GetFilesByTag``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -263,6 +264,7 @@ Other parameters are passed through a pointer to a apiGetFilesByTagRequest struc
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 

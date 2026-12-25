@@ -199,9 +199,11 @@ const configuration = new Configuration();
 const apiInstance = new TagsApi(configuration);
 
 let tagID: string; //Tag ID (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.getFilesByTag(
-    tagID
+    tagID,
+    shareID
 );
 ```
 
@@ -210,6 +212,7 @@ const { status, data } = await apiInstance.getFilesByTag(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **tagID** | [**string**] | Tag ID | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
