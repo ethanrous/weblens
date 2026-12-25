@@ -17,6 +17,7 @@ import (
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
@@ -203,6 +204,34 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	})
 
 	return ctx, cleanup
+}
+
+// reloadFileService replaces the file service with one that has nothing in memory, like after a restart.
+func reloadFileService(t *testing.T, ctx context.Context) (context.Context, *ServiceImpl) { //nolint:revive
+	t.Helper()
+
+	appCtx, ok := ctxservice.FromContext(ctx)
+	require.True(t, ok)
+
+	fsSvc, err := NewFileService(ctx)
+	require.NoError(t, err)
+	require.NoError(t, fsSvc.initializeTestRoots(ctx, file_model.UsersRootPath, file_model.RestoreDirPath))
+
+	appCtx.FileService = fsSvc
+	appCtx.ClearCache()
+
+	return appCtx.WithContext(ctx), fsSvc
+}
+
+// setHistoryValidator makes the database reject history entries that do not match the validator.
+func setHistoryValidator(t *testing.T, ctx context.Context, validator bson.M) { //nolint:revive
+	t.Helper()
+
+	appCtx, ok := ctxservice.FromContext(ctx)
+	require.True(t, ok)
+
+	err := appCtx.DB.RunCommand(ctx, bson.D{{Key: "collMod", Value: history.FileHistoryCollectionKey}, {Key: "validator", Value: validator}}).Err()
+	require.NoError(t, err)
 }
 
 // createTestFile creates a file on disk and adds it to the file service.

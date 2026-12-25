@@ -328,10 +328,21 @@ func TestBackupFilesDeleted(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, createdFile.Exists())
 
-	// Delete the file from the core server
+	// Rename the file on the core server
 	originalFile, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Children("admin", "test-file").AsFile())
 	require.NoError(t, err)
 
+	err = coreSetup.ctx.FileService.RenameFile(coreSetup.ctx, originalFile, "renamed-file")
+	require.NoError(t, err)
+
+	launchBackupAndWait(t, backupSetup)
+
+	// Verify that the file has its new name on the backup server
+	renamedFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "renamed-file").AsFile())
+	require.NoError(t, err)
+	require.True(t, renamedFile.Exists())
+
+	// Delete the file from the core server
 	err = coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, originalFile)
 	require.NoError(t, err)
 
@@ -354,16 +365,16 @@ func TestBackupFilesDeleted(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify that the file is no longer present on the backup server
-	assert.Eventually(t, func() bool { return !createdFile.Exists() }, 5*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { return !renamedFile.Exists() }, 5*time.Second, 10*time.Millisecond)
 
 	backupTask := backupSetup.ctx.TaskService.GetTasksByJobName(job.BackupTask)[0]
 	backupTask.Wait()
 	assert.Error(t, backupTask.ReadError())
 	assert.FileExists(t, outsideFile)
 
-	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
+	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "renamed-file").AsFile())
 	assert.ErrorIs(t, err, file.ErrFileNotFound)
-	assert.False(t, createdFile.Exists())
+	assert.False(t, renamedFile.Exists())
 
 	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "new-file").AsFile())
 	assert.NoError(t, err)

@@ -22,6 +22,7 @@ import (
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/services/journal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -622,11 +623,13 @@ func TestDownloadFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, folderInfo.GetFileIDs(), 1)
 
+	folderID := folderInfo.GetFileIDs()[0]
+
 	filesInfo, _, err := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
 		NewFiles: []openapi.NewFileParams{
 			{
 				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
-				ParentFolderID: openapi.PtrString(folderInfo.GetFileIDs()[0]),
+				ParentFolderID: openapi.PtrString(folderID),
 				FileSize:       openapi.PtrInt32(int32(imgStat.Size())),
 				IsDir:          openapi.PtrBool(false),
 			},
@@ -638,6 +641,18 @@ func TestDownloadFile(t *testing.T) {
 	require.Len(t, fileIDs, 1)
 
 	uploadedFileID := fileIDs[0]
+
+	// The folder gets a new name while the file is uploading
+	_, err = client.FilesAPI.UpdateFile(t.Context(), folderID).Request(openapi.UpdateFileParams{NewName: openapi.PtrString("renamed")}).Execute()
+	require.NoError(t, err)
+
+	// The history does not have the unfinished file
+	_, err = journal.GetPastFileByID(coreSetup.ctx, uploadedFileID, time.Now())
+	assert.ErrorIs(t, err, file_model.ErrFileNotFound)
+
+	pastFolder, err := journal.GetPastFileByID(coreSetup.ctx, folderID, time.Now())
+	require.NoError(t, err)
+	assert.Empty(t, pastFolder.GetChildren())
 
 	imgBytes, err := os.ReadFile(imgPath)
 	require.NoError(t, err)
@@ -708,6 +723,20 @@ func TestDownloadFile(t *testing.T) {
 	contentID, err := file_model.GenerateContentID(t.Context(), file_model.NewWeblensFile(file_model.NewFileOptions{Path: uploadedFile.GetPortablePath()}))
 	require.NoError(t, err)
 	assert.Equal(t, contentID, uploadedFile.GetContentID())
+
+	// The history has the complete file, by its own ID and as a child of the folder
+	pastFile, err := journal.GetPastFileByID(coreSetup.ctx, uploadedFileID, time.Now())
+	require.NoError(t, err)
+
+	pastFolder, err = journal.GetPastFileByID(coreSetup.ctx, folderID, time.Now())
+	require.NoError(t, err)
+	require.Len(t, pastFolder.GetChildren(), 1)
+
+	for _, f := range []*file_model.WeblensFileImpl{pastFile, pastFolder.GetChildren()[0]} {
+		assert.Equal(t, uploadedFile.GetPortablePath(), f.GetPortablePath())
+		assert.Equal(t, contentID, f.GetContentID())
+		assert.EqualValues(t, size, f.Size())
+	}
 
 	// Table-driven subtests for the generated client
 	tests := []struct {

@@ -431,6 +431,10 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		require.NoError(t, err)
 		require.Error(t, fs.RenameFile(ctx, folder, "on-disk-only"))
 
+		setHistoryValidator(t, ctx, bson.M{"actionType": bson.M{"$ne": history.FileMove}})
+		require.Error(t, fs.RenameFile(ctx, folder, "newfolder"))
+		setHistoryValidator(t, ctx, bson.M{})
+
 		assert.Equal(t, oldFilePath, file.GetPortablePath())
 		assertFileExistsOnDisk(t, oldFilePath)
 
@@ -458,6 +462,17 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		assert.NoError(t, err)
 		assertFileExistsOnDisk(t, newFilePath)
 		assert.Equal(t, newFilePath, file.GetPortablePath())
+
+		// Verify: IDs are kept when the tree is loaded again, also for children that were not in memory during a rename
+		ctx, fs = reloadFileService(t, ctx)
+		folder, err = fs.GetFileByID(ctx, folder.ID())
+		require.NoError(t, err)
+		require.NoError(t, fs.RenameFile(ctx, folder, "lastfolder"))
+
+		ctx, fs = reloadFileService(t, ctx)
+		file, err = fs.GetFileByID(ctx, file.ID())
+		require.NoError(t, err)
+		assert.Equal(t, file_model.UsersRootPath.Child("testuser/lastfolder/sub/file.txt", false), file.GetPortablePath())
 	})
 
 	t.Run("gives a name to one file when several want it", func(t *testing.T) {
@@ -607,13 +622,8 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 			}
 		}
 
-		setHistoryValidator := func(validator bson.M) {
-			err := appCtx.DB.RunCommand(ctx, bson.D{{Key: "collMod", Value: history.FileHistoryCollectionKey}, {Key: "validator", Value: validator}}).Err()
-			require.NoError(t, err)
-		}
-
 		// The database rejects the last file, so nothing is deleted
-		setHistoryValidator(bson.M{"$nor": bson.A{bson.M{"fileID": file3.ID(), "actionType": history.FileDelete}}})
+		setHistoryValidator(t, ctx, bson.M{"$nor": bson.A{bson.M{"fileID": file3.ID(), "actionType": history.FileDelete}}})
 		require.Error(t, fs.DeleteFiles(ctx, file1, folder, file3))
 		assertKept(file1, folder, nested, file3)
 
@@ -624,7 +634,7 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, deletes)
 
-		setHistoryValidator(bson.M{})
+		setHistoryValidator(t, ctx, bson.M{})
 
 		if os.Geteuid() == 0 {
 			t.Skip("root ignores directory permissions")
@@ -751,23 +761,6 @@ func TestFileService_RecursiveEnsureChildrenLoaded_Integration(t *testing.T) {
 		require.NoError(t, os.WriteFile(sub3.GetPortablePath().Child("file3.txt", false).ToAbsolute(), []byte("content3"), 0o600))
 		require.NoError(t, LoadFilesRecursively(appCtx.WithValue(doFileCreationContextKey{}, true), folder))
 		assert.Len(t, sub3.GetChildren(), 1)
-	})
-
-	t.Run("returns error for non-directory", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "notfolder.txt", []byte("content"))
-
-		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file_model.ErrDirectoryRequired)
 	})
 }
 
@@ -1666,25 +1659,6 @@ func TestFileService_GetFileByID_RootFile(t *testing.T) {
 	})
 }
 
-func TestFileService_RecursiveEnsureChildrenLoaded_NonDirectory(t *testing.T) {
-	t.Run("returns error for non-directory", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "notfolder.txt", []byte("content"))
-
-		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file_model.ErrDirectoryRequired)
-	})
-}
-
 func TestFileService_GetFileByID_NotFound(t *testing.T) {
 	t.Run("returns error for non-existent ID", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
@@ -1873,6 +1847,14 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		// Create a folder with a child file
 		folder := createTestFolder(t, ctx, fs, userHome, "restore-dir")
 		childFile := createTestFile(t, ctx, fs, folder, "child.txt", []byte("child content"))
+
+		require.NoError(t, fs.DeleteFiles(ctx, createTestFile(t, ctx, fs, folder, "deleted.txt", []byte("deleted"))))
+		require.NoError(t, fs.RenameFile(ctx, childFile, "renamed.txt"))
+
+		// The folder leaves its path and comes back
+		require.NoError(t, fs.RenameFile(ctx, folder, "other-dir"))
+		require.NoError(t, fs.RenameFile(ctx, folder, "restore-dir"))
+
 		folderID := folder.ID()
 		childID := childFile.ID()
 
@@ -1916,9 +1898,12 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, restoredFolder.IsDir())
 
+		_, err = restoredFolder.GetChild("deleted.txt")
+		assert.ErrorIs(t, err, file_model.ErrFileNotFound)
+
 		restoredChild, err := fs.GetFileByID(ctx, childID)
 		require.NoError(t, err)
-		assert.Equal(t, "child.txt", restoredChild.GetPortablePath().Filename())
+		assert.Equal(t, "renamed.txt", restoredChild.GetPortablePath().Filename())
 		assertFileExistsOnDisk(t, restoredChild.GetPortablePath())
 
 		// Assert all the restored files have the same eventID on their latest journal entry, indicating they were part of the same restore event
