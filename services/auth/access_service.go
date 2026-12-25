@@ -107,31 +107,29 @@ func CanUserAccessFile(ctx context.Context, user *user_model.User, file *file_mo
 	}
 
 	allowedPerms := share.GetUserPermissions(user.GetUsername())
-	if allowedPerms == nil && !share.Public {
-		// If the user is not in the accessors list, we cannot access it
-		return &share_model.Permissions{}, ErrFileAccessNotPermitted
-	} else if allowedPerms != nil {
-		for _, requiredPerm := range requiredPerms {
-			if !allowedPerms.HasPermission(requiredPerm) {
-				wlog.FromContext(ctx).Debug().Msgf("User [%s] does not have permission: %s", user.GetUsername(), requiredPerm)
-
-				return &share_model.Permissions{}, ErrFileAccessNotPermitted
-			}
+	if allowedPerms == nil {
+		if !share.Public {
+			// If the user is not in the accessors list, we cannot access it
+			return &share_model.Permissions{}, ErrFileAccessNotPermitted
 		}
 
-		return allowedPerms, nil
+		allowedPerms = share.GetUserPermissions(user_model.PublicUserName)
 	}
 
-	// Public share: return its PUBLIC permissions, falling back to empty (non-nil) perms.
-	if share.Public {
-		if perms := share.GetUserPermissions(user_model.PublicUserName); perms != nil {
-			return perms, nil
+	// A public share without a PUBLIC entry grants the default permissions.
+	if allowedPerms == nil {
+		allowedPerms = share_model.NewPermissions()
+	}
+
+	for _, requiredPerm := range requiredPerms {
+		if !allowedPerms.HasPermission(requiredPerm) {
+			wlog.FromContext(ctx).Debug().Msgf("User [%s] does not have permission: %s", user.GetUsername(), requiredPerm)
+
+			return &share_model.Permissions{}, ErrFileAccessNotPermitted
 		}
-
-		return &share_model.Permissions{}, nil
 	}
 
-	return &share_model.Permissions{}, wlerrors.New("unexpected error in CanUserAccessFile: reached end of permissions check without identifying permissions or an error")
+	return allowedPerms, nil
 }
 
 // CanUserModifyShare checks if a user has permission to modify a share.
