@@ -230,9 +230,7 @@ func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.W
 	var share *share_model.FileShare
 
 	if scanInfo.ShareID != "" {
-		shareID := share_model.IDFromString(ctx.Path("shareID"))
-
-		share, err = share_model.GetShareByID(ctx, shareID)
+		share, err = share_model.GetShareByID(ctx, share_model.IDFromString(scanInfo.ShareID))
 		if err != nil {
 			return err
 		}
@@ -245,7 +243,7 @@ func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.W
 		return wlerrors.Errorf("could not find directory to scan: %w", err)
 	}
 
-	if _, err = auth.CanUserAccessFile(ctx, c.GetUser(), folder, share); err != nil {
+	if _, err = auth.CanUserAccessFile(ctx, c.GetUser(), folder, share, share_model.SharePermissionEdit); err != nil {
 		return err
 	}
 
