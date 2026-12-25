@@ -135,7 +135,6 @@ func (o *LoginBody) UnmarshalJSON(data []byte) (err error) {
 	varLoginBody := _LoginBody{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varLoginBody)
 
 	if err != nil {

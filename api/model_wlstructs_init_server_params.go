@@ -408,7 +408,6 @@ func (o *WlstructsInitServerParams) UnmarshalJSON(data []byte) (err error) {
 	varWlstructsInitServerParams := _WlstructsInitServerParams{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varWlstructsInitServerParams)
 
 	if err != nil {

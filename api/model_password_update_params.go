@@ -143,7 +143,6 @@ func (o *PasswordUpdateParams) UnmarshalJSON(data []byte) (err error) {
 	varPasswordUpdateParams := _PasswordUpdateParams{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varPasswordUpdateParams)
 
 	if err != nil {

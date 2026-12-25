@@ -107,7 +107,6 @@ func (o *APIKeyParams) UnmarshalJSON(data []byte) (err error) {
 	varAPIKeyParams := _APIKeyParams{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varAPIKeyParams)
 
 	if err != nil {

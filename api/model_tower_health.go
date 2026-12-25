@@ -107,7 +107,6 @@ func (o *TowerHealth) UnmarshalJSON(data []byte) (err error) {
 	varTowerHealth := _TowerHealth{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varTowerHealth)
 
 	if err != nil {

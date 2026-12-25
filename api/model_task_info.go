@@ -599,7 +599,6 @@ func (o *TaskInfo) UnmarshalJSON(data []byte) (err error) {
 	varTaskInfo := _TaskInfo{}
 
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&varTaskInfo)
 
 	if err != nil {
