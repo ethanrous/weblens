@@ -103,8 +103,7 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 }
 
 // GetPastFileByID retrieves the historical state of a file by its ID at a specific point in time.
-// Unlike GetPastFileByPath, this uses the known file ID directly instead of looking it up by path,
-// which avoids ambiguity when multiple files have existed at the same path over time.
+// It uses the file ID instead of the path, because multiple files may have existed at the same path over time.
 func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*file_model.WeblensFileImpl, error) {
 	wlog.FromContext(ctx).Trace().Msgf("Getting past file by ID [%s] at time [%s]", fileID, timestamp)
 
@@ -159,43 +158,6 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 	parentPath := path.Dir()
 
 	parentFileID, err := getPastFileIDAtPath(ctx, parentPath, timestamp)
-	if err != nil {
-		return nil, err
-	}
-
-	parent := file_model.NewWeblensFile(file_model.NewFileOptions{Path: parentPath, FileID: parentFileID, IsPastFile: true})
-
-	err = newFile.SetParent(parent)
-	if err != nil {
-		return nil, err
-	}
-
-	err = parent.AddChild(newFile)
-	if err != nil {
-		return nil, err
-	}
-
-	return newFile, nil
-}
-
-// GetPastFileByPath retrieves the historical state of a file at a given path and point in time.
-// It reconstructs the file's state including its children and parent relationships as they existed at that time.
-func GetPastFileByPath(ctx context.Context, path wlfs.Filepath, time time.Time) (*file_model.WeblensFileImpl, error) {
-	pastFileID, err := getPastFileIDAtPath(ctx, path, time)
-	if err != nil {
-		return nil, err
-	}
-
-	newFile := file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, FileID: pastFileID, IsPastFile: true})
-
-	_, err = getPastFileChildren(ctx, newFile, time)
-	if err != nil {
-		return nil, err
-	}
-
-	parentPath := path.Dir()
-
-	parentFileID, err := getPastFileIDAtPath(ctx, parentPath, time)
 	if err != nil {
 		return nil, err
 	}

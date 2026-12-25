@@ -78,10 +78,6 @@ func (s *stubFileService) RenameFile(_ context.Context, _ *file_model.WeblensFil
 	panic("not implemented")
 }
 
-func (s *stubFileService) ReturnFilesFromTrash(_ context.Context, _ []*file_model.WeblensFileImpl) error {
-	panic("not implemented")
-}
-
 func (s *stubFileService) DeleteFiles(_ context.Context, _ ...*file_model.WeblensFileImpl) error {
 	panic("not implemented")
 }

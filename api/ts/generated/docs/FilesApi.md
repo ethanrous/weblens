@@ -19,7 +19,6 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**restoreFiles**](#restorefiles) | **POST** /files/restore | Restore files from some time in the past|
 |[**searchFiles**](#searchfiles) | **GET** /files/search | Search for files by filename or content|
 |[**startUpload**](#startupload) | **POST** /upload | Begin a new upload task|
-|[**unTrashFiles**](#untrashfiles) | **PATCH** /files/untrash | Move a list of files out of the trash, structsoring them to where they were before|
 |[**updateFile**](#updatefile) | **PATCH** /files/{fileID} | Update a File|
 |[**uploadFileChunk**](#uploadfilechunk) | **PUT** /upload/{uploadID}/file/{fileID} | Add a chunk to a file upload|
 
@@ -872,60 +871,6 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**201** | Upload Info |  -  |
-|**401** | Unauthorized |  -  |
-|**404** | Not Found |  -  |
-|**500** | Internal Server Error |  -  |
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-# **unTrashFiles**
-> unTrashFiles(request)
-
-
-### Example
-
-```typescript
-import {
-    FilesApi,
-    Configuration,
-    FilesListParams
-} from './api';
-
-const configuration = new Configuration();
-const apiInstance = new FilesApi(configuration);
-
-let request: FilesListParams; //Un-trash files request body
-
-const { status, data } = await apiInstance.unTrashFiles(
-    request
-);
-```
-
-### Parameters
-
-|Name | Type | Description  | Notes|
-|------------- | ------------- | ------------- | -------------|
-| **request** | **FilesListParams**| Un-trash files request body | |
-
-
-### Return type
-
-void (empty response body)
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
- - **Content-Type**: Not defined
- - **Accept**: Not defined
-
-
-### HTTP response details
-| Status code | Description | Response headers |
-|-------------|-------------|------------------|
-|**200** | OK |  -  |
 |**401** | Unauthorized |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |

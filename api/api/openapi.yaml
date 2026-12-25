@@ -283,36 +283,6 @@ paths:
       summary: Get files shared with the logged in user
       tags:
       - Files
-  /files/untrash:
-    patch:
-      operationId: UnTrashFiles
-      requestBody:
-        content:
-          '*/*':
-            schema:
-              $ref: "#/components/schemas/FilesListParams"
-        description: Un-trash files request body
-        required: true
-      responses:
-        "200":
-          content: {}
-          description: OK
-        "401":
-          content: {}
-          description: Unauthorized
-        "404":
-          content: {}
-          description: Not Found
-        "500":
-          content: {}
-          description: Internal Server Error
-      security:
-      - SessionAuth: []
-      summary: "Move a list of files out of the trash, structsoring them to where\
-        \ they were before"
-      tags:
-      - Files
-      x-codegen-request-body-name: request
   /files/{fileID}:
     get:
       operationId: GetFile

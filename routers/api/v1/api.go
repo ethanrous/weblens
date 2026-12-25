@@ -84,7 +84,6 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Delete("", file_api.DeleteFiles)
 		r.Get("/search", file_api.SearchFiles)
 		r.Get("/autocomplete", file_api.AutocompletePath)
-		r.Patch("/untrash", file_api.UnTrashFiles)
 		r.Post("/restore", file_api.RestoreFiles)
 		r.Get("/shared", file_api.GetSharedFiles)
 
