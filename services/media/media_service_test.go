@@ -79,6 +79,24 @@ func copyFixtureToUsersTree(t *testing.T, fixture, filename string) *file_model.
 	})
 }
 
+func TestIsCached(t *testing.T) {
+	appCtx, _ := newMediaTestContext(t)
+
+	// Only the low-res cache file exists. The high-res version of a video is the video itself.
+	for mime, want := range map[string]bool{"video/mp4": true, "image/jpeg": false} {
+		t.Run(mime, func(t *testing.T) {
+			m := &media_model.Media{ContentID: "testcontentid123", MimeType: mime, PageCount: 1}
+
+			_, err := appCtx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
+			require.NoError(t, err)
+
+			cached, err := media_service.IsCached(appCtx, m)
+			require.NoError(t, err)
+			require.Equal(t, want, cached)
+		})
+	}
+}
+
 func TestImportMediaFromFile(t *testing.T) {
 	appCtx, thumbsDir := newMediaTestContext(t)
 	f := copyFixtureToUsersTree(t, "DSC08113.jpg", "DSC08113.jpg")
