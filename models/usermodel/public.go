@@ -7,6 +7,9 @@ const PublicUserName = "PUBLIC"
 // UnknownUserName is the username used for unknown users.
 const UnknownUserName = "UNKNOWN"
 
+// SystemUserName is the username used for internal system operations.
+const SystemUserName = "WEBLENS"
+
 var publicUser = User{
 	Username:  PublicUserName,
 	UserPerms: UserPermissionPublic,

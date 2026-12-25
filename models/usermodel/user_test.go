@@ -78,6 +78,9 @@ func TestUser_Creation(t *testing.T) {
 			"user with spaces",                // Contains spaces
 			"user#special",                    // Special characters
 			"verylongusername123456789012345", // Too long
+			usermodel.PublicUserName,
+			usermodel.UnknownUserName,
+			usermodel.SystemUserName,
 		}
 
 		for _, username := range invalidUsernames {
@@ -88,7 +91,7 @@ func TestUser_Creation(t *testing.T) {
 				DisplayName: testDisplayName,
 			}
 
-			err := usermodel.SaveUser(ctx, usr)
+			err := usermodel.ValidateUser(ctx, usr)
 			assert.Error(t, err, "Should fail for username: %s", username)
 		}
 	})

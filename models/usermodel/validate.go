@@ -28,7 +28,8 @@ var (
 	ErrPasswordNoDigits = wlerrors.Statusf(http.StatusBadRequest, "password must contain at least one digit")
 )
 
-var disallowedUsernames = []string{"PUBLIC", "WEBLENS"}
+// reservedUsernames are the names that the server uses for users without an account.
+var reservedUsernames = []string{PublicUserName, UnknownUserName, SystemUserName}
 
 var usernameRe = regexp.MustCompile(`^[a-zA-Z0-9_\-]+$`)
 
@@ -37,8 +38,16 @@ const maxUsernameLength = 25
 
 const minPasswordLength = 6
 
-// ValidateUser checks if the user's username and password meet the required criteria.
+// ValidateUser checks if a new user can be registered with this username and password.
 func ValidateUser(ctx context.Context, user *User) error {
+	if slices.Contains(reservedUsernames, user.Username) {
+		return wlerrors.ReplaceStack(ErrUsernameNotAllowed)
+	}
+
+	return validateUser(ctx, user)
+}
+
+func validateUser(ctx context.Context, user *User) error {
 	if err := validateUsername(ctx, user.Username); err != nil {
 		return err
 	}
@@ -57,10 +66,6 @@ func validateUsername(ctx context.Context, username string) error {
 
 	if len(username) > maxUsernameLength {
 		return wlerrors.ReplaceStack(ErrUsernameTooLong)
-	}
-
-	if slices.Contains(disallowedUsernames, username) {
-		return wlerrors.ReplaceStack(ErrUsernameNotAllowed)
 	}
 
 	if !usernameRe.MatchString(username) {

@@ -112,6 +112,10 @@ func newOwner(ctx context.Context, initBody wlstructs.InitServerParams, withAPIK
 		}
 	}
 
+	if err := user_model.ValidateUser(ctx, owner); err != nil {
+		return nil, err
+	}
+
 	// Create user home directory if this is a core server
 	if tower_model.Role(initBody.Role) == tower_model.RoleCore {
 		err := appCtx.FileService.CreateUserHome(ctx, owner)
