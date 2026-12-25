@@ -33,7 +33,7 @@ type Hit struct {
 type Query struct {
 	// Vector is the query embedding to search against.
 	Vector []float64
-	// SourceIDs restricts results to the given source IDs. Empty means no restriction.
+	// SourceIDs restricts results to the given source IDs. Nil means no restriction, empty means no results.
 	SourceIDs []string
 	// Kind restricts results to a specific embedding kind. Zero value means no restriction.
 	Kind Kind
@@ -43,6 +43,10 @@ type Query struct {
 
 // Search runs Atlas $vectorSearch, falling back to a brute-force cosine scan when unavailable.
 func Search(ctx context.Context, q Query) ([]Hit, error) {
+	if q.SourceIDs != nil && len(q.SourceIDs) == 0 {
+		return nil, nil
+	}
+
 	col, err := db.GetCollection[Embedding](ctx, CollectionKey)
 	if err != nil {
 		return nil, err
