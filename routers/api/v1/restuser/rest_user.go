@@ -361,6 +361,7 @@ func SetAdmin(ctx ctxservice.RequestContext) {
 //	@Success	200
 //	@Failure	400	{object}	wlstructs.WeblensErrorInfo
 //	@Failure	401
+//	@Failure	403	{object}	wlstructs.WeblensErrorInfo
 //	@Failure	404
 //	@Router		/users/{username}/active [patch]
 func Activate(ctx ctxservice.RequestContext) {
@@ -387,6 +388,12 @@ func Activate(ctx ctxservice.RequestContext) {
 	user, err := user_model.GetUserByUsername(ctx, username)
 	if err != nil {
 		ctx.Status(http.StatusNotFound)
+
+		return
+	}
+
+	if !active && user.IsOwner() {
+		ctx.Error(http.StatusForbidden, wlerrors.New("the owner cannot be deactivated"))
 
 		return
 	}
