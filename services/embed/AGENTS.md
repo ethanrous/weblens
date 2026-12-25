@@ -10,7 +10,8 @@ The Go client of the embedding sidecar (`embed/`). This file describes the whole
 - Rows of the kind `image` have the content ID of the media as `SourceID`, one row for each page. Single images use the low-res cache file, multi-page media the high-res ones.
 - Rows of the kind `file_chunk` have the file ID as `SourceID`, one row for each piece of text. `PruneTrailingChunks` removes the rest when a file gets shorter.
 - `ChunkIndex` starts at 0, `Page` at 1.
-- A second run skips what has a row for the same model. "Re-Index Folder" (`forceReindex`) deletes media, both kinds of rows and the cache files first, see `clearExistingIndex`.
+- A second run skips what has a row for the same model. With "Re-Index Folder" (`forceReindex`), `ScanFileTsk` first clears the rows and the cache files of each file that it rebuilds. `IndexDirectory` clears the `file_chunk` rows of all files, because documents do not go through `ScanFileTsk`.
+- A forced run keeps the media row and its other file IDs, because files in other folders can have the same content.
 - `EncodeQueryText` returns two vectors: the first one is for `file_chunk` rows, the second one for `image` rows.
 - Scores of the two kinds are not comparable. `embedding.ScoreHits` drops the noise and brings them to one scale.
 - A search leaves out the content part, without an error, for a regex, with `includeContent=false`, with the flag off, or when the sidecar does not answer.

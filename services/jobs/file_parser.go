@@ -15,7 +15,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/embed"
-	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
 	"github.com/rs/zerolog"
@@ -145,9 +144,10 @@ func IndexDirectory(t *task.Task) {
 	}
 
 	if meta.ForceReIndex {
-		err = clearExistingIndex(ctx, medias, discoveredFileIDs.ToSlice())
+		// Clears the text of documents. ScanFileTsk clears everything else for each file that it rebuilds.
+		err = embedding.DeleteAllForSources(ctx, discoveredFileIDs.ToSlice())
 		if err != nil {
-			t.Fail(err)
+			t.Fail(wlerrors.Errorf("failed to delete existing embeddings for re-index: %w", err))
 
 			return
 		}
@@ -277,38 +277,6 @@ func GetScanResult(t *task.Task) task.Result {
 	}
 
 	return result
-}
-
-func clearExistingIndex(ctx context_service.AppContext, medias []*media_model.Media, fileIDs []string) error {
-	// Remove the existing media so we can re-index it fresh
-	ctx.Log().Trace().Msgf("Force re-index enabled, removing [%d] existing media", len(medias))
-
-	err := media_model.DeleteMedias(ctx, medias...)
-	if err != nil {
-		return wlerrors.Errorf("failed to delete existing media for re-index: %w", err)
-	}
-
-	// Image embeddings are keyed by media contentID, file-chunk embeddings by fileID.
-	// Clear both so a force re-index rebuilds the full semantic index.
-	sourceIDs := make([]string, 0, len(medias)+len(fileIDs))
-	for _, m := range medias {
-		sourceIDs = append(sourceIDs, string(m.ContentID))
-	}
-
-	sourceIDs = append(sourceIDs, fileIDs...)
-
-	if err := embedding.DeleteAllForSources(ctx, sourceIDs); err != nil {
-		return wlerrors.Errorf("failed to delete existing embeddings for re-index: %w", err)
-	}
-
-	for _, m := range medias {
-		err = media_service.PurgeCache(ctx, m)
-		if err != nil {
-			ctx.Log().Warn().Err(err).Msgf("Failed to purge cache for media %s during re-index", m.ContentID)
-		}
-	}
-
-	return nil
 }
 
 func queueFileIndexIfNeeded(ctx context_service.AppContext, t *task.Task, mf *file_model.WeblensFileImpl, media *media_model.Media, doEmbed, forceReIndex bool, alreadyFiles *[]*file_model.WeblensFileImpl, alreadyMedia *[]*media_model.Media, pool *task.Pool) error {
