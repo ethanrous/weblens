@@ -54,13 +54,14 @@ COPY services/ ./services/
 
 # Download pre-built agno library to standard lib path. The pinned version is
 # derived from go.mod (single source of truth), keeping the native library in
-# lockstep with the Go bindings.
+# lockstep with the Go bindings. This stage runs on the target platform, so
+# uname gives the architecture of the library.
 ARG AGNO_URL_OVERRIDE
 # ARG GH_TOKEN
 
 # If AGNO_URL has actions/runs in it, we need to unzip the artifact instead of downloading it directly to the final location
 RUN AGNO_VERSION=$(awk '/github.com\/ethanrous\/agno\/bindings\/go\/agno / {print $2}' go.mod); \
-    AGNO_URL=${AGNO_URL_OVERRIDE:-https://github.com/ethanrous/agno/releases/download/${AGNO_VERSION}/libagno-linux-x86_64-gpu.a}; \
+    AGNO_URL=${AGNO_URL_OVERRIDE:-https://github.com/ethanrous/agno/releases/download/${AGNO_VERSION}/libagno-linux-$(uname -m)-gpu.a}; \
     if echo ${AGNO_URL} | grep -q "/zip"; then \
         curl -fL -H "Authorization: Bearer ${GH_TOKEN}" \
         -H "Accept: application/vnd.github.v3+json" \
