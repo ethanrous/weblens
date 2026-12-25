@@ -97,6 +97,13 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
+	// Towers authenticate with the token of an admin
+	if ctx.Remote.TowerID != "" && ctx.Requester.IsAdmin() {
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote))
+
+		return
+	}
+
 	client, err := ctx.ClientService.ClientConnect(ctx, conn, ctx.Requester)
 	if err != nil {
 		ctx.Log().Error().Stack().Err(err).Msg("Failed to connect client")
