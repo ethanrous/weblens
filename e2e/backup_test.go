@@ -354,4 +354,19 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 		Password: "adminadmin1",
 	}).Execute()
 	require.NoError(t, err)
+
+	// A server that becomes a core without a restart records its file history
+	require.NoError(t, tower_service.ResetTower(restarted.ctx))
+
+	_, _, err = getAPIClientFromConfig(restarted.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+		Name:     "core",
+		Role:     string(tower.RoleCore),
+		Username: "admin",
+		Password: "adminadmin1",
+	}).Execute()
+	require.NoError(t, err)
+
+	actions, err := history.GetActionsByTowerID(restarted.ctx, restarted.ctx.LocalTowerID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, actions)
 }

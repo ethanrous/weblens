@@ -210,10 +210,6 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 
 	appCtx = appCtx.WithValue("towerID", local.TowerID)
 
-	if local.Role == tower_model.RoleBackup {
-		appCtx = appCtx.WithValue(file_service.SkipJournalKey, true)
-	}
-
 	// The routes get cnf without this role, because the role can change while the server runs
 	startupCnf := cnf
 	if startupCnf.InitRole == "" {
