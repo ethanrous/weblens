@@ -396,7 +396,7 @@ func loadLifetimes(ctx context_service.AppContext, dir file_system.Filepath) (ma
 		a.ContentID = lt.Actions[0].ContentID
 
 		// Files that left the folder also have actions in it.
-		if path := a.GetRelevantPath(); path.Dir() == historyDir {
+		if path := a.GetDestinationPath(); path.Dir() == historyDir {
 			fpMap[dir.Child(path.Filename(), path.IsDir())] = a
 		}
 	}
