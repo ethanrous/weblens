@@ -54,6 +54,10 @@ func CreateZip(tsk *task.Task) {
 		func(topLevelFile *file_model.WeblensFileImpl) error {
 			topLevelFileIDs = append(topLevelFileIDs, topLevelFile.ID())
 
+			if topLevelFile.IsDir() {
+				tsk.ReqNoErr(ctx.FileService.RecursiveEnsureChildrenLoaded(ctx, topLevelFile))
+			}
+
 			return topLevelFile.RecursiveMap(
 				func(f *file_model.WeblensFileImpl) error {
 					fAbs := f.GetPortablePath().ToAbsolute()

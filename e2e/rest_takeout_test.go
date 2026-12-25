@@ -51,6 +51,15 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	sourceID := uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "a.txt", "alpha")
 
+	subfolder, _, err := adminClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+		ParentFolderID: folder.GetId(), NewFolderName: "unloaded",
+	}).Execute()
+	require.NoError(t, err)
+
+	unloaded, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, subfolder.GetId())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(unloaded.GetPortablePath().Child("c.txt", false).ToAbsolute(), []byte("gamma"), 0o600))
+
 	share, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
 		FileID: openapi.PtrString(folder.GetId()), Users: []string{"zipper"},
 	}).Execute()
@@ -156,6 +165,9 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	_, err = zipReader.Open("zip-cascade-folder/b.txt")
 	assert.NoError(t, err, "the zip must contain files added after the last download")
+
+	_, err = zipReader.Open("zip-cascade-folder/unloaded/c.txt")
+	assert.NoError(t, err, "the zip must contain files that were not loaded before the request")
 
 	// Revoke download permission; view remains so the user can still see the share.
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "zipper").Request(openapi.PermissionsParams{
