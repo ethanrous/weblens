@@ -759,8 +759,6 @@ func (wp *WorkerPool) getRegisteredJob(jobName string) job {
 func (wp *WorkerPool) workerRecover(task *Task, _ int64) {
 	recovered := recover()
 	if recovered != nil {
-		task.markFinished()
-
 		// Make sure what we got is an error
 		var err error
 
@@ -801,8 +799,6 @@ func (wp *WorkerPool) safetyWork(task *Task, workerID int64) {
 		task.StartTime.Set(time.Now())
 
 		task.work.handler(task)
-
-		task.markFinished()
 	}
 }
 

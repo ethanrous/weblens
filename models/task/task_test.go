@@ -1577,13 +1577,20 @@ func TestWorkerPool_RetainsFinishedTask(t *testing.T) {
 	assert.Same(t, tsk, wp.GetTask(tsk.ID()), "a finished non-persistent task should remain queryable in the worker pool")
 }
 
-func TestTask_CancelStampsFinishTime(t *testing.T) {
-	tsk := task.NewTestQueueableTask("cancel-finish-time", "cancel-finish-job")
-	require.True(t, tsk.GetFinishTime().IsZero(), "a fresh task should have no finish time")
+func TestTask_ExitStampsFinishTime(t *testing.T) {
+	for name, end := range map[string]func(*task.Task){
+		"cancel":  func(tsk *task.Task) { tsk.Cancel() },
+		"success": func(tsk *task.Task) { tsk.Success() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tsk := task.NewTestQueueableTask("finish-time-task", "TestJob")
+			require.True(t, tsk.GetFinishTime().IsZero(), "a fresh task should have no finish time")
 
-	tsk.Cancel()
+			end(tsk)
 
-	assert.False(t, tsk.GetFinishTime().IsZero(), "canceling a task should stamp its finish time")
+			assert.False(t, tsk.GetFinishTime().IsZero(), "ending a task should stamp its finish time")
+		})
+	}
 }
 
 func TestPool_Wait(t *testing.T) {

@@ -68,10 +68,6 @@ type Task struct {
 	firstResultChan chan struct{}
 	firstResultOnce sync.Once
 
-	// finishOnce guards markFinished so the earliest terminal transition stamps
-	// FinishTime exactly once, even across callers that don't hold updateMu.
-	finishOnce sync.Once
-
 	// stopShutdownLink releases the context.AfterFunc registration (see
 	// WorkerPool.DispatchJob) that links a detached global-pool task's context
 	// to the worker pool's shutdown. Nil for non-global tasks.
@@ -561,7 +557,6 @@ func (t *Task) cancel(reason error) {
 	if t.exitStatus.Load() == TaskNoStatus {
 		t.err = reason
 		t.exit(TaskCanceled)
-		t.markFinished()
 	}
 
 	t.cancelFunc(reason)
@@ -594,13 +589,17 @@ func (t *Task) error(err error) {
 	t.err = err
 
 	t.exit(TaskError)
-	t.markFinished()
 
 	t.updateMu.Unlock()
 }
 
-// exit ends the task. It sets the exit status first, so a task in the Exited state always has one.
+// exit ends the task. The caller must hold updateMu.
+// It sets the queue state last, so a task in the Exited state always has a finish time and an exit status.
 func (t *Task) exit(status ExitStatus) {
+	if t.FinishTime.Load().IsZero() {
+		t.FinishTime.Set(time.Now())
+	}
+
 	t.exitStatus.Set(status)
 	t.queueState.Set(Exited)
 }
@@ -612,15 +611,6 @@ func globbyHash(charLimit int, dataToHash ...any) string {
 	h.Write([]byte(s))
 
 	return base64.URLEncoding.EncodeToString(h.Sum(nil))[:charLimit]
-}
-
-// markFinished stamps the finish time exactly once. The earliest terminal transition
-// (success, error, cancel, panic, or timeout) wins, so a later cleanup/recover pass can't
-// overwrite the real completion time.
-func (t *Task) markFinished() {
-	t.finishOnce.Do(func() {
-		t.FinishTime.Set(time.Now())
-	})
 }
 
 // closeWaitChan closes waitChan exactly once, so a task torn down through more
