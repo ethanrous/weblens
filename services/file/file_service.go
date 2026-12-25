@@ -812,6 +812,10 @@ func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_mode
 		return err
 	}
 
+	if _, ok := history.FileEventFromContext(ctx); !ok {
+		ctx = history.WithFileEvent(ctx)
+	}
+
 	action := history.NewCreateAction(ctx, newF)
 
 	_, ok := ctx.Value(SkipJournalKey).(bool)

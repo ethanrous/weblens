@@ -57,7 +57,7 @@ func Background() LoggerContext {
 	return &noplogger{context.Background()}
 }
 
-// RequestDoerKey is the context key used to store the user making a request.
+// RequestDoerKey is the context key used to get the username of the user making a request.
 const RequestDoerKey = "doer"
 
 // Doer provides the identity of the user performing an action.

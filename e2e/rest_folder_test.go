@@ -8,6 +8,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	history_model "github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -59,6 +60,18 @@ func TestGetFolderHistory(t *testing.T) {
 	fileIDs := []string{
 		uploadTextFile(t, coreSetup, client, homeID, "original.txt", "shared content"),
 		uploadTextFile(t, coreSetup, client, homeID, "copy.txt", "shared content"),
+	}
+
+	folder, _, err := client.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+		ParentFolderID: homeID,
+		NewFolderName:  "folder",
+	}).Execute()
+	require.NoError(t, err)
+
+	for _, id := range []string{fileIDs[0], folder.GetId()} {
+		createAction, err := history_model.GetLastActionByFileIDBefore(coreSetup.ctx, id, time.Now())
+		require.NoError(t, err)
+		assert.Equal(t, "admin", createAction.Doer)
 	}
 
 	file, _, err := client.FilesAPI.GetFile(t.Context(), fileIDs[0]).Execute()
