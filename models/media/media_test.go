@@ -191,12 +191,12 @@ func TestGetPagedMedias(t *testing.T) {
 
 	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	// 5 image media (duration=0)
+	// 5 image media (duration=0), the first 4 with the same date
 	ids := []string{"p1", "p2", "p3", "p4", "p5"}
 	for i, id := range ids {
 		m := newTestMedia(id, "alice")
 		m.MimeType = "image/jpeg"
-		m.SetCreateDate(base.Add(time.Duration(i) * time.Hour))
+		m.SetCreateDate(base.Add(time.Duration(i/4) * time.Hour))
 		require.NoError(t, media.SaveMedia(ctx, m))
 	}
 
