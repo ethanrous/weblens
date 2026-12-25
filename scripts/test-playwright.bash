@@ -79,7 +79,7 @@ if [[ $headed ]]; then
     echo "Running in headed mode (browser UI will be visible)..."
 fi
 
-if ! show_as_subtask "Running Playwright tests" -v --color "green" -- bash -c "set -o pipefail; VITE_BUILD=true PW_WORKERS=${PW_WORKERS:-} pnpm exec playwright test \"${filter}\" ${grep} \"${headed:-}\" | tee \"$PLAYWRIGHT_LOG_PATH\""; then
+if ! show_as_subtask "Running Playwright tests" -v --color "green" -- bash -c "set -o pipefail; VITE_BUILD=true PW_WORKERS=${PW_WORKERS:-} pnpm exec playwright test ${filter} ${grep} ${headed} | tee \"$PLAYWRIGHT_LOG_PATH\""; then
     echo "Playwright tests failed. Check logs for details."
     popd >/dev/null
 
