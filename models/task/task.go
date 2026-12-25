@@ -529,6 +529,13 @@ func (t *Task) QueueTimeDuration() time.Duration {
 	return t.StartTime.Load().Sub(t.QueueTime.Load())
 }
 
+func (t *Task) setCtx(ctx context.Context) {
+	t.ctxMu.Lock()
+	defer t.ctxMu.Unlock()
+
+	t.Ctx = ctx
+}
+
 func (t *Task) setWorkerID(workerID int64) {
 	t.updateMu.Lock()
 	defer t.updateMu.Unlock()

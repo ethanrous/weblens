@@ -529,12 +529,8 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 
 					t.setWorkerID(workerID)
 
-					t.ctxMu.Lock()
-
 					// Update the task's logger to include the worker ID
-					t.Ctx = wlog.WithContext(t.Ctx, &newl)
-
-					t.ctxMu.Unlock()
+					t.setCtx(wlog.WithContext(t.Ctx, &newl))
 
 					// Inc tasks being processed
 					wp.busyCount.Add(1)
@@ -930,10 +926,9 @@ func taskNoCancel(task *Task, cf HandlerFunc) {
 	// that cannot be canceled. This prevents cleanup functions from being
 	// interrupted by task cancelation, which would be bad
 	preCtx := task.Ctx
-	noCancelCtx := context.WithoutCancel(preCtx)
-	task.Ctx = noCancelCtx
+	task.setCtx(context.WithoutCancel(preCtx))
 
 	cf(task)
 
-	task.Ctx = preCtx
+	task.setCtx(preCtx)
 }

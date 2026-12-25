@@ -1197,6 +1197,9 @@ func TestTask_SetCleanup(t *testing.T) {
 		select {
 		case ran := <-cleanupRan:
 			assert.True(t, ran)
+
+			// The worker restores the task context after the cleanup returns.
+			_ = tsk.Log()
 		case <-time.After(2 * time.Second):
 			t.Error("cleanup should have run")
 		}
