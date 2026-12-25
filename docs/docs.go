@@ -174,6 +174,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/RestoreFilesBody"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Share ID",
+                        "name": "shareID",
+                        "in": "query"
                     }
                 ],
                 "responses": {

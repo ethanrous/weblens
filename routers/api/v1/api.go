@@ -86,7 +86,7 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Get("/shared", file_api.GetSharedFiles)
 
 		r.Group("/{fileID}", func() {
-			r.Patch("", router.RequireFilePermissions(), file_api.UpdateFile)
+			r.Patch("", router.RequireFilePermissions(share_model.SharePermissionEdit), file_api.UpdateFile)
 		})
 	}, router.RequireSignIn)
 
@@ -98,7 +98,7 @@ func Routes(cnf config.Provider) *router.Router {
 	// Folder - mutation endpoints require authentication
 	r.Group("/folder", func() {
 		r.Group("/{folderID}", func() {
-			r.Post("/scan", router.RequireFilePermissions(), file_api.ScanDir)
+			r.Post("/scan", router.RequireFilePermissions(share_model.SharePermissionEdit), file_api.ScanDir)
 			r.Patch("/cover", router.RequireFilePermissions(share_model.SharePermissionEdit), file_api.SetFolderCover)
 			r.Delete("/cover", router.RequireFilePermissions(share_model.SharePermissionEdit), file_api.RemoveFolderCover)
 		})

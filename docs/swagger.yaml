@@ -1116,6 +1116,10 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/RestoreFilesBody'
+      - description: Share ID
+        in: query
+        name: shareID
+        type: string
       produces:
       - application/json
       responses:

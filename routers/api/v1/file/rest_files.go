@@ -852,6 +852,7 @@ func AutocompletePath(ctx context_service.RequestContext) {
 //	@Accept		json
 //	@Produce	json
 //	@Param		request	body		wlstructs.RestoreFilesParams	true	"Restore files request body"
+//	@Param		shareID	query		string							false	"Share ID"
 //	@Success	200		{object}	wlstructs.RestoreFilesInfo		"Restore files info"
 //	@Failure	400
 //	@Failure	404
@@ -884,7 +885,7 @@ func RestoreFiles(ctx context_service.RequestContext) {
 	var newParent *file_model.WeblensFileImpl
 
 	if body.NewParentID != "" {
-		newParent, err = auth.RequireFileAccessOne(ctx, body.NewParentID)
+		newParent, err = auth.RequireFileAccessOne(ctx, body.NewParentID, share_model.SharePermissionEdit)
 		if err != nil {
 			return
 		}

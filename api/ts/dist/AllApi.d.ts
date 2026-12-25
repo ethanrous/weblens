@@ -846,10 +846,11 @@ declare const FilesApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles: (request: RestoreFilesBody, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    restoreFiles: (request: RestoreFilesBody, shareID?: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Search for files by filename or content
@@ -1020,10 +1021,11 @@ declare const FilesApiFp: (configuration?: Configuration) => {
      *
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles(request: RestoreFilesBody, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RestoreFilesInfo>>;
+    restoreFiles(request: RestoreFilesBody, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<RestoreFilesInfo>>;
     /**
      *
      * @summary Search for files by filename or content
@@ -1194,10 +1196,11 @@ declare const FilesApiFactory: (configuration?: Configuration, basePath?: string
      *
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles(request: RestoreFilesBody, options?: RawAxiosRequestConfig): AxiosPromise<RestoreFilesInfo>;
+    restoreFiles(request: RestoreFilesBody, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<RestoreFilesInfo>;
     /**
      *
      * @summary Search for files by filename or content
@@ -1368,10 +1371,11 @@ declare class FilesApi extends BaseAPI {
      *
      * @summary Restore files from some time in the past
      * @param {RestoreFilesBody} request Restore files request body
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    restoreFiles(request: RestoreFilesBody, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<RestoreFilesInfo, any, {}>>;
+    restoreFiles(request: RestoreFilesBody, shareID?: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<RestoreFilesInfo, any, {}>>;
     /**
      *
      * @summary Search for files by filename or content

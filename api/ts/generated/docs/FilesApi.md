@@ -691,9 +691,11 @@ const configuration = new Configuration();
 const apiInstance = new FilesApi(configuration);
 
 let request: RestoreFilesBody; //Restore files request body
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.restoreFiles(
-    request
+    request,
+    shareID
 );
 ```
 
@@ -702,6 +704,7 @@ const { status, data } = await apiInstance.restoreFiles(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **request** | **RestoreFilesBody**| Restore files request body | |
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
