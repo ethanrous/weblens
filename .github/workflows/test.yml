@@ -20,6 +20,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test-server:
     runs-on: ubuntu-24.04
@@ -153,6 +157,8 @@ jobs:
           retention-days: 7
 
   test-build-image:
+    # image-build.yml builds the same image on main.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -189,6 +195,8 @@ jobs:
           echo '```' >> $GITHUB_STEP_SUMMARY
 
   test-build-embed-image:
+    # image-build.yml builds the same image on main.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
