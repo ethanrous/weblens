@@ -91,6 +91,10 @@ func TestSearch_FiltersBySource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, hits, 1)
 	assert.Equal(t, "file-1", hits[0].SourceID)
+
+	hits, err = embedding.Search(ctx, embedding.Query{Vector: ones(1024), SourceIDs: []string{}, Limit: 10})
+	require.NoError(t, err)
+	assert.Empty(t, hits)
 }
 
 func TestSearch_ReturnsBestHitsInOrder(t *testing.T) {
