@@ -32,18 +32,10 @@ test.describe('File Search', () => {
         await searchInput.click()
         await searchInput.fill('zzz_no_match_file_xyz')
 
-        // Give Vue time to recompute the filtered list
-
         // With no matching files, file cards should disappear
         const fileCards = page.locator('[id^="file-card-"]')
-        const noResults = page.getByText('No files found')
-        const emptyFolder = page.getByText('This folder is empty')
-
-        const count = await fileCards.count()
-        const noResultsVisible = await noResults.isVisible({ timeout: 2000 }).catch(() => false)
-        const emptyVisible = await emptyFolder.isVisible({ timeout: 1000 }).catch(() => false)
-
-        expect(count === 0 || noResultsVisible || emptyVisible).toBeTruthy()
+        await expect(page.getByText('No files found')).toBeVisible()
+        await expect(fileCards).toHaveCount(0)
 
         // Clear search to restore file list
         await searchInput.clear()

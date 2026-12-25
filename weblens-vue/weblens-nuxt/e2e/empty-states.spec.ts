@@ -82,14 +82,6 @@ test.describe('Empty States', () => {
     test('should handle navigation to invalid file ID gracefully', async ({ page }) => {
         await page.goto('/files/nonexistent-file-id-12345')
 
-        // Should show some error state or redirect
-        const errorVisible = await page
-            .locator('.error-card, [class*="error"]')
-            .isVisible()
-            .catch(() => false)
-        const redirectedToHome = page.url().includes('/files/home')
-        const onFilesPage = page.url().includes('/files/')
-
-        expect(errorVisible || redirectedToHome || onFilesPage).toBeTruthy()
+        await expect(page.getByRole('heading', { name: 'Not Found' })).toBeVisible()
     })
 })

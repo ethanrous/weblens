@@ -161,23 +161,4 @@ test.describe('Keyboard Shortcuts', () => {
         await expect(cardA).toHaveClass(/bg-card-background-selected/, { timeout: 3000 })
         await expect(cardB).toHaveClass(/bg-card-background-selected/, { timeout: 3000 })
     })
-
-    test('should double-click a non-folder file to open presentation', async ({ page }) => {
-        const fileCards = page.locator('[id^="file-card-"]')
-        await expect(fileCards.first()).toBeVisible({ timeout: 15000 })
-
-        // Find a .txt file to double-click (might not exist in this test)
-        const txtFile = page.locator('[id^="file-card-"]').filter({ hasText: '.txt' })
-        if ((await txtFile.count()) > 0) {
-            await txtFile.first().dblclick()
-
-            // Should open presentation for non-folder files
-            const presentation = page.locator('.presentation')
-            if (await presentation.isVisible({ timeout: 3000 }).catch(() => false)) {
-                await expect(presentation).toBeVisible()
-                await page.keyboard.press('Escape')
-                await expect(presentation).not.toBeVisible({ timeout: 15000 })
-            }
-        }
-    })
 })

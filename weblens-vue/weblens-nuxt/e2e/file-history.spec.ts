@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures'
+import { test, expect, uploadTestFile } from './fixtures'
 
 /**
  * Tests for file history and time rewind functionality.
@@ -23,12 +23,10 @@ test.describe('File History and Rewind', () => {
 
         // The RewindIndicator should show "Rewound to"
         const rewindText = page.getByText('Rewound to')
-        await rewindText.isVisible({ timeout: 15000 })
         await expect(rewindText).toBeVisible()
 
         // Click X to clear the rewind (exercises setViewTimestamp(0))
         const closeBtn = page.locator('#rewind-indicator').locator('.tabler-icon-x')
-        await closeBtn.isVisible({ timeout: 2000 })
         await closeBtn.click()
         // URL should no longer have rewindTo
         await page.waitForURL('**/files/home', { timeout: 5000 })
@@ -54,91 +52,36 @@ test.describe('File History and Rewind', () => {
         // Open context menu on the Home heading to access Folder History
         await page.locator('h3').filter({ hasText: 'Home' }).click()
 
-        const fileBrowser = page.locator('#filebrowser-container')
-        const folderHistoryBtn = fileBrowser.getByRole('button', { name: 'Folder History' })
+        await page.locator('#filebrowser-container').getByRole('button', { name: 'Folder History' }).click()
 
-        if (await folderHistoryBtn.isVisible({ timeout: 15000 }).catch(() => false)) {
-            await folderHistoryBtn.click()
+        // Click on an action row to trigger rewind
+        await page.locator('.file-action-card').first().click()
+        const rewindText = page.getByText('Rewound to')
+        await expect(rewindText).toBeVisible()
 
-            // Wait for history data to load
-            const historyAction = page.getByText('File Created').first()
-            if (await historyAction.isVisible({ timeout: 15000 }).catch(() => false)) {
-                // Click on the action row to trigger rewind
-                const actionRow = page.locator('[class*="cursor-pointer"]').filter({ hasText: 'File Created' }).first()
-                if (await actionRow.isVisible({ timeout: 2000 }).catch(() => false)) {
-                    await actionRow.click()
-
-                    // Check if RewindIndicator appeared
-                    const rewindIndicator = page.getByText('Rewound to')
-                    if (await rewindIndicator.isVisible({ timeout: 3000 }).catch(() => false)) {
-                        // Click X to clear rewind
-                        const closeRewind = rewindIndicator.locator('..').locator('.tabler-icon-x')
-                        if (await closeRewind.isVisible({ timeout: 1000 }).catch(() => false)) {
-                            await closeRewind.click()
-                        }
-                    }
-                }
-            }
-        }
+        // Click X to clear rewind
+        await page.locator('#rewind-indicator').locator('.tabler-icon-x').click()
+        await expect(rewindText).toBeHidden()
     })
 
     test('should see history entries for file creation and move operations', async ({ page }) => {
-        // Upload a file then trash it to create both "File Created" and "File Trashed" entries
-        const fileChooserPromise = page.waitForEvent('filechooser')
-        await page.getByRole('button', { name: 'Upload' }).click()
-        const fileChooser = await fileChooserPromise
-        await fileChooser.setFiles({
-            name: 'history-test-file.txt',
-            mimeType: 'text/plain',
-            buffer: Buffer.from('Test file for history entries'),
-        })
-
-        const fileBrowser = page.locator('#filebrowser-container')
-        await expect(fileBrowser.getByText('history-test-file.txt').first()).toBeVisible({
-            timeout: 15000,
-        })
-
-        // Trash the file to create a move action
-        const fileMoveRequest = page.waitForResponse(
-            (res) => res.url().includes('/api/v1/files') && res.request().method() === 'PATCH',
-            {
-                timeout: 15000,
-            },
-        )
+        // Upload a file then trash it to create both "Created" and "Trashed" entries
+        await uploadTestFile(page, 'history-test-file.txt', 'Test file for history entries')
 
         const fileCard = page.locator('[id^="file-card-"]').filter({ hasText: 'history-test-file.txt' })
+        const contextMenu = page.locator('#file-context-menu')
         await fileCard.click({ button: 'right' })
-        await page.locator('#file-context-menu').getByRole('button', { name: 'Trash' }).click()
-        await expect(fileCard).not.toBeVisible({ timeout: 15000 })
+        await contextMenu.getByRole('button', { name: 'Trash' }).click()
 
-        // Wait for delete request to complete so the history entry is created before we open the history panel
-        await fileMoveRequest
-
-        const historyRequest = page.waitForResponse((res) => res.url().includes('history') && res.status() === 200, {
-            timeout: 15000,
-        })
+        // The menu closes when the move is complete, so the history entry exists
+        await expect(contextMenu).toBeHidden()
 
         // Open folder history to see both creation and move entries
         await page.locator('h3').filter({ hasText: 'Home' }).click()
-        const folderHistoryBtn = fileBrowser.getByRole('button', { name: 'Folder History' })
-        await folderHistoryBtn.isVisible({ timeout: 3000 }).catch(() => false)
-        await folderHistoryBtn.click()
-        await page.locator('#file-history-sidebar').isVisible({ timeout: 15000 })
+        await contextMenu.getByRole('button', { name: 'Folder History' }).click()
 
-        await historyRequest
-
-        // Should see history with created and/or trashed actions
-        const fileCreated = page
-            .locator('.file-action-card')
-            .filter({ hasText: 'history-test-file.txt' })
-            .filter({ hasText: 'File Created' })
-
-        const fileTrashed = page
-            .locator('.file-action-card')
-            .filter({ hasText: 'history-test-file.txt' })
-            .filter({ hasText: 'File Trashed' })
-
-        await fileCreated.isVisible()
-        await fileTrashed.isVisible()
+        const actions = page.locator('.file-action-card').filter({ hasText: 'history-test-file.txt' })
+        await expect(actions.filter({ hasText: 'Created' })).toBeVisible()
+        await expect(actions.filter({ hasText: 'Trashed' })).toBeVisible()
     })
 })

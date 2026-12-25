@@ -16,6 +16,7 @@ build_frontend() {
     pushd "${WEBLENS_ROOT}/weblens-vue/weblens-nuxt" >/dev/null || return 1
 
     show_as_subtask "Installing UI Dependencies" -- pnpm install
+    show_as_subtask "Installing API Client Dependencies" -- pnpm --dir "${WEBLENS_ROOT}/api/ts" install
     VITE_BUILD=true show_as_subtask "Building UI" -- pnpm run generate
 
     popd >/dev/null || return 1

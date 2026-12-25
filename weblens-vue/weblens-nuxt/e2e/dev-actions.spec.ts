@@ -1,4 +1,4 @@
-import { test, expect, DEFAULT_ADMIN_USERNAME } from './fixtures'
+import { test, expect, createUser, DEFAULT_ADMIN_USERNAME } from './fixtures'
 
 /**
  * Tests for developer page actions and admin functionality.
@@ -102,19 +102,15 @@ test.describe('User Management Actions', () => {
         await expect(page.getByRole('cell', { name: DEFAULT_ADMIN_USERNAME })).toBeVisible()
     })
 
-    test('should delete non-admin user if one exists', async ({ page }) => {
-        // Check if test_user_e2e exists (created in settings.spec.ts)
-        const userRow = page.getByText('test_user_e2e')
+    test('should delete non-admin user', async ({ page, api }) => {
+        await createUser(api, 'test_user_e2e', 'testpass123')
+        await page.reload()
 
-        if (await userRow.isVisible()) {
-            // Find the delete button in the same row - it's a danger-flavored button with trash icon
-            // Click the trash icon in the test_user_e2e row
-            const trashButtons = page.locator('[data-flavor="danger"]').filter({
-                has: page.locator('.tabler-icon-trash'),
-            })
-
-            // Click the last trash button (should be the one for test_user_e2e)
-            await trashButtons.last().click()
-        }
+        const userRow = page.getByRole('row').filter({ hasText: 'test_user_e2e' })
+        await userRow
+            .locator('[data-flavor="danger"]')
+            .filter({ has: page.locator('.tabler-icon-trash') })
+            .click()
+        await expect(userRow).toBeHidden()
     })
 })

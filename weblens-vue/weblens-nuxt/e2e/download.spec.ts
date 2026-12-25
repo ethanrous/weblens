@@ -67,36 +67,16 @@ test.describe('File Downloads', () => {
 
     test('multi-file download should use taskID.weblens.zip naming', async ({ page }) => {
         const fileCards = page.locator('[id^="file-card-"]')
-        await expect(fileCards.first()).toBeVisible({ timeout: 15000 })
 
-        if ((await fileCards.count()) >= 2) {
-            // Select first file
-            await fileCards.first().click()
+        // Select two files, then right-click to open context menu with multi-select
+        await fileCards.first().click()
+        await fileCards.nth(1).click({ modifiers: ['ControlOrMeta'] })
+        await fileCards.nth(1).click({ button: 'right' })
 
-            // Ctrl+click second file
-            await fileCards.nth(1).click({ modifiers: ['ControlOrMeta'] })
+        const downloadPromise = page.waitForEvent('download')
+        await page.locator('#filebrowser-container').getByRole('button', { name: 'Download' }).click()
 
-            // Right-click to open context menu with multi-select
-            await fileCards.nth(1).click({ button: 'right' })
-
-            const fileBrowser = page.locator('#filebrowser-container')
-            const downloadBtn = fileBrowser.getByRole('button', { name: 'Download' })
-            if (
-                await downloadBtn
-                    .first()
-                    .isVisible({ timeout: 3000 })
-                    .catch(() => false)
-            ) {
-                const downloadPromise = page.waitForEvent('download', { timeout: 30000 }).catch(() => null)
-                await downloadBtn.first().click()
-                const download = await downloadPromise
-                if (download) {
-                    // Multi-file downloads should use {taskID}.weblens.zip naming
-                    expect(download.suggestedFilename()).toMatch(/\.weblens\.zip$/)
-                }
-            }
-
-            await page.keyboard.press('Escape')
-        }
+        // Multi-file downloads should use {taskID}.weblens.zip naming
+        expect((await downloadPromise).suggestedFilename()).toMatch(/\.weblens\.zip$/)
     })
 })
