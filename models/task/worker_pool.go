@@ -29,14 +29,8 @@ var ErrTaskTimeout = wlerrors.New("task timeout")
 // ErrTaskCanceled indicates a task was canceled before completion.
 var ErrTaskCanceled = wlerrors.New("task canceled")
 
-type hit struct {
-	time   time.Time
-	target *Task
-}
-
 type workChannel chan *Task
 type workQueue []*Task
-type hitChannel chan hit
 
 type job struct {
 	handler HandlerFunc
@@ -66,7 +60,6 @@ type WorkerPool struct {
 
 	// The taskStream is the channel that workers pull tasks from to execute. Tasks are added to the taskStream by the task scheduler.
 	taskStream workChannel
-	hitStream  hitChannel
 
 	// The taskQueue is the list of tasks that are waiting to be executed.
 	// Tasks are pulled from the queue and added to the taskStream by the task scheduler.
@@ -98,8 +91,6 @@ func NewWorkerPool(initWorkers int) *WorkerPool {
 		taskStream: make(workChannel, initWorkers*2),
 
 		schedulerNotifier: make(chan struct{}, 1),
-
-		hitStream: make(hitChannel, initWorkers*2),
 
 		baseWorkers: initWorkers,
 	}
@@ -325,11 +316,6 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 	return wp.queueTask(t, pool), nil
 }
 
-// AddHit schedules a timeout check for the specified task at the given time.
-func (wp *WorkerPool) AddHit(time time.Time, target *Task) {
-	wp.hitStream <- hit{time: time, target: target}
-}
-
 // Run launches the standard threads for this worker pool
 func (wp *WorkerPool) Run(ctx context.Context) {
 	wp.ctx = ctx
@@ -340,9 +326,6 @@ func (wp *WorkerPool) Run(ctx context.Context) {
 	globalPool.MarkGlobal()
 
 	wp.taskPoolMap[GlobalTaskPoolID] = globalPool
-
-	// Spawn the timeout checker
-	go wp.reaper(ctx)
 
 	// Spawn the buffer worker
 	spawn(ctx, func() { wp.taskScheduler(ctx) })
@@ -617,38 +600,6 @@ func (wp *WorkerPool) removeTaskPool(tpID string) {
 	defer wp.taskPoolMu.Unlock()
 
 	delete(wp.taskPoolMap, tpID)
-}
-
-// The reaper handles timed cancelation of tasks. If a task might
-// wait on some action from the client, it should queue a timeout with
-// the reaper so it doesn't hang forever
-func (wp *WorkerPool) reaper(ctx context.Context) {
-	timerStream := make(chan *Task)
-
-	for {
-		select {
-		case _, ok := <-ctx.Done():
-			if !ok {
-				wlog.FromContext(ctx).Debug().Msg("Task reaper exiting")
-
-				return
-			}
-
-			wlog.GlobalLogger().Warn().Msg("Reaper not exiting?")
-		case newHit := <-wp.hitStream:
-			go func(h hit) { time.Sleep(time.Until(h.time)); timerStream <- h.target }(newHit)
-		case task := <-timerStream:
-			// Possible that the task has kicked its timeout down the road
-			// since it first queued it, we must check that we are past the
-			// timeout before canceling the task. Also check that it
-			// has not already finished
-			timeout := task.GetTimeout()
-			if task.QueueState() != Exited && time.Until(timeout) <= 0 && timeout.Unix() != 0 {
-				wlog.GlobalLogger().Warn().Msgf("Sending timeout signal to T[%s]\n", task.taskID)
-				task.cancel(ErrTaskTimeout)
-			}
-		}
-	}
 }
 
 func (wp *WorkerPool) taskScheduler(ctx context.Context) {

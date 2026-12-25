@@ -26,7 +26,6 @@ type Task struct {
 	ctxMu      sync.RWMutex
 	cancelFunc context.CancelCauseFunc
 
-	timeout  time.Time
 	metadata Metadata
 
 	err error
@@ -58,8 +57,6 @@ type Task struct {
 	updateMu   sync.RWMutex
 	resultsMu  sync.RWMutex
 	metadataMu sync.RWMutex
-
-	timerLock sync.RWMutex
 
 	waitChan     chan struct{}
 	waitChanOnce sync.Once
@@ -244,7 +241,21 @@ func (t *Task) Wait() {
 // If a task finds itself not required to continue, and should exit early,
 // success should be returned instead of cancel.
 func (t *Task) Cancel() {
-	t.cancel(ErrTaskCanceled)
+	t.Log().Trace().Msgf("Cancelling task T[%s]", t.taskID)
+
+	t.updateMu.Lock()
+	defer t.updateMu.Unlock()
+
+	if t.exitStatus.Load() == TaskNoStatus {
+		t.err = ErrTaskCanceled
+		t.exit(TaskCanceled)
+	}
+
+	t.cancelFunc(ErrTaskCanceled)
+
+	if t.childTaskPool != nil {
+		t.childTaskPool.Cancel()
+	}
 }
 
 // GetResult returns the task result.
@@ -404,38 +415,6 @@ func (t *Task) SetQueueState(s QueueState) {
 	}
 }
 
-// SetTimeout sets a timeout for the task.
-func (t *Task) SetTimeout(timeout time.Time) {
-	t.timerLock.Lock()
-	defer t.timerLock.Unlock()
-
-	if timeout.Before(time.Now()) || timeout.Before(t.timeout) {
-		return
-	}
-
-	t.timeout = timeout
-	wp := t.GetTaskPool().GetWorkerPool()
-	wp.AddHit(timeout, t)
-	t.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Setting timeout for task [%s] to [%s]", t.ID(), timeout) })
-}
-
-// ClearTimeout clears the task timeout.
-func (t *Task) ClearTimeout() {
-	t.timerLock.Lock()
-	defer t.timerLock.Unlock()
-
-	t.timeout = time.Unix(0, 0)
-	t.Log().Trace().Func(func(e *zerolog.Event) { e.Msg("Clearing timeout") })
-}
-
-// GetTimeout returns the task timeout.
-func (t *Task) GetTimeout() time.Time {
-	t.timerLock.RLock()
-	defer t.timerLock.RUnlock()
-
-	return t.timeout
-}
-
 // OnResult installs a callback function that is called every time the task result is set
 func (t *Task) OnResult(callback func(Result)) {
 	t.updateMu.Lock()
@@ -559,25 +538,6 @@ func (t *Task) setTaskPoolInternal(pool *Pool) {
 	})
 }
 
-// cancel ends the task as canceled, with the reason as its error.
-func (t *Task) cancel(reason error) {
-	t.Log().Trace().Msgf("Cancelling task T[%s]", t.taskID)
-
-	t.updateMu.Lock()
-	defer t.updateMu.Unlock()
-
-	if t.exitStatus.Load() == TaskNoStatus {
-		t.err = reason
-		t.exit(TaskCanceled)
-	}
-
-	t.cancelFunc(reason)
-
-	if t.childTaskPool != nil {
-		t.childTaskPool.Cancel()
-	}
-}
-
 // Set the error of the task. This *should* be the last operation performed before returning from the
 // However, sometimes that is not possible, so we must check if the task has been canceled before setting
 // the error, as errors occurring inside the task body, after a task is canceled, are not valid.
@@ -626,7 +586,7 @@ func globbyHash(charLimit int, dataToHash ...any) string {
 }
 
 // closeWaitChan closes waitChan exactly once, so a task torn down through more
-// than one path (e.g. a reaper cancellation racing the scheduler dropping the
+// than one path (e.g. a cancellation racing the scheduler dropping the
 // same queued task) cannot panic on a double close.
 func (t *Task) closeWaitChan() {
 	t.waitChanOnce.Do(func() {
