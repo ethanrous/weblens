@@ -80,7 +80,6 @@ func withTowerRole(role tower_model.Role) testContextOption {
 // - Test user home and trash directories
 // - Initialized FileService
 // - AppContext with all services wired
-// - FileEvent for history tracking
 func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context.Context, *integrationTestCleanup) {
 	t.Helper()
 
@@ -180,10 +179,9 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	)
 	require.NoError(t, err)
 
-	// 11. Add FileEvent and towerID to context for history tracking
+	// 11. Add towerID to context for history tracking
 	ctx := appCtx.WithContext(dbCtx)
 	ctx = context.WithValue(ctx, "towerID", towerID) //nolint:revive
-	ctx = history.WithFileEvent(ctx)
 
 	// 12. Create user home directory using file service
 	usersRoot, err := fsSvc.GetFileByID(ctx, file_model.UsersTreeKey)

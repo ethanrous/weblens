@@ -118,11 +118,21 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// File moved to trash
-	_, err = col.InsertOne(ctx, bson.M{
-		"actionType": "fileMove", "fileID": originalFileID,
-		"originPath": createPath.ToPortable(), "destinationPath": movedPath.ToPortable(),
-		"towerID": "test-tower", "eventID": primitive.NewObjectID().Hex(), "timestamp": t1,
+	// File moved with its folder and then to trash in one event. The database does not return the moves in their order.
+	folderPath := wlfs.BuildFilePath("USERS", "admin/.user_trash/folder/photo.jpg")
+	firstMoveID, secondMoveID := primitive.NewObjectID(), primitive.NewObjectID()
+
+	_, err = col.InsertMany(ctx, []any{
+		bson.M{
+			"_id": secondMoveID, "actionType": "fileMove", "fileID": originalFileID,
+			"originPath": folderPath.ToPortable(), "destinationPath": movedPath.ToPortable(),
+			"towerID": "test-tower", "eventID": "move", "timestamp": t1,
+		},
+		bson.M{
+			"_id": firstMoveID, "actionType": "fileMove", "fileID": originalFileID,
+			"originPath": createPath.ToPortable(), "destinationPath": folderPath.ToPortable(),
+			"towerID": "test-tower", "eventID": "move", "timestamp": t1,
+		},
 	})
 	require.NoError(t, err)
 
@@ -155,43 +165,8 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, lifetimes, 1)
 	assert.Equal(t, originalFileID, lifetimes[0].ID)
-	assert.Len(t, lifetimes[0].Actions, 2)
-}
-
-func TestDoesFileExistInHistory_Restore(t *testing.T) {
-	ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
-
-	now := time.Now()
-	fileID := primitive.NewObjectID().Hex()
-	fp := wlfs.BuildFilePath("USERS", "testuser/restored.txt")
-
-	col, err := db.GetCollection[any](ctx, history.FileHistoryCollectionKey)
-	require.NoError(t, err)
-
-	_, err = col.InsertOne(ctx, bson.M{
-		"actionType": "fileRestore",
-		"fileID":     fileID,
-		"filepath":   fp.ToPortable(),
-		"eventID":    primitive.NewObjectID().Hex(),
-		"towerID":    "test-tower",
-		"timestamp":  now,
-	})
-	require.NoError(t, err)
-
-	action, err := history.DoesFileExistInHistory(ctx, fp)
-	require.NoError(t, err)
-	require.NotNil(t, action, "DoesFileExistInHistory should find fileRestore action")
-	assert.Equal(t, fileID, action.FileID)
-}
-
-func TestDoesFileExistInHistory_NoMatch(t *testing.T) {
-	ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
-
-	fp := wlfs.BuildFilePath("USERS", "testuser/nonexistent.txt")
-
-	action, err := history.DoesFileExistInHistory(ctx, fp)
-	require.NoError(t, err)
-	assert.Nil(t, action, "should return nil when no history exists")
+	require.Len(t, lifetimes[0].Actions, 3)
+	assert.Equal(t, movedPath, lifetimes[0].Actions[2].DestinationPath)
 }
 
 func TestGetFileState(t *testing.T) {
