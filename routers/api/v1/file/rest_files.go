@@ -971,6 +971,7 @@ func UpdateFile(ctx context_service.RequestContext) {
 //	@Param		request	body	wlstructs.MoveFilesParams	true	"Move files request body"
 //	@Param		shareID	query	string						false	"Share ID"
 //	@Success	200
+//	@Failure	400
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files [patch]

@@ -70,6 +70,9 @@ paths:
         "200":
           content: {}
           description: OK
+        "400":
+          content: {}
+          description: Bad Request
         "404":
           content: {}
           description: Not Found

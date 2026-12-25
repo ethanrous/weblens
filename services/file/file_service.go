@@ -314,6 +314,12 @@ func (fs *ServiceImpl) ReturnFilesFromTrash(_ context.Context, trashFiles []*fil
 
 // MoveFiles moves one or more files to a destination folder.
 func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
+	for _, file := range files {
+		if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
+			return wlerrors.Statusf(http.StatusBadRequest, "cannot move folder [%s] into itself", file.GetPortablePath())
+		}
+	}
+
 	err := db.WithTransaction(ctx, func(ctx context.Context) error {
 		return fs.moveFilesWithTransaction(ctx, files, destFolder)
 	})
