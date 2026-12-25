@@ -153,6 +153,11 @@ func GetMediaByContentID(ctx context.Context, contentID ContentID) (*Media, erro
 	return &media, nil
 }
 
+// uniqueSort sorts by field, then by content ID, so media with equal values keep the same order across pages.
+func uniqueSort(field string, direction int) bson.D {
+	return bson.D{{Key: field, Value: direction}, {Key: "contentID", Value: direction}}
+}
+
 // GetPagedMedias retrieves multiple media items by their content IDs with pagination.
 func GetPagedMedias(ctx context.Context, limit, page, sortDirection int, includeRaw bool, contentIDs ...ContentID) ([]*Media, error) {
 	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
@@ -167,7 +172,7 @@ func GetPagedMedias(ctx context.Context, limit, page, sortDirection int, include
 		filter["mimeType"] = bson.M{"$not": bson.M{"$in": rawMimes()}}
 	}
 
-	cur, err := col.Find(ctx, filter, options.Find().SetLimit(int64(limit)).SetSkip(int64(page*limit)).SetSort(bson.D{{Key: "createDate", Value: sortDirection}}))
+	cur, err := col.Find(ctx, filter, options.Find().SetLimit(int64(limit)).SetSkip(int64(page*limit)).SetSort(uniqueSort("createDate", sortDirection)))
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +292,7 @@ func GetMedia(ctx context.Context, username string, sort string, sortDirection i
 		pipe = append(pipe, bson.D{{Key: "$match", Value: bson.D{{Key: "hidden", Value: false}}}})
 	}
 
-	pipe = append(pipe, bson.D{{Key: "$sort", Value: bson.D{{Key: sort, Value: sortDirection}}}})
+	pipe = append(pipe, bson.D{{Key: "$sort", Value: uniqueSort(sort, sortDirection)}})
 	// pipe = append(pipe, bson.D{{Key: "$project", Value: bson.D{{Key: "_id", Value: false}, {Key: "contentID", Value: true}}}})
 
 	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
