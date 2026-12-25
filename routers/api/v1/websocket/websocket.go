@@ -97,14 +97,16 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
+	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
+
 	// Towers authenticate with the token of an admin
 	if ctx.Remote.TowerID != "" && ctx.Requester.IsAdmin() {
-		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote))
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
 
 		return
 	}
 
-	client, err := ctx.ClientService.ClientConnect(ctx, conn, ctx.Requester)
+	client, err := ctx.ClientService.ClientConnect(ctx, conn, ctx.Requester, login)
 	if err != nil {
 		ctx.Log().Error().Stack().Err(err).Msg("Failed to connect client")
 
@@ -412,6 +414,14 @@ func recordBackup(ctx context_service.RequestContext, msg websocket_mod.WsRespon
 }
 
 func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) error {
+	// The access can end after the request authenticated, but before the client was registered.
+	user, _, err := auth.Authenticate(ctx)
+	if err != nil {
+		return err
+	} else if user == nil || user.UserPerms != ctx.Requester.UserPerms {
+		return wlerrors.New("permissions changed during connect")
+	}
+
 	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
 		return err

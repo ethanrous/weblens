@@ -305,7 +305,7 @@ func TestGetUserFromAuthHeader_InvalidFormat(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := auth.GetUserFromAuthHeader(ctx, tt.header)
+			_, _, err := auth.GetUserFromAuthHeader(ctx, tt.header)
 			assert.Error(t, err)
 		})
 	}

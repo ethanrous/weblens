@@ -2,13 +2,19 @@ package e2e_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/cryptography"
+	websocket_api "github.com/ethanrous/weblens/routers/api/v1/websocket"
+	"github.com/ethanrous/weblens/services/ctxservice"
+	tower_service "github.com/ethanrous/weblens/services/tower"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,6 +35,33 @@ func signIn(t *testing.T, cnf config.Provider, username, password string) *opena
 	}
 
 	return client
+}
+
+// openSocket opens a websocket on a host with the credentials of the given client.
+func openSocket(t *testing.T, host string, client *openapi.APIClient) *websocket.Conn {
+	t.Helper()
+
+	header := http.Header{}
+	for key, value := range client.GetConfig().DefaultHeader {
+		header.Set(key, value)
+	}
+
+	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://"+host+"/api/v1/ws", header)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+// openSockets opens a websocket for each client and waits until the server has registered them.
+func openSockets(t *testing.T, server setupResult, clients ...*openapi.APIClient) {
+	t.Helper()
+
+	for _, client := range clients {
+		openSocket(t, client.GetConfig().Host, client)
+	}
+
+	require.Eventually(t, func() bool { return len(server.ctx.ClientService.GetAllClients()) == len(clients) }, 5*time.Second, time.Millisecond)
 }
 
 func TestCreateUser(t *testing.T) {
@@ -98,9 +131,11 @@ func TestLoginUser(t *testing.T) {
 	// Logout ends only the current session
 	first := signIn(t, coreSetup.cnf, "loginuser", "TestPass123")
 	second := signIn(t, coreSetup.cnf, "loginuser", "TestPass123")
+	openSockets(t, coreSetup, first, second)
 
 	_, err = first.UsersAPI.LogoutUser(t.Context()).Execute()
 	require.NoError(t, err)
+	assert.Len(t, coreSetup.ctx.ClientService.GetAllClients(), 1)
 
 	_, resp, _ = first.UsersAPI.GetUser(t.Context()).Execute()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
@@ -224,10 +259,41 @@ func TestSetUserAdmin(t *testing.T) {
 		}
 	}
 
+	// Connect as the user, and as a tower that has an API key of the user
+	userClient := signIn(t, coreSetup.cnf, "adminuser", "TestPass123")
+	apiKey, _, err := userClient.APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "tower-api-key"}).Execute()
+	require.NoError(t, err)
+
+	towerClient := getAPIClientFromConfig(coreSetup.cnf, apiKey.GetToken())
+	towerClient.GetConfig().AddDefaultHeader(tower_service.TowerIDHeader, coreSetup.ctx.LocalTowerID)
+	openSockets(t, coreSetup, userClient, towerClient)
+
 	// Remove admin status
 	resp, err = client.UsersAPI.SetUserAdmin(t.Context(), "adminuser").SetAdmin(false).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
+
+	// A websocket is closed if the user lost their admin status or their session while it connected
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		websocket_api.Connect(ctxservice.RequestContext{
+			AppContext: coreSetup.ctx, Req: r, ReqCtx: r.Context(), W: w,
+			Requester: &usermodel.User{Username: "adminuser", UserPerms: usermodel.UserPermissionAdmin},
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	signedOut := signIn(t, coreSetup.cnf, "adminuser", "TestPass123")
+	_, err = signedOut.UsersAPI.LogoutUser(t.Context()).Execute()
+	require.NoError(t, err)
+
+	for _, staleClient := range []*openapi.APIClient{userClient, signedOut} {
+		conn := openSocket(t, server.Listener.Addr().String(), staleClient)
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+		_, _, err = conn.ReadMessage()
+		assert.True(t, websocket.IsCloseError(err, websocket.CloseAbnormalClosure), "expected a closed websocket, got: %v", err)
+	}
 }
 
 func TestActivateUser(t *testing.T) {
@@ -265,21 +331,26 @@ func TestActivateUser(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
 	// Login should now succeed
-	sessions := []*openapi.APIClient{
+	userClients := []*openapi.APIClient{
 		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),
 		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),
 	}
 
-	apiKey, _, err := sessions[0].APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "test-api-key"}).Execute()
+	apiKey, _, err := userClients[0].APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "test-api-key"}).Execute()
 	require.NoError(t, err)
+
+	userClients = append(userClients, getAPIClientFromConfig(coreSetup.cnf, apiKey.GetToken()))
+	openSockets(t, coreSetup, userClients...)
 
 	// Deactivate user
 	resp, err = client.UsersAPI.ActivateUser(t.Context(), "inactiveuser").SetActive(false).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-	// Every session of the user has ended, and their API key is rejected
-	for _, userClient := range append(sessions, getAPIClientFromConfig(coreSetup.cnf, apiKey.GetToken())) {
+	// Every session and websocket of the user has ended, and their API key is rejected
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
+
+	for _, userClient := range userClients {
 		_, resp, _ = userClient.UsersAPI.GetUser(t.Context()).Execute()
 		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	}
@@ -329,6 +400,8 @@ func TestDeleteUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, len(users)) // admin + deleteuser
 
+	openSockets(t, coreSetup, signIn(t, coreSetup.cnf, "deleteuser", "TestPass123"))
+
 	// Delete user
 	resp, err := client.UsersAPI.DeleteUser(t.Context(), "deleteuser").Execute()
 	require.NoError(t, err)
@@ -338,6 +411,7 @@ func TestDeleteUser(t *testing.T) {
 	users, _, err = client.UsersAPI.GetUsers(t.Context()).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, 1, len(users)) // only admin
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
 }
 
 func TestSearchUsers(t *testing.T) {

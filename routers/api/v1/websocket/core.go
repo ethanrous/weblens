@@ -175,7 +175,7 @@ func dial(ctx context_service.AppContext, dialer *websocket.Dialer, host url.URL
 		return nil, wlerrors.WithStack(err)
 	}
 
-	client := ctx.ClientService.RemoteConnect(ctx, conn, core)
+	client := ctx.ClientService.RemoteConnect(ctx, conn, core, client_model.Login{})
 
 	return client, nil
 }

@@ -99,6 +99,7 @@ func TestDeleteAPIKey(t *testing.T) {
 	}
 
 	require.True(t, found, "key should exist before deletion")
+	openSockets(t, coreSetup, getAPIClientFromConfig(coreSetup.cnf, tokenInfo.GetToken()))
 
 	// Delete the key
 	resp, err := client.APIKeysAPI.DeleteAPIKey(t.Context(), tokenID).Execute()
@@ -120,4 +121,5 @@ func TestDeleteAPIKey(t *testing.T) {
 	}
 
 	assert.False(t, found, "key should not exist after deletion")
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
 }

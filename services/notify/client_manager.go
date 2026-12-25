@@ -83,12 +83,13 @@ func NewClientManager(ctx context.Context) *ClientManager {
 }
 
 // ClientConnect establishes a new websocket connection for a user and registers the client with the manager.
-func (cm *ClientManager) ClientConnect(ctx context.Context, conn *websocket.Conn, user *user_model.User) (*websocket_model.WsClient, error) {
+func (cm *ClientManager) ClientConnect(ctx context.Context, conn *websocket.Conn, user *user_model.User, login client_model.Login) (*websocket_model.WsClient, error) {
 	if user == nil {
 		return nil, wlerrors.New("user is nil")
 	}
 
 	newClient := websocket_model.NewClient(ctx, conn, user)
+	newClient.Login = login
 
 	cm.clientMu.Lock()
 	cm.webClientMap[newClient.GetClientID()] = newClient
@@ -100,8 +101,9 @@ func (cm *ClientManager) ClientConnect(ctx context.Context, conn *websocket.Conn
 }
 
 // RemoteConnect establishes a websocket connection for a remote instance and notifies all clients of the connection.
-func (cm *ClientManager) RemoteConnect(ctx context.Context, conn *websocket.Conn, remote *tower_model.Instance) *websocket_model.WsClient {
+func (cm *ClientManager) RemoteConnect(ctx context.Context, conn *websocket.Conn, remote *tower_model.Instance, login client_model.Login) *websocket_model.WsClient {
 	newClient := websocket_model.NewClient(ctx, conn, remote)
+	newClient.Login = login
 
 	cm.clientMu.Lock()
 	cm.remoteClientMap[remote.TowerID] = newClient
@@ -115,15 +117,16 @@ func (cm *ClientManager) RemoteConnect(ctx context.Context, conn *websocket.Conn
 
 // ClientDisconnect removes a client from all subscriptions and disconnects them from the manager.
 func (cm *ClientManager) ClientDisconnect(ctx context.Context, c *websocket_model.WsClient) error {
-	c.SubLock()
-
 	if !c.Active.CompareAndSwap(true, false) {
-		c.SubUnlock()
 		wlog.FromContext(ctx).Warn().Msgf("Client [%s] is already disconnected", c.GetClientID())
 
 		return nil
 	}
 
+	// This comes first, because it ends a stalled write, which can block the queue of notifications.
+	closeErr := c.Disconnect()
+
+	c.SubLock()
 	subs := c.GetSubscriptions()
 	c.SubUnlock()
 
@@ -142,12 +145,17 @@ func (cm *ClientManager) ClientDisconnect(ctx context.Context, c *websocket_mode
 		return wlerrors.Errorf("failed to remove client [%s]: %w", c.GetClientID(), err)
 	}
 
-	err = c.Disconnect()
-	if err != nil {
-		return err
-	}
+	return closeErr
+}
 
-	return nil
+// DisconnectUser disconnects every client that authenticated as the given user.
+func (cm *ClientManager) DisconnectUser(ctx context.Context, username string) {
+	cm.disconnectLogins(ctx, func(l client_model.Login) bool { return l.Username == username })
+}
+
+// DisconnectCredential disconnects every client that authenticated with the given session or API key.
+func (cm *ClientManager) DisconnectCredential(ctx context.Context, credentialID string) {
+	cm.disconnectLogins(ctx, func(l client_model.Login) bool { return l.CredentialID == credentialID })
 }
 
 // DisconnectAll disconnects all connected clients from the manager.
@@ -590,6 +598,14 @@ func (cm *ClientManager) removeSubscription(
 	}
 
 	return err
+}
+
+func (cm *ClientManager) disconnectLogins(ctx context.Context, match func(client_model.Login) bool) {
+	for _, c := range cm.GetAllClients() {
+		if match(c.Login) {
+			_ = cm.ClientDisconnect(ctx, c)
+		}
+	}
 }
 
 func (cm *ClientManager) removeClient(ctx context.Context, client *websocket_model.WsClient) error {

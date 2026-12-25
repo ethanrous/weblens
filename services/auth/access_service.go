@@ -259,22 +259,22 @@ func GetUserFromJWT(ctx context.Context, tokenStr string) (*user_model.User, str
 	return u, sessionID, nil
 }
 
-// GetUserFromAuthHeader extracts and validates a user from an Authorization header.
-func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.User, error) {
+// GetUserFromAuthHeader validates an Authorization header and returns the user who owns its API key and the ID of that key.
+func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.User, string, error) {
 	if len(authHeader) < 7 || authHeader[:7] != "Bearer " {
-		return nil, wlerrors.WrapStatus(http.StatusBadRequest, ErrBadAuthHeader)
+		return nil, "", wlerrors.WrapStatus(http.StatusBadRequest, ErrBadAuthHeader)
 	}
 
 	var tokenStr string
 
 	_, err := fmt.Sscanf(authHeader, "Bearer %s", &tokenStr)
 	if err != nil {
-		return nil, wlerrors.WrapStatus(http.StatusInternalServerError, err)
+		return nil, "", wlerrors.WrapStatus(http.StatusInternalServerError, err)
 	}
 
 	tokenByteSlice, err := base64.StdEncoding.DecodeString(tokenStr)
 	if err != nil {
-		return nil, wlerrors.WrapStatus(http.StatusInternalServerError, err)
+		return nil, "", wlerrors.WrapStatus(http.StatusInternalServerError, err)
 	}
 
 	var tokenBytes [32]byte
@@ -283,10 +283,29 @@ func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.
 
 	token, err := auth_model.GetToken(ctx, tokenBytes)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	return getActiveUser(ctx, token.Owner)
+	u, err := getActiveUser(ctx, token.Owner)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return u, token.ID.Hex(), nil
+}
+
+// Authenticate returns the user of a request, and the ID of the session or API key it authenticated with. The user is nil if there is neither.
+func Authenticate(ctx context_service.RequestContext) (*user_model.User, string, error) {
+	if authHeader := ctx.Header("Authorization"); authHeader != "" {
+		return GetUserFromAuthHeader(ctx, authHeader)
+	}
+
+	sessionCookie, err := ctx.GetCookie(cryptography.SessionTokenCookie)
+	if err != nil {
+		return nil, "", nil //nolint:nilerr
+	}
+
+	return GetUserFromJWT(ctx, sessionCookie)
 }
 
 func getActiveUser(ctx context.Context, username string) (*user_model.User, error) {

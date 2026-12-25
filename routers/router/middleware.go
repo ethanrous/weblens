@@ -24,9 +24,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// SessionTokenCookie defines the cookie name used for storing session authentication tokens.
-const SessionTokenCookie = "weblens-session-token"
-
 // ContextKey defines the type for context keys used in request contexts.
 type ContextKey string
 
@@ -278,43 +275,30 @@ func WeblensAuth(next Handler) Handler {
 			ctx.Remote = remote
 		}
 
-		authHeader := ctx.Header("Authorization")
-		if authHeader != "" {
-			ctx.Log().Trace().Msg("Authorization header found, attempting to authenticate via header")
-
-			usr, err := auth_service.GetUserFromAuthHeader(ctx, authHeader)
-			if err != nil {
-				ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(err, "failed to validate authorization header"))
-
-				return
-			}
-
-			ctx.Log().Trace().Msgf("Authenticated user via auth header: %s", usr.Username)
-
-			ctx = ctx.WithRequester(usr)
-		} else if ctx.Remote.TowerID != "" {
+		hasAuthHeader := ctx.Header("Authorization") != ""
+		if !hasAuthHeader && ctx.Remote.TowerID != "" {
 			ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(ErrNotAuthenticated, "towers must authenticate with a token"))
 
 			return
 		}
 
-		// Regular session token
-		if !ctx.IsLoggedIn {
-			sessionCookie, err := ctx.GetCookie(SessionTokenCookie)
-			if err == nil {
-				usr, sessionID, err := auth_service.GetUserFromJWT(ctx, sessionCookie)
-				if err != nil {
-					ctx.ExpireCookie()
-					ctx.Error(http.StatusUnauthorized, wlerrors.WrapStatus(http.StatusUnauthorized, wlerrors.Wrap(err, "failed to validate sesion token")))
+		usr, credentialID, err := auth_service.Authenticate(ctx)
+		if err != nil && hasAuthHeader {
+			ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(err, "failed to validate authorization header"))
 
-					return
-				}
+			return
+		} else if err != nil {
+			ctx.ExpireCookie()
+			ctx.Error(http.StatusUnauthorized, wlerrors.WrapStatus(http.StatusUnauthorized, wlerrors.Wrap(err, "failed to validate session token")))
 
-				ctx.Log().Trace().Msgf("Authenticated user via session token: %s", usr.Username)
+			return
+		}
 
-				ctx = ctx.WithRequester(usr)
-				ctx.SessionID = sessionID
-			}
+		if usr != nil {
+			ctx.Log().Trace().Msgf("Authenticated user: %s", usr.Username)
+
+			ctx = ctx.WithRequester(usr)
+			ctx.CredentialID = credentialID
 		}
 
 		wlog.FromContext(ctx).UpdateContext(func(c zerolog.Context) zerolog.Context {
