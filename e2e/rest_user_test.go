@@ -259,6 +259,11 @@ func TestActivateUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
+	// The owner cannot be deactivated
+	resp, err = client.UsersAPI.ActivateUser(t.Context(), "admin").SetActive(false).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
 	// Login should now succeed
 	sessions := []*openapi.APIClient{
 		signIn(t, coreSetup.cnf, "inactiveuser", "TestPass123"),

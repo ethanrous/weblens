@@ -91,8 +91,7 @@ const rows = computed<TableColumns>(() => {
                 tableType: TableType.Button,
                 flavor: 'danger',
                 disabled:
-                    (user.permissionLevel >= UserPermissions.ADMIN &&
-                        userStore.user.GetPermissionLevel() < UserPermissions.ADMIN) ||
+                    userStore.user.GetPermissionLevel() < UserPermissions.OWNER ||
                     user.username === userStore.user.username,
                 icon: IconTrash,
                 onclick: async () => {

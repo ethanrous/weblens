@@ -2525,6 +2525,12 @@ paths:
         "401":
           content: {}
           description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: Forbidden
         "404":
           content: {}
           description: Not Found
