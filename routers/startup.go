@@ -259,7 +259,9 @@ func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance,
 
 	if local.Role != tower_model.RoleUninitialized {
 		_, err := user_model.GetServerOwner(ctx)
-		if err != nil {
+		if err != nil && !db.IsNotFound(err) {
+			return local, err
+		} else if err != nil {
 			ctx.Log().Warn().Err(err).Msgf("No server owner found, reverting to server init state")
 
 			local, err = tower_model.ResetLocal(ctx)

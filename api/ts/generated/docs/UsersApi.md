@@ -274,7 +274,7 @@ No authorization required
 ### HTTP request headers
 
  - **Content-Type**: Not defined
- - **Accept**: Not defined
+ - **Accept**: application/json
 
 
 ### HTTP response details
@@ -282,6 +282,7 @@ No authorization required
 |-------------|-------------|------------------|
 |**200** | OK |  -  |
 |**401** | Unauthorized |  -  |
+|**403** | Forbidden |  -  |
 |**404** | Not Found |  -  |
 |**500** | Internal Server Error |  -  |
 

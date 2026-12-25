@@ -3414,6 +3414,12 @@ const docTemplate = `{
                     "401": {
                         "description": "Unauthorized"
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
                     "404": {
                         "description": "Not Found"
                     },
@@ -3557,7 +3563,10 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "Forbidden"
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
                     },
                     "404": {
                         "description": "Not Found"

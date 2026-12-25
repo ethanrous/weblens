@@ -360,10 +360,16 @@ func TestActivateUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-	// The owner cannot be deactivated
-	resp, err = client.UsersAPI.ActivateUser(t.Context(), "admin").SetActive(false).Execute()
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	// The owner cannot be deactivated, demoted or deleted
+	for _, request := range []func() (*http.Response, error){
+		client.UsersAPI.ActivateUser(t.Context(), "admin").SetActive(false).Execute,
+		client.UsersAPI.SetUserAdmin(t.Context(), "admin").SetAdmin(true).Execute,
+		client.UsersAPI.DeleteUser(t.Context(), "admin").Execute,
+	} {
+		resp, err = request()
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+	}
 
 	// Login should now succeed
 	userClients := []*openapi.APIClient{
