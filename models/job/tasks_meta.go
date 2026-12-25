@@ -15,7 +15,6 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 
-	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/rs/zerolog/log"
@@ -201,9 +200,10 @@ type FileChunk struct {
 	NewFile *file_model.WeblensFileImpl
 	FileID  string
 
-	// Start and End are the inclusive byte offsets of Chunk in a file of Total bytes.
-	Start, End, Total int64
+	// Total is the size of the whole file.
+	Total int64
 
+	// Chunk holds the bytes that follow the previous chunk of the file.
 	Chunk []byte
 }
 
@@ -213,8 +213,8 @@ type UploadFilesMeta struct {
 	// TaskSubber  TaskSubscriber
 	ChunkStream chan FileChunk
 
-	// FileIDs holds every file added to the upload. Use it only inside Task.Manipulate.
-	FileIDs set.Set[string]
+	// BytesReceived counts the bytes queued for each file in the upload. Use it only inside Task.Manipulate.
+	BytesReceived map[string]int64
 
 	User         *user_model.User
 	Share        *share_model.FileShare

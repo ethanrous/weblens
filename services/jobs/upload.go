@@ -197,7 +197,7 @@ WriterLoop:
 
 			return
 		case chunk := <-meta.ChunkStream:
-			bottom, top, total := chunk.Start, chunk.End, chunk.Total
+			total := chunk.Total
 
 			if chunk.NewFile != nil {
 				tmpFile := chunk.NewFile
@@ -245,18 +245,15 @@ WriterLoop:
 				tsk.Fail(wlerrors.Errorf("upload size mismatch for file [%s / %s] (%d != %d)", uploadInfo.File.GetPortablePath(), uploadInfo.File.ID(), uploadInfo.FileSizeTotal, total))
 			}
 
-			// Add the new bytes to the counter for the file-size of this file.
-			// If we upload content in range e.g. 0-1 bytes, that includes 2 bytes,
-			// but top - bottom (1 - 0) is 1, so we add 1 to match
-			uploadInfo.BytesWritten += (top - bottom) + 1
-
 			// Write the bytes to the real file
-			err = uploadInfo.File.WriteAt(chunk.Chunk, bottom)
+			err = uploadInfo.File.WriteAt(chunk.Chunk, uploadInfo.BytesWritten)
 			if err != nil {
 				tsk.Fail(err)
 
 				return
 			}
+
+			uploadInfo.BytesWritten += int64(len(chunk.Chunk))
 
 			// Add the bytes for this chunk to the Hash
 			_, err = uploadInfo.Hash.Write(chunk.Chunk)
