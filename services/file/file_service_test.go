@@ -2,6 +2,7 @@ package file //nolint:testpackage
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/stretchr/testify/assert"
@@ -292,7 +294,17 @@ func TestFileService_MoveFiles_Integration(t *testing.T) {
 		// Create folder/subfolder/file.txt structure
 		sourceFolder := createTestFolder(t, ctx, fs, userHome, "folder")
 		subfolder := createTestFolder(t, ctx, fs, sourceFolder, "subfolder")
-		_ = createTestFile(t, ctx, fs, subfolder, "file.txt", []byte("nested content"))
+		file := createTestFile(t, ctx, fs, subfolder, "file.txt", []byte("nested content"))
+
+		// Moving the folder into itself or below itself is refused, and changes nothing
+		for _, dest := range []*file_model.WeblensFileImpl{sourceFolder, subfolder} {
+			err = fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file, sourceFolder}, dest)
+
+			status, _ := wlerrors.AsStatus(err, http.StatusInternalServerError)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.Same(t, subfolder, file.GetParent())
+			assert.Contains(t, userHome.GetChildren(), sourceFolder)
+		}
 
 		// Create destination
 		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
