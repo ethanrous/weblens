@@ -101,31 +101,32 @@ func NewFileNotification(
 
 	o := consolidateFileOptions(options...)
 
+	notifs := []websocket_mod.WsResponseInfo{}
+
+	addNotif := func(subscribeKey string, content websocket_mod.WsData) {
+		notifs = append(notifs, websocket_mod.WsResponseInfo{
+			EventTag:        event,
+			SubscribeKey:    subscribeKey,
+			Content:         content,
+			BroadcastType:   websocket_mod.FolderSubscribe,
+			ConstructedTime: time.Now().UnixMilli(),
+		})
+	}
+
+	// Subscribers of the old folder may not have access to the new one. This comes first, so a client that sees both keeps the file.
+	if o.PreMoveParentID != "" {
+		addNotif(o.PreMoveParentID, websocket_mod.WsData{"fileInfo": wlstructs.FileInfo{ID: fileInfo.ID}})
+	}
+
 	content := websocket_mod.WsData{"fileInfo": fileInfo}
 	if o.MediaInfo.ContentID != "" {
 		content["mediaData"] = options[0].MediaInfo
 	}
 
-	notifs := []websocket_mod.WsResponseInfo{}
-
-	notifs = append(notifs, websocket_mod.WsResponseInfo{
-		EventTag:        event,
-		SubscribeKey:    fileInfo.ID,
-		Content:         content,
-		BroadcastType:   websocket_mod.FolderSubscribe,
-		ConstructedTime: time.Now().UnixMilli(),
-	})
+	addNotif(fileInfo.ID, content)
 
 	if fileInfo.ParentID != "" {
-		parentMsg := notifs[0]
-		parentMsg.SubscribeKey = fileInfo.ParentID
-		notifs = append(notifs, parentMsg)
-	}
-
-	if o.PreMoveParentID != "" {
-		preMoveMsg := notifs[0]
-		preMoveMsg.SubscribeKey = o.PreMoveParentID
-		notifs = append(notifs, preMoveMsg)
+		addNotif(fileInfo.ParentID, content)
 	}
 
 	return notifs
