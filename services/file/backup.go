@@ -230,13 +230,8 @@ func isLocal(relPath string) bool {
 	return filepath.IsLocal(relPath) && filepath.Clean(relPath) == relPath
 }
 
-func loadFsTransactionBackup(ctx context.Context) error {
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.New("not an app context")
-	}
-
-	appCtx.Log().Debug().Msg("Loading backup file system")
+func loadFsBackup(ctx context_service.AppContext) error {
+	ctx.Log().Debug().Msg("Loading backup file system")
 
 	remotes, err := tower_model.GetRemotes(ctx)
 	if err != nil {
@@ -249,12 +244,12 @@ func loadFsTransactionBackup(ctx context.Context) error {
 			continue
 		}
 
-		remoteDir, err := appCtx.FileService.InitBackupDirectory(ctx, remote)
+		remoteDir, err := ctx.FileService.InitBackupDirectory(ctx, remote)
 		if err != nil {
 			return err
 		}
 
-		err = LoadFilesRecursively(appCtx, remoteDir)
+		err = LoadFilesRecursively(ctx, remoteDir)
 		if err != nil {
 			return err
 		}

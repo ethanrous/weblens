@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	job_model "github.com/ethanrous/weblens/models/job"
@@ -144,14 +143,10 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 			return err
 		}
 
-		return db.WithTransaction(ctx, func(ctx context.Context) error {
-			err := loadFsTransactionBackup(ctx)
-			if err != nil {
-				return err
-			}
-
-			return nil
-		})
+		err = loadFsBackup(appCtx)
+		if err != nil {
+			return err
+		}
 	}
 
 	appCtx.Log().Debug().Msgf("File system initialized in %s", time.Since(start))
