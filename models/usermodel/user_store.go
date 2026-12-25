@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/modules/cryptography"
@@ -231,9 +232,14 @@ func (u *User) UpdateDisplayName(ctx context.Context, newName string) (err error
 	return
 }
 
-// Delete removes the user and their sessions from the database.
+// Delete removes the user, their sessions and their API keys from the database.
 func (u *User) Delete(ctx context.Context) (err error) {
 	err = session.DeleteByOwner(ctx, u.Username)
+	if err != nil {
+		return
+	}
+
+	err = auth.DeleteTokensByOwner(ctx, u.Username)
 	if err != nil {
 		return
 	}

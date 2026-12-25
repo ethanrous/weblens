@@ -160,6 +160,18 @@ func GetAllTokensByTowerID(ctx context.Context, towerID string) (tokens []*Token
 	return
 }
 
+// DeleteTokensByOwner removes every token of the given user.
+func DeleteTokensByOwner(ctx context.Context, owner string) error {
+	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = col.DeleteMany(ctx, bson.M{"owner": owner})
+
+	return db.WrapError(err, "failed to delete tokens of user [%s]", owner)
+}
+
 // DeleteToken removes a token from the database by its ID.
 func DeleteToken(ctx context.Context, tokenID primitive.ObjectID) error {
 	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
