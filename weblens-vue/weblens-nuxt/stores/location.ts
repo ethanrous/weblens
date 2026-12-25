@@ -1,5 +1,6 @@
 import { useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
+import type { LocationQueryRaw } from 'vue-router'
 import { useWeblensAPI } from '~/api/AllApi'
 import WeblensShare from '~/types/weblensShare'
 
@@ -39,13 +40,25 @@ const useLocationStore = defineStore('location', () => {
         { immediate: true },
     )
 
+    // The newest navigation target, which can still be in progress.
+    let target: { path: string; query: LocationQueryRaw } = router.currentRoute.value
+    router.beforeEach((to) => {
+        target = to
+    })
+
     function setQueryParam(key: string, value: string | null | undefined) {
-        if (value === null || value === undefined || value === '') {
-            Reflect.deleteProperty(localQuery, key)
+        const newValue = value || undefined
+        if (localQuery[key] === newValue) return
+
+        if (newValue) {
+            localQuery[key] = newValue
         } else {
-            localQuery[key] = value
+            Reflect.deleteProperty(localQuery, key)
         }
-        navigateTo({ query: { ...localQuery } })
+
+        // navigateTo ignores calls made while another navigation is in progress, the router replaces that navigation.
+        target = { path: target.path, query: { ...target.query, [key]: newValue } }
+        router.push(target)
     }
 
     function getQueryParam(key: string): string | undefined {
