@@ -14,7 +14,12 @@
         <IconSearch size="20" />
         <span :class="{ 'inline-flex justify-center gap-1 text-[16px] select-none': true }">
             No files found in
+            <TagPill
+                v-if="activeTag"
+                :tag="activeTag"
+            />
             <FileIcon
+                v-else
                 :file="filesStore.activeFile"
                 with-name
             />
@@ -83,10 +88,15 @@
 <script setup lang="ts">
 import { IconArrowLeft, IconFileSad, IconFilterOff, IconSearch, IconTrashX } from '@tabler/icons-vue'
 import useFilesStore from '~/stores/files'
+import useTagsStore from '~/stores/tags'
 import WeblensButton from '../atom/WeblensButton.vue'
 import FileIcon from '../atom/FileIcon.vue'
+import TagPill from '../atom/TagPill.vue'
 import useLocationStore from '~/stores/location'
 
 const filesStore = useFilesStore()
 const locationStore = useLocationStore()
+const tagsStore = useTagsStore()
+
+const activeTag = computed(() => tagsStore.tags.get(locationStore.activeTagID))
 </script>
