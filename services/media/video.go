@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -87,7 +88,7 @@ func setRecordingDate(m *media_model.Media, tags map[string]string) {
 }
 
 func setRecordingLocation(m *media_model.Media, tags map[string]string) {
-	for _, name := range []string{"com.apple.quicktime.location.ISO6709", "location"} {
+	for _, name := range []string{"com.apple.quicktime.location.iso6709", "location"} {
 		var lat, lon float64
 
 		// ISO 6709 with decimal degrees, such as +44.1478-072.9162+1007.463/
@@ -188,8 +189,15 @@ func readVideoMetadata(m *media_model.Media, filepath string) error {
 	}
 
 	m.Duration = int(duration.Milliseconds())
-	setRecordingDate(m, probe.Format.Tags)
-	setRecordingLocation(m, probe.Format.Tags)
+
+	// Matroska has upper case tag names.
+	tags := make(map[string]string, len(probe.Format.Tags))
+	for name, value := range probe.Format.Tags {
+		tags[strings.ToLower(name)] = value
+	}
+
+	setRecordingDate(m, tags)
+	setRecordingLocation(m, tags)
 
 	return nil
 }
