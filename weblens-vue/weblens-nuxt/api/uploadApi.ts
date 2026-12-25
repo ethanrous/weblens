@@ -2,7 +2,6 @@ import type { AxiosProgressEvent } from 'axios'
 
 import type { FileUploadMetadata } from '~/types/uploadTypes'
 import { useWeblensAPI } from './AllApi'
-import WeblensFile from '~/types/weblensFile.js'
 import type { NewFileParams } from '@ethanrous/weblens-api'
 
 const MAX_RETRIES = 5
@@ -31,10 +30,6 @@ async function pushChunkNew(
 
     if (!uploadMeta.fileID) {
         throw new Error(`FileID falsy for upload: ${localUploadID}`)
-    }
-
-    if (!uploadMeta.file) {
-        throw new Error(`File not found for upload: ${uploadMeta.parentID} ${uploadMeta.fileID}`)
     }
 
     const chunkBytes = chunkHighByte - chunkLowByte
@@ -76,8 +71,6 @@ async function pushChunkNew(
         useUploadStore().setUploadProgress(localUploadID, uploadMeta.fileID, chunkLowByte, 0)
 
         if (remainingRetries === 0) {
-            useUploadStore().failUpload(localUploadID, Error(String(err)))
-
             throw err
         }
 
@@ -116,10 +109,6 @@ function queueChunksNew(
     localUploadID: string,
     shareID: string,
 ) {
-    if (!uploadMeta.file) {
-        throw new Error(`File not found for upload: ${uploadMeta.parentID} ${uploadMeta.fileID}`)
-    }
-
     useUploadStore().uploadTaskQueue.runWithNext<ChunkUploadContext>({
         groupID: localUploadID,
         getNext: (ctx) => {
@@ -129,7 +118,7 @@ function queueChunksNew(
 
             const chunkSize = ctx.chunkSize
             const chunkHighByte =
-                ctx.soFar + chunkSize >= uploadMeta.file!.size ? uploadMeta.file!.size : ctx.soFar + chunkSize
+                ctx.soFar + chunkSize >= uploadMeta.file.size ? uploadMeta.file.size : ctx.soFar + chunkSize
 
             return async () => {
                 return pushChunkNew(
@@ -150,79 +139,51 @@ function queueChunksNew(
             chunkSize: FIRST_CHUNK_BYTES,
         },
         onFailure: (err) => {
-            console.error(`Failed to upload chunk for ${uploadMeta.file?.name}:`, err)
-            useUploadStore().failUpload(localUploadID, Error(String(err)))
+            console.error(`Failed to upload chunk for ${uploadMeta.file.name}:`, err)
+            useUploadStore().failUpload(localUploadID, err)
         },
     })
 }
 
-async function tryUpload(
-    filesMeta: FileUploadMetadata[],
-    isPublic: boolean,
-    shareID: string,
-    serverUploadID: string,
-    localUploadID: string,
-) {
-    try {
-        await upload(filesMeta, isPublic, shareID, serverUploadID, localUploadID)
-    } catch (err) {
-        console.error(`Upload ${serverUploadID} / ${localUploadID} failed:`, err)
-        useUploadStore().failUpload(serverUploadID, Error(String(err)))
+async function startServerUpload(rootFolderID: string, shareID: string): Promise<string> {
+    const res = await useWeblensAPI().FilesAPI.startUpload(
+        {
+            rootFolderID: rootFolderID,
+            chunkSize: 1, // TODO: remove this
+        },
+        shareID,
+    )
+
+    if (!res.data.uploadID) {
+        throw new Error('Failed to start upload: no uploadID returned')
     }
+
+    return res.data.uploadID
 }
 
 async function upload(
     filesMeta: FileUploadMetadata[],
     isPublic: boolean,
+    rootFolderID: string,
     shareID: string,
-    serverUploadID: string,
     localUploadID: string,
 ) {
     if (isPublic && !shareID) {
         throw new Error('Cannot do public upload without shareID')
     }
 
-    const metaPromises = filesMeta.map((meta) => {
-        if (!meta.file && !meta.entry) {
-            throw new Error('File and entry are both undefined for upload metadata')
-        }
+    filesMeta = filesMeta.filter((meta) => !meta.file.name.startsWith('.'))
 
-        new Promise((resolve, reject) => {
-            if (!meta.file && !meta.entry!.isDirectory) {
-                ;(<FileSystemFileEntry>meta.entry).file(
-                    (f) => {
-                        meta.file = f
-                        resolve(meta)
-                    },
-                    (err) => {
-                        console.error('Failed to get file from entry', err)
-                        reject(err)
-                    },
-                )
-            }
-        })
-    })
+    // A file that cannot be read fails here, before the server knows about the upload.
+    await Promise.all(filesMeta.map(({ file }) => file.slice(0, 1).arrayBuffer()))
 
-    await Promise.all(metaPromises)
-
-    let count = 0
-    while (filesMeta.findIndex((v) => !v.isDir && !v.file) !== -1 && count < 1000) {
-        console.warn('Waiting for file objects to be resolved...')
-        await new Promise((r) => setTimeout(r, 10))
-        count++
-    }
-
-    if (count >= 1000) {
-        console.error('Upload failed: timeout waiting for file objects')
-        return
-    }
-
-    filesMeta = filesMeta.filter((meta) => meta.isDir || (meta.file && !meta.file.name.startsWith('.')))
+    const serverUploadID = await startServerUpload(rootFolderID, shareID)
+    useUploadStore().setServerUpload(localUploadID, serverUploadID)
 
     const newFiles: NewFileParams[] = filesMeta.map((v) => ({
         parentFolderID: v.parentID,
-        newFileName: v.file?.name,
-        fileSize: v.file?.size,
+        newFileName: v.file.name,
+        fileSize: v.file.size,
     }))
 
     const newFilesRes = await useWeblensAPI().FilesAPI.addFilesToUpload(serverUploadID, { newFiles: newFiles }, shareID)
@@ -235,9 +196,6 @@ async function upload(
     }
 
     for (const [index, meta] of filesMeta.entries()) {
-        if (meta.isDir) {
-            throw new Error('Directories should not be in filesMeta at this point')
-        }
         meta.fileID = newFilesRes.data.fileIDs[index]
 
         queueChunksNew(meta, serverUploadID, localUploadID, shareID)
@@ -246,25 +204,27 @@ async function upload(
     useUploadStore().addFilesToUpload(localUploadID, ...filesMeta)
 }
 
-function readAllFiles(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
-    return new Promise((resolve) => {
-        const allEntries: FileSystemEntry[] = []
+async function readAllFiles(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
+    const allEntries: FileSystemEntry[] = []
 
-        function readEntriesRecursively() {
-            reader.readEntries((entries) => {
-                if (entries.length === 0) {
-                    // No more entries, resolve the promise with all entries
-                    resolve(allEntries)
-                } else {
-                    // Add entries to the array and call readEntriesRecursively again
-                    allEntries.push(...entries)
-                    readEntriesRecursively()
-                }
-            })
+    while (true) {
+        const entries = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
+        if (entries.length === 0) {
+            return allEntries
         }
 
-        readEntriesRecursively()
-    })
+        allEntries.push(...entries)
+    }
+}
+
+async function createFolder(parentFolderID: string, newFolderName: string, shareID: string): Promise<string> {
+    const res = await useWeblensAPI().FoldersAPI.createFolder({ parentFolderID, newFolderName }, shareID)
+
+    if (!res.data.id) {
+        throw new Error('Failed to create folder: no folderID')
+    }
+
+    return res.data.id
 }
 
 async function addDir(
@@ -275,17 +235,8 @@ async function addDir(
     shareID: string,
 ): Promise<FileUploadMetadata[]> {
     if (fsEntry.isDirectory) {
-        const newDirRes = await useWeblensAPI().FoldersAPI.createFolder(
-            { parentFolderID, newFolderName: fsEntry.name },
-            shareID,
-        )
-
-        const folderID = newDirRes.data.id
-        if (!folderID) {
-            throw new Error('Failed to create folder: no folderID')
-        }
-
         const allEntries = await readAllFiles((fsEntry as FileSystemDirectoryEntry).createReader())
+        const folderID = await createFolder(parentFolderID, fsEntry.name, shareID)
 
         return (
             await Promise.all(
@@ -299,10 +250,9 @@ async function addDir(
             return []
         }
         const e: FileUploadMetadata = {
-            entry: fsEntry,
+            file: await new Promise<File>((resolve, reject) => (fsEntry as FileSystemFileEntry).file(resolve, reject)),
             uploadID: '',
             parentID: parentFolderID,
-            isDir: false,
             chunks: {},
             isTopLevel: parentFolderID === rootFolderID,
         }
@@ -357,27 +307,43 @@ export async function HandleDrop(
                     return
                 }
 
-                const res = await useWeblensAPI().FilesAPI.startUpload(
-                    {
-                        rootFolderID: rootFolderID,
-                        chunkSize: 1, // TODO: remove this
-                    },
-                    shareID,
-                )
-
-                const uploadID = res.data.uploadID
-                if (!uploadID) {
-                    throw new Error('Failed to start upload: no uploadID returned')
-                }
-
-                useUploadStore().setServerUpload(localUploadID, uploadID)
-
-                await tryUpload(uploadFiles, isPublic, shareID, uploadID, localUploadID)
+                await upload(uploadFiles, isPublic, rootFolderID, shareID, localUploadID)
             } catch (err) {
-                useUploadStore().failUpload(localUploadID, Error(String(err)))
+                useUploadStore().failUpload(localUploadID, err)
             }
         })
     }
+}
+
+// Creates the folders that the files are in, and returns the files with the ID of their folder.
+async function createParentFolders(
+    files: File[],
+    rootFolderID: string,
+    shareID: string,
+): Promise<FileUploadMetadata[]> {
+    const folderIDs = new Map<string, string>()
+    const uploads: FileUploadMetadata[] = []
+
+    for (const file of files) {
+        let parentID = rootFolderID
+        let folderPath = ''
+
+        for (const folderName of file.webkitRelativePath.split('/').slice(0, -1)) {
+            folderPath += folderName + '/'
+            parentID = folderIDs.get(folderPath) ?? (await createFolder(parentID, folderName, shareID))
+            folderIDs.set(folderPath, parentID)
+        }
+
+        uploads.push({
+            file: file,
+            parentID: parentID,
+            chunks: {},
+            isTopLevel: parentID === rootFolderID,
+            uploadID: '',
+        })
+    }
+
+    return uploads
 }
 
 export async function HandleFileSelect(files: FileList, rootFolderID: string, isPublic: boolean, shareID: string) {
@@ -386,146 +352,26 @@ export async function HandleFileSelect(files: FileList, rootFolderID: string, is
         return
     }
 
-    const dirs: Map<string, WeblensFile> = new Map()
-    const uploads: FileUploadMetadata[] = []
+    const allFiles = Array.from(files)
+    const folderName = allFiles[0]!.webkitRelativePath.split('/')[0]
+    const items = folderName
+        ? [{ name: folderName, type: 'folder' as const, files: allFiles }]
+        : allFiles.map((file) => ({ name: file.name, type: 'file' as const, files: [file] }))
 
-    for (const file of files) {
-        let parentID: string = rootFolderID
-
-        if (file.webkitRelativePath !== '') {
-            const pathParts = file.webkitRelativePath.split('/')
-            for (const [index, pathPart] of pathParts.slice(0, -1).entries()) {
-                const dirPath = pathParts.slice(0, index + 1).join('/')
-                const existingDir = dirs.get(dirPath)
-                if (existingDir) {
-                    parentID = existingDir.id
-                    continue
-                }
-
-                let parentDirID: string | undefined = undefined
-                if (index === 0) {
-                    parentDirID = rootFolderID
-                } else {
-                    parentDirID = dirs.get(pathParts.slice(0, index).join('/'))?.id
-                }
-
-                if (!parentDirID) {
-                    console.error('Parent directory not found for:', dirPath)
-                    return
-                }
-
-                const createRes = await useWeblensAPI().FoldersAPI.createFolder(
-                    {
-                        parentFolderID: parentDirID,
-                        newFolderName: pathPart,
-                    },
-                    shareID,
-                )
-
-                const newDir = new WeblensFile(createRes.data)
-
-                dirs.set(dirPath, newDir)
-                parentID = newDir.id
-            }
-        }
-
-        uploads.push({
-            file: file,
-            isDir: false,
-            parentID: parentID,
-            chunks: {},
-            isTopLevel: parentID === rootFolderID,
-            uploadID: '',
-        })
-    }
-
-    if (dirs.size > 0) {
-        const baseDirName = dirs.keys().find((dirPath) => {
-            return !dirPath.includes('/')
-        })
-        if (!baseDirName) {
-            console.error('No base directory found for uploads', dirs)
-            return
-        }
-
-        const baseDir = dirs.get(baseDirName)
+    for (const { name, type, files } of items) {
         const localUploadID = window.crypto.randomUUID()
 
-        useUploadStore().startUpload({
-            localUploadID,
-            name: baseDir?.GetFilename(),
-            type: 'folder',
-        })
+        useUploadStore().startUpload({ localUploadID, name, type })
 
         await useUploadStore().uploadTaskQueue.addTask(localUploadID, async () => {
-            const res = await useWeblensAPI()
-                .FilesAPI.startUpload(
-                    {
-                        rootFolderID: rootFolderID,
-                        chunkSize: 1, // TODO: remove this
-                    },
-                    shareID,
-                )
-                .catch((err: unknown) => {
-                    console.error('Failed to start upload:', err)
-                })
-
-            if (!res) {
-                throw new Error('Failed to start upload: no response')
-            }
-
-            const uploadID = res.data.uploadID
-
-            if (!uploadID) {
-                throw new Error('Failed to start upload: no uploadID returned')
-            }
-
             try {
-                await tryUpload(uploads, isPublic, shareID, uploadID, localUploadID)
+                const uploads = await createParentFolders(files, rootFolderID, shareID)
+
+                await upload(uploads, isPublic, rootFolderID, shareID, localUploadID)
             } catch (err) {
-                useUploadStore().failUpload(localUploadID, Error(String(err)))
+                useUploadStore().failUpload(localUploadID, err)
             }
         })
-    } else {
-        for (const upload of uploads) {
-            const localUploadID = window.crypto.randomUUID()
-
-            useUploadStore().startUpload({
-                localUploadID: localUploadID,
-                name: upload.file?.name || 'Unknown File',
-                type: 'file',
-            })
-
-            await useUploadStore().uploadTaskQueue.addTask(localUploadID, async () => {
-                const res = await useWeblensAPI()
-                    .FilesAPI.startUpload(
-                        {
-                            rootFolderID: rootFolderID,
-                            chunkSize: 1, // TODO: remove this
-                        },
-                        shareID,
-                    )
-                    .catch((err: unknown) => {
-                        console.error('Failed to start upload:', err)
-                    })
-
-                if (!res) {
-                    throw new Error('Failed to start upload: no response')
-                }
-
-                const uploadID = res.data.uploadID
-
-                if (!uploadID) {
-                    throw new Error('Failed to start upload: no uploadID returned')
-                }
-
-                try {
-                    await tryUpload([upload], isPublic, shareID, uploadID, localUploadID)
-                } catch (err) {
-                    useUploadStore().failUpload(localUploadID, Error(String(err)))
-                }
-            })
-        }
     }
 }
 

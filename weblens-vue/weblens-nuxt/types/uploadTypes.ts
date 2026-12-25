@@ -25,9 +25,7 @@ export type UploadInfo = {
 }
 
 export type FileUploadMetadata = {
-    file?: File
-    entry?: FileSystemEntry
-    isDir: boolean
+    file: File
     folderID?: string
     parentID: string
     isTopLevel: boolean

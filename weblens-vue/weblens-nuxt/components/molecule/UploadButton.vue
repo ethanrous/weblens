@@ -69,12 +69,15 @@ function clickFileInput(isDirectory = false) {
 }
 
 function handleFileChange(e: Event) {
-    const files = (e.target as HTMLInputElement).files
-    if (files === null) {
+    const input = e.target as HTMLInputElement
+    if (input.files === null) {
         console.warn('No files selected')
         return
     }
 
-    emit('files-selected', files)
+    emit('files-selected', input.files)
+
+    // The browser sends no change event if the same files are selected twice in a row.
+    input.value = ''
 }
 </script>
