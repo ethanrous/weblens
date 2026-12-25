@@ -314,6 +314,11 @@ func (fs *ServiceImpl) ReturnFilesFromTrash(_ context.Context, trashFiles []*fil
 
 // MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other moves into the folder.
 func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
+	err := refuseUserDirectories(files...)
+	if err != nil {
+		return err
+	}
+
 	for _, file := range files {
 		if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
 			return wlerrors.Statusf(http.StatusBadRequest, "cannot move folder [%s] into itself", file.GetPortablePath())
@@ -329,12 +334,9 @@ func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.Weblen
 
 // DeleteFiles removes files being pointed to from the tree and moves them to the restore tree.
 func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.WeblensFileImpl) error {
-	for _, f := range files {
-		if f.GetPortablePath().Dir().IsRoot() {
-			return wlerrors.Errorf("cannot delete user home directory [%s]", f.GetPortablePath())
-		} else if f.GetPortablePath().Filename() == file_model.UserTrashDirName {
-			return wlerrors.Errorf("cannot delete user trash directory [%s]", f.GetPortablePath())
-		}
+	err := refuseUserDirectories(files...)
+	if err != nil {
+		return err
 	}
 
 	if len(files) == 0 {
@@ -561,6 +563,11 @@ func (fs *ServiceImpl) DeleteZips(ctx context.Context) error {
 func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensFileImpl, newName string) error {
 	if err := cryptography.ValidateFilename(newName); err != nil {
 		return wlerrors.Errorf("invalid filename: %w", err)
+	}
+
+	err := refuseUserDirectories(file)
+	if err != nil {
+		return err
 	}
 
 	appCtx, ok := context_service.FromContext(ctx)

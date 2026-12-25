@@ -16,6 +16,7 @@ import (
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/stretchr/testify/assert"
@@ -610,33 +611,34 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		}
 	})
 
-	t.Run("prevents deleting user home directory", func(t *testing.T) {
+	t.Run("keeps user home and trash directories in place", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
 
 		fs := appCtx.GetFileService()
 
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
+		usersRoot, err := fs.GetFileByID(ctx, file_model.UsersTreeKey)
 		require.NoError(t, err)
 
-		err = fs.DeleteFiles(ctx, userHome)
-		assert.Error(t, err)
-	})
+		otherHome := createTestFolder(t, ctx, fs, usersRoot, "otheruser")
+		homePath := file_model.UsersRootPath.Child("testuser", true)
 
-	t.Run("prevents deleting user trash directory", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
+		for _, path := range []wlfs.Filepath{homePath, homePath.Child(file_model.UserTrashDirName, true)} {
+			dir, err := fs.GetFileByFilepath(ctx, path)
+			require.NoError(t, err)
 
-		fs := appCtx.GetFileService()
+			for _, err := range []error{
+				fs.DeleteFiles(ctx, dir),
+				fs.RenameFile(ctx, dir, "renamed"),
+				fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{dir}, otherHome),
+			} {
+				status, _ := wlerrors.AsStatus(err, http.StatusInternalServerError)
+				assert.Equal(t, http.StatusForbidden, status)
+			}
 
-		trashPath := file_model.UsersRootPath.Child("testuser/"+file_model.UserTrashDirName, true)
-		trash, err := fs.GetFileByFilepath(ctx, trashPath)
-		require.NoError(t, err)
-
-		err = fs.DeleteFiles(ctx, trash)
-		assert.Error(t, err)
+			assertFileExistsOnDisk(t, path)
+		}
 	})
 }
 

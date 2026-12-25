@@ -3,6 +3,7 @@ package file
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -18,6 +19,18 @@ func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_
 	}
 
 	return user_model.GetUserByUsername(ctx, username)
+}
+
+// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user.
+func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
+	for _, f := range files {
+		path := f.GetPortablePath()
+		if path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
+			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
+		}
+	}
+
+	return nil
 }
 
 const maxDupeCount = 100
