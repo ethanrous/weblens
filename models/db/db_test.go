@@ -287,7 +287,7 @@ func TestContextualizedCollection_CRUD(t *testing.T) {
 // 	})
 // }
 
-func TestDeleteOneInvalidatesCache(t *testing.T) {
+func TestWritesInvalidateCache(t *testing.T) {
 	ctx := db.SetupTestDBWithCache(t, testCollectionKey)
 
 	collection, err := db.GetCollection[any](ctx, testCollectionKey)
@@ -319,6 +319,11 @@ func TestDeleteOneInvalidatesCache(t *testing.T) {
 	// FindOne should return ErrNoDocuments, not the stale cached result
 	err = collection.FindOne(ctx, bson.M{"_id": doc.ID}).Decode(&found)
 	assert.ErrorIs(t, err, mongo.ErrNoDocuments)
+
+	// FindOne should find the new document, not the cached ErrNoDocuments
+	_, err = collection.InsertMany(ctx, []any{doc})
+	require.NoError(t, err)
+	assert.NoError(t, collection.FindOne(ctx, bson.M{"_id": doc.ID}).Decode(&found))
 }
 
 func TestContextualizedCollection_EdgeCases(t *testing.T) {
