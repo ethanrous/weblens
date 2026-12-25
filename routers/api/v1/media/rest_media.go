@@ -803,15 +803,11 @@ func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, for
 		return
 	}
 
-	if q == media_model.Video && mt.IsVideo {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("media type is not video"))
-
-		return
-	}
-
 	bs, err := media_service.FetchCacheImg(ctx.AppContext, m, q, int(pageNum))
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
+
+		return
 	}
 
 	// Instruct the client to cache images that are returned

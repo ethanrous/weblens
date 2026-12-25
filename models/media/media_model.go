@@ -599,13 +599,12 @@ const (
 	None    Quality = ""
 	LowRes  Quality = "thumbnail"
 	HighRes Quality = "fullres"
-	Video   Quality = "video"
 )
 
 // CheckMediaQuality validates and converts a quality string to MediaQuality.
 func CheckMediaQuality(quality string) (Quality, bool) {
 	switch quality {
-	case string(LowRes), string(HighRes), string(Video):
+	case string(LowRes), string(HighRes):
 		return Quality(quality), true
 	}
 
