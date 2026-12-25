@@ -40,29 +40,22 @@ type contentHit struct {
 	Page    int
 }
 
-// collectCandidates returns parallel fileID/filename slices for baseFolder, filtered by tagFilterFileIDs.
+// collectCandidates returns parallel fileID/filename slices for baseFolder. A nil tagFilterFileIDs keeps every file.
 func collectCandidates(baseFolder *file_model.WeblensFileImpl, recursive bool, tagFilterFileIDs set.Set[string]) (fileIDs []string, filenames []string) {
+	collect := func(f *file_model.WeblensFileImpl) error {
+		if tagFilterFileIDs == nil || tagFilterFileIDs.Has(f.ID()) {
+			fileIDs = append(fileIDs, f.ID())
+			filenames = append(filenames, f.GetPortablePath().Filename())
+		}
+
+		return nil
+	}
+
 	if recursive {
-		_ = baseFolder.RecursiveMap(
-			func(f *file_model.WeblensFileImpl) error {
-				if tagFilterFileIDs.Len() != 0 && !tagFilterFileIDs.Has(f.ID()) {
-					return nil
-				}
-
-				fileIDs = append(fileIDs, f.ID())
-				filenames = append(filenames, f.GetPortablePath().Filename())
-
-				return nil
-			},
-		)
+		_ = baseFolder.RecursiveMap(collect)
 	} else {
 		for _, child := range baseFolder.GetChildren() {
-			if tagFilterFileIDs.Len() != 0 && !tagFilterFileIDs.Has(child.ID()) {
-				continue
-			}
-
-			fileIDs = append(fileIDs, child.ID())
-			filenames = append(filenames, child.GetPortablePath().Filename())
+			_ = collect(child)
 		}
 	}
 
@@ -315,8 +308,8 @@ func SearchFiles(ctx context_service.RequestContext) {
 		return
 	}
 
-	// Compute tags filter
-	tagFilterFileIDs := set.New[string]()
+	// Compute tags filter, which stays nil without tags
+	var tagFilterFileIDs set.Set[string]
 
 	if len(tagIDsFilter) > 0 {
 		tagJoinLogic := ctx.Query("tagJoinLogic")
