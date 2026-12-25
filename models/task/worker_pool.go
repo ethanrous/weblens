@@ -494,24 +494,17 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context) {
 				}
 			case t := <-wp.taskStream:
 				{
-					// Check if the task was canceled while in the queue
-					select {
-					case <-t.Ctx.Done():
+					if t.Ctx.Err() != nil {
 						t.Cancel()
-						// Task was canceled, do not run it
-						wlog.FromContext(t.Ctx).Trace().Msgf("Task was canceled before execution, skipping")
+					}
+
+					// A task that ended while in the queue does not run, but its pool still has to count it.
+					if t.exitStatus.Load() != TaskNoStatus {
+						wlog.FromContext(t.Ctx).Trace().Str("exit_status", string(t.exitStatus.Load())).Msgf("Task already has exit status, not running")
 
 						if canContinue := wp.completeTask(t, workerID); !canContinue {
 							return
 						}
-
-						continue
-					default:
-					}
-
-					if t.exitStatus.Load() != TaskNoStatus {
-						// If the task has already been completed, we don't want to run it again
-						wlog.FromContext(t.Ctx).Trace().Str("exit_status", string(t.exitStatus.Load())).Msgf("Task already has exit status, not running")
 
 						continue
 					}
