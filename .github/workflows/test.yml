@@ -108,10 +108,8 @@ jobs:
 
       - name: pnpm lint
         run: |
-          source ./scripts/lib/all.bash && build_frontend
           cd weblens-vue/weblens-nuxt
           pnpm lint
-          exit $?
 
   test-frontend:
     runs-on: ubuntu-24.04
