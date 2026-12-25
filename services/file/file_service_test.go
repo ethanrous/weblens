@@ -373,6 +373,13 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "taken", string(taken))
 
+		// On a case-sensitive filesystem, a name that differs only in case can be taken by a hard link
+		upperPath := userHome.GetPortablePath().Child("OLD.txt", false).ToAbsolute()
+		if os.Link(oldPath.ToAbsolute(), upperPath) == nil {
+			require.ErrorIs(t, fs.RenameFile(ctx, file, "OLD.txt"), file_model.ErrFileAlreadyExists)
+			require.NoError(t, os.Remove(upperPath))
+		}
+
 		// A name that differs only in case is free, also on a case-insensitive filesystem
 		require.NoError(t, fs.RenameFile(ctx, file, "OLD.txt"))
 
