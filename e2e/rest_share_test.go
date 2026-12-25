@@ -472,7 +472,7 @@ func uploadTextFile(t *testing.T, setup setupResult, client *openapi.APIClient, 
 
 	uploadInfo, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(parentFolderID),
-		ChunkSize:    openapi.PtrInt32(int32(len(contentBytes))),
+		ChunkSize:    openapi.PtrInt64(int64(len(contentBytes))),
 	}).Execute()
 	require.NoError(t, err)
 
@@ -482,7 +482,7 @@ func uploadTextFile(t *testing.T, setup setupResult, client *openapi.APIClient, 
 		NewFiles: []openapi.NewFileParams{{
 			NewFileName:    openapi.PtrString(name),
 			ParentFolderID: openapi.PtrString(parentFolderID),
-			FileSize:       openapi.PtrInt32(int32(len(contentBytes))),
+			FileSize:       openapi.PtrInt64(int64(len(contentBytes))),
 			IsDir:          openapi.PtrBool(false),
 		}},
 	}).Execute()

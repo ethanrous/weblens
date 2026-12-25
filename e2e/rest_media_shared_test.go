@@ -236,7 +236,7 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 
 	uploadInfo, _, err := adminClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(folderID),
-		ChunkSize:    openapi.PtrInt32(int32(imgStat.Size())),
+		ChunkSize:    openapi.PtrInt64(imgStat.Size()),
 	}).Execute()
 	require.NoError(t, err)
 
@@ -247,7 +247,7 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 			{
 				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
 				ParentFolderID: openapi.PtrString(folderID),
-				FileSize:       openapi.PtrInt32(int32(imgStat.Size())),
+				FileSize:       openapi.PtrInt64(imgStat.Size()),
 				IsDir:          openapi.PtrBool(false),
 			},
 		},
@@ -708,7 +708,7 @@ func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient,
 
 	uploadInfo, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(folderID),
-		ChunkSize:    openapi.PtrInt32(int32(imgStat.Size())),
+		ChunkSize:    openapi.PtrInt64(imgStat.Size()),
 	}).Execute()
 	require.NoError(t, err)
 
@@ -719,7 +719,7 @@ func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient,
 			{
 				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
 				ParentFolderID: openapi.PtrString(folderID),
-				FileSize:       openapi.PtrInt32(int32(imgStat.Size())),
+				FileSize:       openapi.PtrInt64(imgStat.Size()),
 				IsDir:          openapi.PtrBool(false),
 			},
 		},

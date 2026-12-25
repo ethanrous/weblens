@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**ChunkSize** | Pointer to **int32** |  | [optional] 
+**ChunkSize** | Pointer to **int64** |  | [optional] 
 **RootFolderID** | Pointer to **string** |  | [optional] 
 
 ## Methods
@@ -28,20 +28,20 @@ but it doesn't guarantee that properties required by API are set
 
 ### GetChunkSize
 
-`func (o *NewUploadParams) GetChunkSize() int32`
+`func (o *NewUploadParams) GetChunkSize() int64`
 
 GetChunkSize returns the ChunkSize field if non-nil, zero value otherwise.
 
 ### GetChunkSizeOk
 
-`func (o *NewUploadParams) GetChunkSizeOk() (*int32, bool)`
+`func (o *NewUploadParams) GetChunkSizeOk() (*int64, bool)`
 
 GetChunkSizeOk returns a tuple with the ChunkSize field if it's non-nil, zero value otherwise
 and a boolean to check if the value has been set.
 
 ### SetChunkSize
 
-`func (o *NewUploadParams) SetChunkSize(v int32)`
+`func (o *NewUploadParams) SetChunkSize(v int64)`
 
 SetChunkSize sets ChunkSize field to given value.
 

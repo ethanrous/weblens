@@ -43,7 +43,7 @@ type MediaTimeBody struct {
 type NewFileParams struct {
 	ParentFolderID string `json:"parentFolderID"`
 	NewFileName    string `json:"newFileName"`
-	FileSize       int64  `json:"fileSize"`
+	FileSize       int64  `json:"fileSize" format:"int64"`
 	IsDir          bool   `json:"isDir"`
 } //	@name	NewFileParams
 
@@ -55,7 +55,7 @@ type NewFilesParams struct {
 // NewUploadParams represents parameters for initiating a file upload.
 type NewUploadParams struct {
 	RootFolderID string `json:"rootFolderID"`
-	ChunkSize    int64  `json:"chunkSize"`
+	ChunkSize    int64  `json:"chunkSize" format:"int64"`
 } //	@name	NewUploadParams
 
 // PasswordUpdateParams represents parameters for updating a user's password.

@@ -625,7 +625,7 @@ func TestDownloadFile(t *testing.T) {
 	for range coreSetup.cnf.WorkerCount + 1 {
 		idleUpload, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 			RootFolderID: openapi.PtrString(homeID),
-			ChunkSize:    openapi.PtrInt32(1),
+			ChunkSize:    openapi.PtrInt64(1),
 		}).Execute()
 		require.NoError(t, err)
 
@@ -646,7 +646,7 @@ func TestDownloadFile(t *testing.T) {
 
 	uploadInfo, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(homeID),
-		ChunkSize:    openapi.PtrInt32(int32(imgStat.Size())),
+		ChunkSize:    openapi.PtrInt64(imgStat.Size()),
 	}).Execute()
 	require.NoError(t, err)
 
@@ -672,7 +672,7 @@ func TestDownloadFile(t *testing.T) {
 			{
 				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
 				ParentFolderID: openapi.PtrString(folderID),
-				FileSize:       openapi.PtrInt32(int32(imgStat.Size())),
+				FileSize:       openapi.PtrInt64(imgStat.Size()),
 				IsDir:          openapi.PtrBool(false),
 			},
 		},
@@ -790,7 +790,7 @@ func TestDownloadFile(t *testing.T) {
 
 		uploadInfo, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 			RootFolderID: openapi.PtrString(homeID),
-			ChunkSize:    openapi.PtrInt32(1024),
+			ChunkSize:    openapi.PtrInt64(1024),
 		}).Execute()
 		require.NoError(t, err)
 
@@ -805,7 +805,7 @@ func TestDownloadFile(t *testing.T) {
 			newFiles = append(newFiles, openapi.NewFileParams{
 				NewFileName:    openapi.PtrString(name),
 				ParentFolderID: openapi.PtrString(homeID),
-				FileSize:       openapi.PtrInt32(int32(len(text))),
+				FileSize:       openapi.PtrInt64(int64(len(text))),
 			})
 		}
 
@@ -1045,7 +1045,7 @@ func TestDownloadFile(t *testing.T) {
 			NewFiles: []openapi.NewFileParams{{
 				NewFileName:    openapi.PtrString("slow.bin"),
 				ParentFolderID: openapi.PtrString(homeID),
-				FileSize:       openapi.PtrInt32(int32(size)),
+				FileSize:       openapi.PtrInt64(int64(size)),
 			}},
 		}).Execute()
 		require.NoError(t, err)
@@ -1142,7 +1142,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 
 	uploadInfo, _, err := attackerClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(attackerHomeID),
-		ChunkSize:    openapi.PtrInt32(1024),
+		ChunkSize:    openapi.PtrInt64(1024),
 	}).Execute()
 	require.NoError(t, err, "attacker should be allowed to start an upload on their own folder")
 
@@ -1154,7 +1154,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 			{
 				NewFileName:    openapi.PtrString("evil.txt"),
 				ParentFolderID: openapi.PtrString(adminHomeID),
-				FileSize:       openapi.PtrInt32(10),
+				FileSize:       openapi.PtrInt64(10),
 				IsDir:          openapi.PtrBool(false),
 			},
 		},
@@ -1166,7 +1166,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 	// The attacker can write to their own home, but it is outside the root of this upload.
 	uploadInfo, _, err = attackerClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 		RootFolderID: openapi.PtrString(attackerUser.GetTrashID()),
-		ChunkSize:    openapi.PtrInt32(1024),
+		ChunkSize:    openapi.PtrInt64(1024),
 	}).Execute()
 	require.NoError(t, err)
 
@@ -1174,7 +1174,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 		NewFiles: []openapi.NewFileParams{{
 			NewFileName:    openapi.PtrString("outside.txt"),
 			ParentFolderID: openapi.PtrString(attackerHomeID),
-			FileSize:       openapi.PtrInt32(10),
+			FileSize:       openapi.PtrInt64(10),
 		}},
 	}).Execute()
 	require.NotNil(t, resp)
@@ -1199,7 +1199,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 			return openapi.NewFileParams{
 				NewFileName:    openapi.PtrString(name),
 				ParentFolderID: openapi.PtrString(attackerHomeID),
-				FileSize:       openapi.PtrInt32(10),
+				FileSize:       openapi.PtrInt64(10),
 			}
 		}
 
@@ -1257,7 +1257,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 	t.Run("the result of an upload that did not succeed is an error", func(t *testing.T) {
 		uploadInfo, _, err := attackerClient.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
 			RootFolderID: openapi.PtrString(attackerHomeID),
-			ChunkSize:    openapi.PtrInt32(1024),
+			ChunkSize:    openapi.PtrInt64(1024),
 		}).Execute()
 		require.NoError(t, err)
 

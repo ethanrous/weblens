@@ -3531,6 +3531,7 @@ components:
         isDir: true
       properties:
         fileSize:
+          format: int64
           type: integer
         isDir:
           type: boolean
@@ -3588,6 +3589,7 @@ components:
         rootFolderID: rootFolderID
       properties:
         chunkSize:
+          format: int64
           type: integer
         rootFolderID:
           type: string
