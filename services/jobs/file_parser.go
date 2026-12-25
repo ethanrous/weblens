@@ -33,6 +33,11 @@ func IndexDirectory(t *task.Task) {
 	meta := t.GetMeta().(job.IndexMeta)
 
 	t.SetErrorCleanup(func(_ *task.Task) {
+		// Clients are notified of a cancel when it is requested.
+		if _, status := t.Status(); status == task.TaskCanceled {
+			return
+		}
+
 		err := t.ReadError()
 		notif := notify.NewTaskNotification(t, websocket.TaskFailedEvent, task.Result{"error": err.Error()})
 		ctx.Notify(t.Ctx, notif)

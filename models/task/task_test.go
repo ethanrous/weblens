@@ -1377,6 +1377,7 @@ func TestTask_SetTimeout(t *testing.T) {
 		done, status := tsk.Status()
 		assert.True(t, done)
 		assert.Equal(t, task.TaskCanceled, status)
+		assert.ErrorIs(t, tsk.ReadError(), task.ErrTaskTimeout)
 	})
 }
 
@@ -1460,6 +1461,7 @@ func TestPool_Cancel(t *testing.T) {
 		wp.Run(task.NewTestContext())
 
 		started := make(chan struct{})
+		finished := make(chan struct{})
 
 		pool, err := wp.NewTaskPool(false, nil)
 		if err != nil {
@@ -1469,6 +1471,11 @@ func TestPool_Cancel(t *testing.T) {
 		wp.RegisterJob("cancel-pool-job", func(tsk *task.Task) {
 			close(started)
 			<-tsk.Ctx.Done()
+
+			// A job that wakes up and finishes after the cancel does not change its status.
+			tsk.SetQueueState(task.Executing)
+			tsk.Success()
+			close(finished)
 		})
 
 		meta := task.NewTestMetadata("cancel-pool-job")
@@ -1478,11 +1485,12 @@ func TestPool_Cancel(t *testing.T) {
 		<-started
 		pool.Cancel()
 
-		tsk.Wait()
+		<-finished
 
 		done, status := tsk.Status()
 		assert.True(t, done)
 		assert.Equal(t, task.TaskCanceled, status)
+		assert.ErrorIs(t, tsk.ReadError(), task.ErrTaskCanceled)
 	})
 }
 
