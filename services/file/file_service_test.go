@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -1013,7 +1015,7 @@ func TestMakeUniqueChildName(t *testing.T) {
 }
 
 func TestFileService_MoveFiles_WithNameConflict(t *testing.T) {
-	t.Run("renames file when destination has conflict", func(t *testing.T) {
+	t.Run("renames files when destination has conflict", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
@@ -1023,18 +1025,37 @@ func TestFileService_MoveFiles_WithNameConflict(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		// Create source file
-		sourceFile := createTestFile(t, ctx, fs, userHome, "source.txt", []byte("source content"))
+		// Create source files with the same name in different folders
+		files := make([]*file_model.WeblensFileImpl, 5)
+
+		for i := range files {
+			folderName := strconv.Itoa(i)
+			files[i] = createTestFile(t, ctx, fs, createTestFolder(t, ctx, fs, userHome, folderName), "source.txt", []byte(folderName))
+		}
 
 		// Create destination folder with a file of the same name
 		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
 		_ = createTestFile(t, ctx, fs, destFolder, "source.txt", []byte("existing content"))
 
-		// Move the file - it should get renamed
-		err = fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{sourceFile}, destFolder)
-		require.NoError(t, err)
+		// Move the files at the same time - they should get renamed
+		var wg sync.WaitGroup
 
-		// Verify: moved file has a unique name
+		for _, file := range files {
+			wg.Go(func() {
+				assert.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, destFolder))
+			})
+		}
+
+		wg.Wait()
+
+		// Verify: every file kept its own content
+		for i, file := range files {
+			content, err := file.ReadAll()
+			assert.NoError(t, err)
+			assert.Equal(t, strconv.Itoa(i), string(content))
+		}
+
+		// Verify: moved files have a unique name
 		expectedPath := file_model.UsersRootPath.Child("testuser/dest/source.txt (1)", false)
 		_, err = fs.GetFileByFilepath(ctx, expectedPath)
 		assert.NoError(t, err)

@@ -312,7 +312,7 @@ func (fs *ServiceImpl) ReturnFilesFromTrash(_ context.Context, trashFiles []*fil
 	return wlerrors.New("not implemented")
 }
 
-// MoveFiles moves one or more files to a destination folder.
+// MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other moves into the folder.
 func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
 	for _, file := range files {
 		if file.IsDir() && file.GetPortablePath().IsParentOf(destFolder.GetPortablePath()) {
@@ -320,14 +320,11 @@ func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.Weblen
 		}
 	}
 
-	err := db.WithTransaction(ctx, func(ctx context.Context) error {
-		return fs.moveFilesWithTransaction(ctx, files, destFolder)
+	return destFolder.WithLock(func() error {
+		return db.WithTransaction(ctx, func(ctx context.Context) error {
+			return fs.moveFilesWithTransaction(ctx, files, destFolder)
+		})
 	})
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
 
 // DeleteFiles removes files being pointed to from the tree and moves them to the restore tree.
