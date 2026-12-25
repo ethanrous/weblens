@@ -24,8 +24,10 @@ services:
         limits:
           memory: 4g
     healthcheck:
-      test: mongosh --eval "db.adminCommand('ping')" && bash -c 'echo > /dev/tcp/localhost/27027'
+      # mongod restarts twice during its setup. The image's own check passes only after that.
+      test: ["CMD", "/usr/local/bin/runner", "healthcheck"]
       interval: 10s
+      start_interval: 1s
       timeout: 5s
       retries: 10
       start_period: 30s

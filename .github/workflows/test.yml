@@ -15,6 +15,8 @@ on:
 
 env:
   GH_TOKEN: ${{ github.token }}
+  # A directory in memory. Every index the test servers create waits for a disk sync.
+  WEBLENS_DB_ROOT: /dev/shm/weblens-db
 
 permissions:
   contents: read

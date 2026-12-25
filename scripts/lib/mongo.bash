@@ -86,7 +86,7 @@ launch_mongo() {
 
     ensure_weblens_net
 
-    export MONGO_DATA_ROOT="${WEBLENS_ROOT}/_build/db/$stack_name/"
+    export MONGO_DATA_ROOT="${WEBLENS_DB_ROOT:-${WEBLENS_ROOT}/_build/db}/$stack_name/"
     export MONGO_HOST_PORT=$mongo_port
 
     echo "Starting MongoDB container [$stack_name] on port [:$mongo_port] ..."
