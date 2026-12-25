@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/usermodel"
@@ -383,6 +384,12 @@ func TestUser_Delete(t *testing.T) {
 		otherSession, err := session.Create(ctx, "other")
 		require.NoError(t, err)
 
+		userKey, err := auth.GenerateNewToken(ctx, "key", usr.Username, "tower")
+		require.NoError(t, err)
+
+		otherKey, err := auth.GenerateNewToken(ctx, "key", "other", "tower")
+		require.NoError(t, err)
+
 		err = usr.Delete(ctx)
 		assert.NoError(t, err)
 
@@ -390,11 +397,17 @@ func TestUser_Delete(t *testing.T) {
 		_, err = usermodel.GetUserByUsername(ctx, usr.Username)
 		assert.Error(t, err)
 
-		// Verify only the sessions of the deleted user have ended
+		// Verify only the sessions and API keys of the deleted user are gone
 		_, err = session.GetByID(ctx, userSession.ID)
 		assert.ErrorIs(t, err, session.ErrSessionNotFound)
 
 		_, err = session.GetByID(ctx, otherSession.ID)
+		assert.NoError(t, err)
+
+		_, err = auth.GetTokenByID(ctx, userKey.ID)
+		assert.ErrorIs(t, err, auth.ErrTokenNotFound)
+
+		_, err = auth.GetTokenByID(ctx, otherKey.ID)
 		assert.NoError(t, err)
 	})
 
