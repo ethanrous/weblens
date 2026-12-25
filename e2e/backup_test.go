@@ -137,6 +137,16 @@ func TestBackupFilesInDirectories(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, string(fileContent), string(copiedFileContent))
 	}
+
+	// Verify that the core server knows when it was last backed up
+	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+
+	assert.Eventually(t, func() bool {
+		core, _, coreErr := client.TowersAPI.GetServerInfo(t.Context()).Execute()
+		remotes, _, remotesErr := client.TowersAPI.GetRemotes(t.Context()).Execute()
+
+		return coreErr == nil && remotesErr == nil && core.LastBackup != 0 && remotes[0].LastBackup != 0
+	}, 5*time.Second, 10*time.Millisecond)
 }
 
 func TestBackupFilesMoved(t *testing.T) {

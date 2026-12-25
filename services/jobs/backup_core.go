@@ -351,6 +351,12 @@ func DoBackup(tsk *task.Task) {
 		)
 		appCtx.Notify(ctx, notif)
 
+		// The core is not subscribed to this task, so it gets the event directly
+		err = appCtx.ClientService.GetClientByTowerID(meta.Core.TowerID).Send(notif)
+		if err != nil {
+			tsk.Log().Warn().Stack().Err(err).Msg("Failed to tell the core that its backup is complete")
+		}
+
 		return nil
 	})
 	if err != nil {

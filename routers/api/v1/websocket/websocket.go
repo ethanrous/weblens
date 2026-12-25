@@ -376,9 +376,27 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 		}
 
 	case "":
+		// Towers authenticate with the token of an admin
+		if msg.EventTag == websocket_mod.BackupCompleteEvent && ctx.Remote.IsBackup() && ctx.Requester.IsAdmin() {
+			return recordBackup(ctx, msg)
+		}
 	default:
 		{
 			c.Error(fmt.Errorf("unknown websocket request type: %s", string(msg.Action)))
+		}
+	}
+
+	return nil
+}
+
+// recordBackup stores the time of a finished backup on both the backup tower that made it and the local core.
+func recordBackup(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) error {
+	backupSize, _ := msg.Content["backupSize"].(float64)
+
+	for _, towerID := range []string{ctx.Remote.TowerID, ctx.LocalTowerID} {
+		err := tower_model.SetLastBackup(ctx, towerID, time.Now(), int64(backupSize))
+		if err != nil {
+			return err
 		}
 	}
 
