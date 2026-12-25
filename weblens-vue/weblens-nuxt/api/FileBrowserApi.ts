@@ -16,29 +16,11 @@ export function SubToFolder(subID: string, shareID: string) {
         return
     }
 
-    useReconnectListener().addFolderSub(subID, shareID)
-
-    useWebsocketStore().send({
-        action: WsAction.Subscribe,
-        subscriptionType: WsSubscriptionType.Folder,
-        subscribeKey: subID,
-        content: {
-            shareID: shareID,
-        },
-    })
+    useWebsocketStore().send(useReconnectListener().addSub(subID, WsSubscriptionType.Folder, shareID))
 }
 
-export function SubToTask(taskID: string, lookingFor?: string[]) {
-    useReconnectListener().addTaskSub(taskID)
-
-    useWebsocketStore().send({
-        action: WsAction.Subscribe,
-        subscriptionType: WsSubscriptionType.Task,
-        subscribeKey: taskID,
-        content: {
-            lookingFor: lookingFor,
-        },
-    })
+export function SubToTask(taskID: string) {
+    useWebsocketStore().send(useReconnectListener().addSub(taskID, WsSubscriptionType.Task))
 }
 
 export function ScanDirectory(directory: WeblensFile) {
@@ -60,7 +42,7 @@ export function UnsubFromFolder(subID: string) {
         return
     }
 
-    useReconnectListener().removeFolderSub(subID)
+    useReconnectListener().removeSub(subID)
 
     if (useWebsocketStore().status !== 'OPEN') {
         return

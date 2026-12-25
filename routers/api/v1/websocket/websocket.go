@@ -151,10 +151,10 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 	}
 }
 
-// getClientTask returns the task with the given ID if the client's user may access it.
-func getClientTask(ctx context_service.RequestContext, c *client_model.WsClient, taskID string) (*task_model.Task, error) {
+// getClientTask returns the task with the given ID if the client's user may access it, on their own or through the share.
+func getClientTask(ctx context_service.RequestContext, c *client_model.WsClient, taskID string, share *share_model.FileShare) (*task_model.Task, error) {
 	t := ctx.TaskService.GetTask(taskID)
-	if t == nil || !auth.CanUserAccessTask(ctx, c.GetUser(), t) {
+	if t == nil || !auth.CanUserAccessTask(ctx, c.GetUser(), t, share) {
 		return nil, wlerrors.Errorf("could not find task T[%s]", taskID)
 	}
 
@@ -167,21 +167,20 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 		return wlerrors.Errorf("subscribe request missing subscription id")
 	}
 
+	var share *share_model.FileShare
+
+	if shareID := share_model.IDFromString(subscription.ShareID); !shareID.IsZero() {
+		var err error
+
+		share, err = share_model.GetShareByID(ctx, shareID)
+		if err != nil {
+			return wlerrors.WithStack(err)
+		}
+	}
+
 	switch subscription.Type {
 	case websocket_mod.FolderSubscribe:
 		{
-			var share *share_model.FileShare
-
-			var err error
-
-			shareID := share_model.IDFromString(subscription.ShareID)
-			if !shareID.IsZero() {
-				share, err = share_model.GetShareByID(ctx, shareID)
-				if err != nil {
-					return wlerrors.WithStack(err)
-				}
-			}
-
 			file, err := ctx.FileService.GetFileByID(ctx, subscription.SubscriptionID)
 			if err != nil {
 				return wlerrors.WithStack(err)
@@ -207,7 +206,7 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 	case websocket_mod.TaskSubscribe:
 		key := subscription.SubscriptionID
 
-		t, err := getClientTask(ctx, c, key)
+		t, err := getClientTask(ctx, c, key, share)
 		if err != nil {
 			return err
 		}
@@ -355,7 +354,7 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 		{
 			cancelInfo := reshape.GetCancelInfo(msg)
 
-			task, err := getClientTask(ctx, c, cancelInfo.TaskID)
+			task, err := getClientTask(ctx, c, cancelInfo.TaskID, nil)
 			if err != nil {
 				return err
 			}

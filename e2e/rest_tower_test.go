@@ -283,27 +283,47 @@ func TestGetRunningTasks(t *testing.T) {
 		encodedToken := base64.StdEncoding.EncodeToString(token.Token[:])
 		conn, scannerClient := connect(t, encodedToken), getAPIClientFromConfig(coreSetup.cnf, encodedToken)
 
-		ctx.TaskService.RegisterJob(job.ScanDirectoryTask, blockingJob)
-		ctx.TaskService.RegisterJob(job.CreateZipTask, blockingJob)
+		scan := func(folderID string) *task.Task {
+			folder, err := ctx.FileService.GetFileByID(ctx, folderID)
+			require.NoError(t, err)
+
+			tsk, err := ctx.TaskService.DispatchJob(ctx, job.ScanDirectoryTask, job.IndexMeta{File: folder}, nil)
+			require.NoError(t, err)
+
+			return tsk
+		}
 
 		scanHome := func(owner *openapi.APIClient) (homeID string, tsk *task.Task) {
 			user, _, err := owner.UsersAPI.GetUser(t.Context()).Execute()
 			require.NoError(t, err)
 
-			home, err := ctx.FileService.GetFileByID(ctx, user.GetHomeID())
-			require.NoError(t, err)
-
-			tsk, err = ctx.TaskService.DispatchJob(ctx, job.ScanDirectoryTask, job.IndexMeta{File: home}, nil)
-			require.NoError(t, err)
-
-			return home.ID(), tsk
+			return user.GetHomeID(), scan(user.GetHomeID())
 		}
 
-		_, adminTask := scanHome(client)
+		// A client that subscribes after the end of a scan gets these results
+		_, endedScan := scanHome(scannerClient)
+		endedScan.Wait()
+		assert.Contains(t, endedScan.GetResults(), "runtime")
+
+		ctx.TaskService.RegisterJob(job.ScanDirectoryTask, blockingJob)
+		ctx.TaskService.RegisterJob(job.CreateZipTask, blockingJob)
+
+		adminHomeID, adminTask := scanHome(client)
+
+		folder, _, err := client.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{ParentFolderID: adminHomeID, NewFolderName: "shared"}).Execute()
+		require.NoError(t, err)
+
+		share, _, err := client.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{FileID: folder.Id, Users: []string{"scanner"}}).Execute()
+		require.NoError(t, err)
+
+		sharedTask := scan(folder.GetId())
+		throughShare := websocket_mod.WsData{"taskID": sharedTask.ID(), "shareID": share.GetShareID()}
 
 		for _, msg := range []websocket_mod.WsResponseInfo{
 			{Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": adminTask.ID()}},
 			{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: adminTask.ID()},
+			{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: adminTask.ID(), Content: throughShare},
+			{Action: websocket_mod.CancelTask, Content: throughShare},
 		} {
 			require.NoError(t, conn.WriteJSON(msg))
 			require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
@@ -313,8 +333,17 @@ func TestGetRunningTasks(t *testing.T) {
 			assert.NotEmpty(t, res.Error)
 		}
 
-		exited, _ := adminTask.Status()
-		assert.False(t, exited)
+		for _, tsk := range []*task.Task{adminTask, sharedTask} {
+			exited, _ := tsk.Status()
+			assert.False(t, exited)
+		}
+
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+			Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: sharedTask.ID(), Content: throughShare,
+		}))
+		require.Eventually(t, func() bool {
+			return len(ctx.ClientService.GetSubscribers(ctx, websocket_mod.TaskSubscribe, sharedTask.ID())) == 1
+		}, 5*time.Second, 10*time.Millisecond)
 
 		homeID, homeTask := scanHome(scannerClient)
 		requireCancel(t, conn, homeTask)

@@ -51,6 +51,7 @@ function handleFileScan(msg: WsMessage) {
         countComplete: msg.content.tasksComplete,
         countTotal: msg.content.tasksTotal,
         tasksFailed: msg.content.tasksFailed,
+        executionTime: msg.content.runtime,
 
         target: targetFile,
     })
@@ -111,12 +112,6 @@ export function handleWebsocketMessage(msg: WsMessage) {
             break
         }
 
-        case WsEvent.TaskCompleteEvent: {
-            useTasksStore().setTaskComplete(msg.subscribeKey, msg.content)
-
-            break
-        }
-
         case WsEvent.TaskCanceledEvent: {
             useTasksStore().cancelTask(msg.subscribeKey)
 
@@ -136,23 +131,11 @@ export function handleWebsocketMessage(msg: WsMessage) {
             break
         }
 
+        case WsEvent.TaskCompleteEvent:
         case WsEvent.FolderScanCompleteEvent: {
-            if (!msg.content) {
-                break
+            if (msg.taskType === TaskType.ScanDirectory) {
+                handleFileScan(msg)
             }
-
-            const targetFile = new WeblensFile({ portablePath: msg.content.portablePath, isDir: true })
-
-            useTasksStore().upsertTask(msg.subscribeKey, {
-                taskID: msg.subscribeKey,
-                taskType: TaskType.ScanDirectory,
-
-                percentComplete: msg.content.percentProgress,
-                countComplete: msg.content.tasksComplete,
-                countTotal: msg.content.tasksTotal,
-                target: targetFile,
-                executionTime: msg.content.runtime,
-            })
 
             useTasksStore().setTaskComplete(msg.subscribeKey, msg.content)
             break

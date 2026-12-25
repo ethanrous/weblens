@@ -229,7 +229,7 @@ func TestCanUserAccessTask_NoSignedInRequester(t *testing.T) {
 
 		tsk, err := pool.DispatchJob(context.WithValue(ctx, context_mod.RequestDoerKey, username), jobName, task_model.NewTestMetadata(jobName), nil)
 		require.NoError(t, err)
-		assert.False(t, auth.CanUserAccessTask(ctx, &user_model.User{Username: username}, tsk), "requester %q", username)
+		assert.False(t, auth.CanUserAccessTask(ctx, &user_model.User{Username: username}, tsk, nil), "requester %q", username)
 	}
 }
 

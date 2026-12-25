@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { Task, type TaskType, type TaskParams } from '~/types/task'
+import { WsSubscriptionType } from '~/types/websocket'
 import { useReconnectListener } from '~/composables/useReconnectListener'
+import useLocationStore from './location'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TaskPromiseParams<T = any> = {
@@ -36,6 +38,7 @@ export const useTasksStore = defineStore('tasks', () => {
         if (!tasks.value.has(taskID)) {
             task = new Task(params)
             tasks.value.set(taskID, task)
+            useReconnectListener().addSub(taskID, WsSubscriptionType.Task, useLocationStore().activeShareID)
         } else {
             task = tasks.value.get(taskID)!
             task.updateProgress(params)
@@ -47,7 +50,7 @@ export const useTasksStore = defineStore('tasks', () => {
 
     // Stops listening for the task, and passes its promise to settle, if there is one.
     function endTask(taskID: string, settle: (promise: TaskPromiseParams) => void) {
-        useReconnectListener().removeTaskSub(taskID)
+        useReconnectListener().removeSub(taskID)
 
         const taskProm = taskPromises.value.get(taskID)
         if (taskProm) {
