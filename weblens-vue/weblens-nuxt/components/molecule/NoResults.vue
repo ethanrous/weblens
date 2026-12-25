@@ -1,6 +1,6 @@
 <template>
     <div
-        v-if="locationStore.inShareRoot"
+        v-if="locationStore.inShareRoot && !filesStore.isSearching"
         :class="{ 'text-text-tertiary absolute flex h-full w-full items-center justify-center gap-1': true }"
     >
         <IconFileSad />

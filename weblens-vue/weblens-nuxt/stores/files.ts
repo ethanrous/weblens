@@ -256,6 +256,8 @@ const useFilesStore = defineStore('files', () => {
         'file-search',
         async () => {
             if (
+                // The "Shared" and tag pages have no folder to search in, their files are filtered by name instead
+                !locationStore.activeFolderID ||
                 (!locationStore.search && filterTagIDs.value.size === 0) ||
                 !searchUpToDate.value ||
                 locationStore.isInTimeline
@@ -356,6 +358,11 @@ const useFilesStore = defineStore('files', () => {
             result = []
         } else {
             result = filesResponse.value?.children.filter((f) => !f.IsTrash())
+        }
+
+        if (!locationStore.activeFolderID) {
+            const search = locationStore.search.toLowerCase()
+            result = result.filter((f) => f.GetFilename().toLowerCase().includes(search))
         }
 
         // Apply tag filter if any tags are selected

@@ -114,7 +114,7 @@ const { file, fileIndex, fileShape } = defineProps<{
 }>()
 
 const filename = computed(() => {
-    if (locationStore.search && filesStore.activeFile) {
+    if (locationStore.search && locationStore.activeFolderID && filesStore.activeFile) {
         const filepath = file.GetFilepath()
 
         const parent = filesStore.activeFile.GetFilepath().parent
