@@ -2,6 +2,7 @@ package file //nolint:testpackage
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -316,6 +317,22 @@ func TestFileService_MoveFiles_Integration(t *testing.T) {
 			assert.Same(t, subfolder, file.GetParent())
 			assert.Contains(t, userHome.GetChildren(), sourceFolder)
 		}
+
+		// So is a destination that gets below the folder while the move waits for it
+		busyFolder := createTestFolder(t, ctx, fs, userHome, "busy")
+		moveErr := make(chan error, 1)
+
+		require.NoError(t, busyFolder.WithLock(func() error {
+			go func() { moveErr <- fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{sourceFolder}, busyFolder) }()
+
+			time.Sleep(10 * time.Millisecond)
+			busyFolder.SetPortablePath(subfolder.GetPortablePath().Child("busy", true))
+
+			return nil
+		}))
+
+		status, _ := wlerrors.AsStatus(<-moveErr, http.StatusInternalServerError)
+		assert.Equal(t, http.StatusBadRequest, status)
 
 		// Create destination
 		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
@@ -1098,35 +1115,64 @@ func TestFileService_MoveFiles_WithNameConflict(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
-		// Create source files with the same name in different folders
-		files := make([]*file_model.WeblensFileImpl, 5)
+		// Create and delete files with the same name in different folders
+		folders := make([]*file_model.WeblensFileImpl, 5)
+		deleted := make([]*file_model.WeblensFileImpl, len(folders))
+		deletedIDs := make([]string, len(folders))
 
-		for i := range files {
-			folderName := strconv.Itoa(i)
-			files[i] = createTestFile(t, ctx, fs, createTestFolder(t, ctx, fs, userHome, folderName), "source.txt", []byte(folderName))
+		for i := range folders {
+			folders[i] = createTestFolder(t, ctx, fs, userHome, strconv.Itoa(i))
+			deleted[i] = createTestFile(t, ctx, fs, folders[i], "source.txt", []byte(fmt.Sprintf("deleted-%d", i)))
+			deletedIDs[i] = deleted[i].ID()
 		}
+
+		restoreTime := time.Now()
+
+		time.Sleep(10 * time.Millisecond)
+		require.NoError(t, fs.DeleteFiles(ctx, deleted...))
 
 		// Create destination folder with a file of the same name
 		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
 		_ = createTestFile(t, ctx, fs, destFolder, "source.txt", []byte("existing content"))
+		contents := []string{"existing content"}
 
-		// Move the files at the same time - they should get renamed
+		// Restore, move and rename files at the same time - the restored and moved files should get renamed
 		var wg sync.WaitGroup
 
-		for _, file := range files {
+		wg.Go(func() {
+			assert.NoError(t, fs.RestoreFiles(ctx, deletedIDs, destFolder, restoreTime))
+		})
+
+		for i, folder := range folders {
+			moved := createTestFile(t, ctx, fs, folder, "source.txt", []byte(fmt.Sprintf("moved-%d", i)))
+			renamed := createTestFile(t, ctx, fs, destFolder, strconv.Itoa(i), []byte(fmt.Sprintf("renamed-%d", i)))
+			contents = append(contents, fmt.Sprintf("deleted-%d", i), fmt.Sprintf("moved-%d", i), fmt.Sprintf("renamed-%d", i))
+
 			wg.Go(func() {
-				assert.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, destFolder))
+				assert.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{moved}, destFolder))
+			})
+			wg.Go(func() {
+				err := fs.RenameFile(ctx, renamed, fmt.Sprintf("source.txt (%d)", i+1))
+				assert.NoError(t, wlerrors.Ignore(err, file_model.ErrFileAlreadyExists))
 			})
 		}
 
 		wg.Wait()
 
 		// Verify: every file kept its own content
-		for i, file := range files {
-			content, err := file.ReadAll()
+		children, err := fs.GetChildren(ctx, destFolder)
+		require.NoError(t, err)
+
+		found := []string{}
+
+		for _, child := range children {
+			content, err := child.ReadAll()
 			assert.NoError(t, err)
-			assert.Equal(t, strconv.Itoa(i), string(content))
+
+			found = append(found, string(content))
 		}
+
+		assert.ElementsMatch(t, contents, found)
 
 		// Verify: moved files have a unique name
 		expectedPath := file_model.UsersRootPath.Child("testuser/dest/source.txt (1)", false)
