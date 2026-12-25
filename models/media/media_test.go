@@ -358,7 +358,7 @@ func TestRemoveFileFromMedia(t *testing.T) {
 	require.NoError(t, media.SaveMedia(ctx, m))
 
 	t.Run("removes existing file", func(t *testing.T) {
-		require.NoError(t, media.RemoveFileFromMedia(ctx, m, "f2"))
+		require.NoError(t, media.RemoveFileFromMedia(ctx, "f2"))
 
 		got, err := media.GetMediaByContentID(ctx, "rf-test")
 		require.NoError(t, err)
@@ -366,7 +366,7 @@ func TestRemoveFileFromMedia(t *testing.T) {
 	})
 
 	t.Run("removing non-existent file is no-op", func(t *testing.T) {
-		require.NoError(t, media.RemoveFileFromMedia(ctx, m, "no-such"))
+		require.NoError(t, media.RemoveFileFromMedia(ctx, "no-such"))
 
 		got, err := media.GetMediaByContentID(ctx, "rf-test")
 		require.NoError(t, err)

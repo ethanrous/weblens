@@ -141,11 +141,19 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 		return nil, wlerrors.WithStack(file_model.ErrFileNotFound)
 	}
 
+	// The delete entry has the last content of the file, also if that changed outside of Weblens.
+	last, err := history.GetLastActionByFileIDBefore(ctx, lastActionInPast.FileID, time.Now())
+	if err != nil {
+		return nil, err
+	} else if last.ActionType == history.FileDelete {
+		lastActionInPast.ContentID, lastActionInPast.Size = last.ContentID, last.Size
+	}
+
 	path := lastActionInPast.GetDestinationPath()
 
 	newFile := file_model.NewWeblensFile(file_model.NewFileOptions{
 		Path:         path,
-		FileID:       fileID,
+		FileID:       lastActionInPast.FileID,
 		IsPastFile:   true,
 		ContentID:    lastActionInPast.ContentID,
 		Size:         lastActionInPast.Size,

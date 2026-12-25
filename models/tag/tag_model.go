@@ -225,8 +225,8 @@ func RemoveFilesFromTag(ctx context.Context, tagID primitive.ObjectID, fileIDs [
 	return nil
 }
 
-// RemoveFileFromAllTags removes a file ID from every tag that contains it.
-func RemoveFileFromAllTags(ctx context.Context, fileID string) error {
+// RemoveFilesFromAllTags removes file IDs from every tag that contains them.
+func RemoveFilesFromAllTags(ctx context.Context, fileIDs []string) error {
 	col, err := db.GetCollection[any](ctx, TagCollectionKey)
 	if err != nil {
 		return err
@@ -234,14 +234,14 @@ func RemoveFileFromAllTags(ctx context.Context, fileID string) error {
 
 	_, err = col.UpdateMany(
 		ctx,
-		bson.M{"fileIDs": fileID},
+		bson.M{"fileIDs": bson.M{"$in": fileIDs}},
 		bson.M{
-			"$pull": bson.M{"fileIDs": fileID},
+			"$pull": bson.M{"fileIDs": bson.M{"$in": fileIDs}},
 			"$set":  bson.M{"updated": time.Now()},
 		},
 	)
 	if err != nil {
-		return db.WrapError(err, "failed to remove file from all tags")
+		return db.WrapError(err, "failed to remove files from all tags")
 	}
 
 	return nil

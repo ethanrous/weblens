@@ -9,11 +9,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
+	media_model "github.com/ethanrous/weblens/models/media"
+	tag_model "github.com/ethanrous/weblens/models/tag"
 	"github.com/ethanrous/weblens/models/task"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -539,15 +542,119 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		file := createTestFile(t, ctx, fs, userHome, "delete.txt", []byte("delete me"))
 		fileID := file.ID()
 		filePath := file.GetPortablePath()
+		contentID := file.GetContentID()
 
-		err = fs.DeleteFiles(ctx, file)
-		require.NoError(t, err)
+		// Verify: a file whose content cannot be kept or read is not deleted
+		restoreDir := filepath.Clean(file_model.RestoreDirPath.ToAbsolute())
+		require.NoError(t, os.Rename(restoreDir, restoreDir+".gone"))
+		require.Error(t, fs.DeleteFiles(ctx, file))
+		require.NoError(t, os.Rename(restoreDir+".gone", restoreDir))
+
+		require.NoError(t, os.Chtimes(filePath.ToAbsolute(), time.Now(), time.Now().Add(time.Hour)))
+		require.NoError(t, os.Chmod(filePath.ToAbsolute(), 0))
+		require.Error(t, fs.DeleteFiles(ctx, file))
+		require.NoError(t, os.Chmod(filePath.ToAbsolute(), 0o600))
+
+		assertFileExistsOnDisk(t, filePath)
+		assert.Equal(t, contentID, file.GetContentID())
+
+		// A client that gives up does not stop the delete
+		canceledCtx, cancel := context.WithCancel(ctx)
+		cancel()
+		require.NoError(t, fs.DeleteFiles(canceledCtx, file))
 
 		// Verify: file removed from service
 		assertFileNotInService(t, ctx, fs, fileID)
 
 		// Verify: file removed from original location
 		assertFileNotExistsOnDisk(t, filePath)
+
+		// Verify: a second delete does not touch a new file with the same name
+		newFile := createTestFile(t, ctx, fs, file.GetParent(), file.Name(), []byte("new"))
+		require.NoError(t, fs.DeleteFiles(ctx, file))
+		assertFileExistsOnDisk(t, newFile.GetPortablePath())
+
+		// Verify: neither does the slower one of two deletes at the same time
+		createDouble := func(content string) (*file_model.WeblensFileImpl, []*file_model.WeblensFileImpl) {
+			double := createTestFolder(t, ctx, fs, userHome, "double")
+			files := make([]*file_model.WeblensFileImpl, 60)
+
+			for i := range files {
+				files[i] = createTestFile(t, ctx, fs, double, fmt.Sprint(i), fmt.Append(nil, content, i))
+			}
+
+			return double, files
+		}
+
+		double, _ := createDouble("old")
+		results := make(chan error, 2)
+
+		for range cap(results) {
+			go func() { results <- fs.DeleteFiles(ctx, double) }()
+		}
+
+		require.NoError(t, <-results)
+
+		_, newFiles := createDouble("new")
+
+		require.NoError(t, <-results)
+
+		for _, f := range newFiles {
+			assertFileExistsOnDisk(t, f.GetPortablePath())
+		}
+
+		lastAction, err := history.GetLastActionByFileIDBefore(ctx, fileID, time.Now())
+		require.NoError(t, err)
+		assert.Equal(t, contentID, lastAction.ContentID)
+
+		// Verify: other requests can add files to a folder during its deletion, and move files away
+		folder := createTestFolder(t, ctx, fs, userHome, "folder")
+		blocked := createTestFolder(t, ctx, fs, userHome, "blocked")
+		dest := createTestFolder(t, ctx, fs, userHome, "dest")
+		moved := []*file_model.WeblensFileImpl{
+			createTestFile(t, ctx, fs, folder, "moved.txt", []byte("moved")),
+			createTestFile(t, ctx, fs, userHome, "moved on its own.txt", []byte("moved on its own")),
+		}
+		nested := createTestFile(t, ctx, fs, folder, "nested.txt", []byte("nested"))
+		deleted := make(chan error, 1)
+
+		tag, err := tag_model.CreateTag(ctx, "tag", "#ffffff", "testuser")
+		require.NoError(t, err)
+		require.NoError(t, tag_model.AddFilesToTag(ctx, tag.TagID, []string{moved[0].ID(), moved[1].ID(), nested.ID()}))
+
+		// The delete frees this place when it gets to the last file before the blocked folder
+		misplaced := file_model.RestoreDirPath.Child(moved[1].GetContentID(), false)
+		require.NoError(t, os.WriteFile(misplaced.ToAbsolute(), []byte("misplaced"), 0o600))
+
+		var lateFile *file_model.WeblensFileImpl
+
+		require.NoError(t, blocked.WithLock(func() error {
+			go func() { deleted <- fs.DeleteFiles(ctx, folder, moved[1], blocked) }()
+
+			require.Eventually(t, func() bool { return !isTaken(misplaced) }, 10*time.Second, 5*time.Millisecond)
+
+			lateFile = createTestFile(t, ctx, fs, folder, "late.txt", []byte("late"))
+
+			return fs.MoveFiles(ctx, moved, dest)
+		}))
+		require.NoError(t, <-deleted)
+
+		assertFileNotExistsOnDisk(t, folder.GetPortablePath())
+		assertFileNotExistsOnDisk(t, blocked.GetPortablePath())
+		assertFileExistsOnDisk(t, file_model.RestoreDirPath.Child(lateFile.GetContentID(), false))
+
+		for _, f := range moved {
+			assertFileExistsOnDisk(t, f.GetPortablePath())
+
+			lastAction, err := history.GetLastActionByFileIDBefore(ctx, f.ID(), time.Now())
+			require.NoError(t, err)
+			assert.Equal(t, history.FileMove, lastAction.ActionType)
+		}
+
+		// Verify: only the deleted file loses its tag
+		tag, err = tag_model.GetTagByID(ctx, tag.TagID)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{moved[0].ID(), moved[1].ID()}, tag.FileIDs)
 	})
 
 	t.Run("deletes folder recursively", func(t *testing.T) {
@@ -1271,6 +1378,7 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(folderPath, "child3.txt"), []byte("content3"), 0o600))
 		require.NoError(t, os.Symlink("missing", filepath.Join(folderPath, "broken-link")))
 		require.NoError(t, os.Mkdir(filepath.Join(folderPath, "locked"), 0o000))
+		require.NoError(t, syscall.Mkfifo(filepath.Join(folderPath, "pipe"), 0o600))
 
 		// A lookup does not add new files, and leaves them for the next load
 		_, err = fs.GetFileByFilepath(ctx, folder.GetPortablePath().Child("child1.txt", false))
@@ -1299,7 +1407,7 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 			names = append(names, child.Name())
 		}
 
-		assert.ElementsMatch(t, []string{"child1.txt", "child2.txt", "child3.txt", "locked"}, names)
+		assert.ElementsMatch(t, []string{"child1.txt", "child2.txt", "child3.txt", "locked", "pipe"}, names)
 
 		for _, name := range []string{"child2.txt", "child3.txt"} {
 			filled, err := history.GetLastActionByFileIDBefore(ctx, name, time.Now())
@@ -1856,6 +1964,102 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		assertFileExistsOnDisk(t, restoredFile.GetPortablePath())
 	})
 
+	t.Run("restores the content that a file had last", func(t *testing.T) {
+		ctx, _ := newIntegrationTestContext(t)
+		appCtx, ok := ctxservice.FromContext(ctx)
+		require.True(t, ok)
+
+		fs := appCtx.GetFileService()
+
+		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
+		require.NoError(t, err)
+
+		trash, err := fs.GetFileByFilepath(ctx, userHome.GetPortablePath().Child(file_model.UserTrashDirName, true))
+		require.NoError(t, err)
+
+		// An older version kept other content for two of the files
+		for content, kept := range map[string]string{"12345": "only copy", "only copy": "other only copy"} {
+			contentID := createTestFile(t, ctx, fs, userHome, content, []byte(content)).GetContentID()
+			require.NoError(t, os.WriteFile(file_model.RestoreDirPath.Child(contentID, false).ToAbsolute(), []byte(kept), 0o600))
+		}
+
+		for _, tt := range []struct {
+			name     string
+			loaded   [][]byte
+			onDisk   string
+			modified time.Duration
+		}{
+			{"unchanged", [][]byte{[]byte("12345")}, "12345", 0},
+			{"copy", [][]byte{[]byte("12345")}, "12345", 0},
+			{"same size", [][]byte{[]byte("12345")}, "54321", time.Minute},
+			{"replaced by an older file", [][]byte{[]byte("loaded")}, "changed", -time.Hour},
+			{"loaded as empty", nil, "not empty", 0},
+			{"emptied", [][]byte{[]byte("loaded")}, "", 0},
+		} {
+			file, err := fs.CreateFile(ctx, userHome, tt.name, tt.loaded...)
+			require.NoError(t, err)
+			require.NoError(t, media_model.SaveMedia(ctx, &media_model.Media{ContentID: tt.name, FileIDs: []string{file.ID()}}))
+
+			path := file.GetPortablePath().ToAbsolute()
+			modified := time.Now().Add(tt.modified)
+			require.NoError(t, os.WriteFile(path, []byte(tt.onDisk), 0o600))
+			require.NoError(t, os.Chtimes(path, modified, modified))
+			require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, trash))
+
+			restoreTime := time.Now()
+
+			// Small delay so delete timestamp is strictly after restoreTime
+			time.Sleep(10 * time.Millisecond)
+
+			require.NoError(t, fs.DeleteFiles(ctx, file))
+			assert.NoError(t, fs.RestoreFiles(ctx, []string{file.ID()}, userHome, restoreTime), tt.name)
+
+			media, err := media_model.GetMediaByContentID(ctx, tt.name)
+			require.NoError(t, err)
+			assert.Empty(t, media.FileIDs)
+
+			restored, err := os.ReadFile(path)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.onDisk, string(restored), tt.name)
+		}
+
+		// A restored file is a link to the kept one, so an edit in place changes both. Another file with the first content still keeps it.
+		deleteAndRestore := func(name string) string {
+			file := createTestFile(t, ctx, fs, userHome, name, []byte("original"))
+			restoreTime := time.Now()
+
+			time.Sleep(10 * time.Millisecond)
+			require.NoError(t, fs.DeleteFiles(ctx, file))
+			require.NoError(t, fs.RestoreFiles(ctx, []string{file.ID()}, userHome, restoreTime))
+
+			return file.GetPortablePath().ToAbsolute()
+		}
+
+		require.NoError(t, os.WriteFile(deleteAndRestore("edited in place"), []byte("edited"), 0o600))
+
+		edited, err := userHome.GetChild("edited in place")
+		require.NoError(t, err)
+		require.NoError(t, fs.DeleteFiles(ctx, edited))
+
+		content, err := os.ReadFile(deleteAndRestore("same content as before the edit"))
+		require.NoError(t, err)
+		assert.Equal(t, "original", string(content))
+
+		// Nothing is lost, and empty content is not kept. The edited file has two names, which are links to the same file.
+		paths, err := getChildFilepaths(file_model.RestoreDirPath)
+		require.NoError(t, err)
+
+		kept := make([]string, len(paths))
+		for i, path := range paths {
+			content, err := os.ReadFile(path.ToAbsolute())
+			require.NoError(t, err)
+
+			kept[i] = string(content)
+		}
+
+		assert.ElementsMatch(t, []string{"12345", "54321", "changed", "not empty", "original", "edited", "edited", "only copy", "other only copy"}, kept)
+	})
+
 	t.Run("restores a directory with children", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
@@ -1876,6 +2080,10 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		// The folder leaves its path and comes back
 		require.NoError(t, fs.RenameFile(ctx, folder, "other-dir"))
 		require.NoError(t, fs.RenameFile(ctx, folder, "restore-dir"))
+
+		// The content of this file is lost before the folder is deleted
+		lostFile := createTestFile(t, ctx, fs, folder, "lost.txt", []byte("lost"))
+		require.NoError(t, os.Remove(lostFile.GetPortablePath().ToAbsolute()))
 
 		folderID := folder.ID()
 		childID := childFile.ID()
@@ -1920,8 +2128,10 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, restoredFolder.IsDir())
 
-		_, err = restoredFolder.GetChild("deleted.txt")
-		assert.ErrorIs(t, err, file_model.ErrFileNotFound)
+		for _, name := range []string{"deleted.txt", "lost.txt"} {
+			_, err = restoredFolder.GetChild(name)
+			assert.ErrorIs(t, err, file_model.ErrFileNotFound)
+		}
 
 		restoredChild, err := fs.GetFileByID(ctx, childID)
 		require.NoError(t, err)
@@ -1976,11 +2186,13 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 
 			time.Sleep(10 * time.Millisecond)
 
+			atPath := file
+
 			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
 			if test.deleted {
 				require.NoError(t, fs.DeleteFiles(ctx, file))
 
-				_ = createTestFile(t, ctx, fs, userHome, name, []byte("new content"))
+				atPath = createTestFile(t, ctx, fs, userHome, name, []byte("new content"))
 			} else {
 				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content"), 0o600))
 			}
@@ -1995,6 +2207,13 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 			content, err := os.ReadFile(restored.GetPortablePath().ToAbsolute())
 			require.NoError(t, err)
 			assert.Equal(t, test.want, string(content))
+
+			// Without the kept content, the new file does not take its place
+			if test.want == "original" {
+				require.NoError(t, os.Remove(file_model.RestoreDirPath.Child(file.GetContentID(), false).ToAbsolute()))
+				require.ErrorIs(t, fs.RestoreFiles(ctx, []string{fileID}, userHome, restoreTime), file_model.ErrFileNotFound)
+				require.ErrorIs(t, fs.RestoreFiles(ctx, []string{atPath.ID()}, userHome, restoreTime), file_model.ErrFileNotFound)
+			}
 		}
 
 		// The history shows a restored empty file, which can be restored again
