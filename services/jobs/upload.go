@@ -1,11 +1,12 @@
 package jobs
 
 import (
-	"context"
 	"crypto/sha256"
+	"errors"
 	"slices"
 	"time"
 
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
@@ -15,51 +16,53 @@ import (
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
 	"github.com/rs/zerolog"
 )
 
-func removeTopLevels(t *task.Task, topLevels []*file_model.WeblensFileImpl) error {
-	for _, tl := range topLevels {
-		t.Log().Debug().Msgf("Top level to remove: %s", tl.GetPortablePath())
+// removeIncompleteFiles deletes the files that did not get all of their chunks. Only those that were moved during the upload are in the history.
+func removeIncompleteFiles(ctx context_service.AppContext, incomplete map[string]*job_model.FileUploadProgress) error {
+	var added, moved []*file_model.WeblensFileImpl
+
+	for _, progress := range incomplete {
+		if !isInTree(ctx, progress.File) {
+			continue
+		}
+
+		_, err := history.GetLastActionByFileIDBefore(ctx, progress.File.ID(), time.Now())
+		if err == nil {
+			moved = append(moved, progress.File)
+		} else if db.IsNotFound(err) {
+			added = append(added, progress.File)
+		} else {
+			return err
+		}
 	}
 
-	appCtx, ok := context_service.FromContext(t.Ctx)
-	if !ok {
-		return wlerrors.New("failed to get context")
-	}
-
-	ctx := context.WithoutCancel(t.Ctx)
-
-	err := appCtx.FileService.DeleteFiles(ctx, topLevels...)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return errors.Join(
+		ctx.FileService.DeleteFiles(ctx.WithValue(file_service.SkipJournalKey, true), added...),
+		ctx.FileService.DeleteFiles(ctx, moved...),
+	)
 }
 
-func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLevels []*file_model.WeblensFileImpl, fileMap map[string]*job_model.FileUploadProgress, timeout bool) error {
+// isInTree returns false for a file that was deleted during the upload. Another file can be at its path.
+func isInTree(ctx context_service.AppContext, f *file_model.WeblensFileImpl) bool {
+	current, err := ctx.FileService.GetFileByID(ctx, f.ID())
+
+	return err == nil && current == f
+}
+
+func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLevels []*file_model.WeblensFileImpl, fileMap map[string]*job_model.FileUploadProgress) error {
 	appCtx, ok := context_service.FromContext(tsk.Ctx)
 	if !ok {
 		return wlerrors.New("failed to get context")
 	}
 
-	for _, f := range fileMap {
-		tsk.Log().Debug().Func(func(e *zerolog.Event) {
-			e.Msgf("Cleaning up file [%+v]", *f)
-		})
-	}
-
-	select {
-	case <-tsk.Ctx.Done():
-		if err := removeTopLevels(tsk, topLevels); err != nil {
-			return wlerrors.Errorf("Failed to remove top level files during cleanup: %w", err)
-		}
-
-		return nil
-	default:
+	err := removeIncompleteFiles(appCtx, fileMap)
+	if err != nil {
+		tsk.Log().Error().Stack().Err(err).Msgf("Failed to remove the incomplete files of an upload to [%s]", rootFile.GetPortablePath())
 	}
 
 	rootFile.Size()
@@ -73,6 +76,10 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 
 	// The scans go to the global pool, so they do not depend on this task.
 	for _, tl := range topLevels {
+		if !isInTree(appCtx, tl) {
+			continue
+		}
+
 		fInfo, err := reshape.WeblensFileToFileInfo(appCtx, tl)
 		if err != nil {
 			appCtx.Log().Error().Stack().Err(err).Msg("Failed to reshape top level to file info")
@@ -81,35 +88,17 @@ func uploadCleanup(tsk *task.Task, rootFile *file_model.WeblensFileImpl, topLeve
 		notif := notify.NewFileNotification(appCtx, fInfo, websocket.FileUpdatedEvent)
 		notifs = append(notifs, notif...)
 
-		if tl.IsDir() {
-			if !timeout {
-				scanMeta := job_model.IndexMeta{
-					File: tl,
-				}
+		if !tl.IsDir() && !media_model.ParseExtension(tl.GetPortablePath().Ext()).Displayable {
+			dispatchEmbedTask(appCtx, tl)
 
-				_, err = appCtx.DispatchJob(job_model.ScanDirectoryTask, scanMeta, nil)
-				if err != nil {
-					tsk.Log().Error().Stack().Err(err).Msg("")
+			continue
+		}
 
-					continue
-				}
-			}
-		} else if !timeout {
-			mt := media_model.ParseExtension(tl.GetPortablePath().Ext())
-			if mt.Displayable {
-				scanMeta := job_model.IndexMeta{
-					File: tl,
-				}
+		scanMeta := job_model.IndexMeta{File: tl}
 
-				_, err = appCtx.DispatchJob(job_model.IndexFileTask, scanMeta, nil)
-				if err != nil {
-					tsk.Log().Error().Stack().Err(err).Msg("")
-
-					continue
-				}
-			} else {
-				dispatchEmbedTask(appCtx, tl)
-			}
+		_, err = appCtx.DispatchJob(scanMeta.JobName(), scanMeta, nil)
+		if err != nil {
+			tsk.Log().Error().Stack().Err(err).Msg("")
 		}
 	}
 
@@ -148,11 +137,10 @@ func HandleFileUploads(tsk *task.Task) {
 	// so we do not need any synchronization here
 	fileMap := map[string]*job_model.FileUploadProgress{}
 	topLevels := []*file_model.WeblensFileImpl{}
-	timeout := false
 
 	// Cleanup routine. This must be run even if the upload fails
 	tsk.SetCleanup(func(tsk *task.Task) {
-		err := uploadCleanup(tsk, rootFile, topLevels, fileMap, timeout)
+		err := uploadCleanup(tsk, rootFile, topLevels, fileMap)
 		if err != nil {
 			tsk.Log().Error().Stack().Err(err).Msg("Failed to run upload cleanup")
 		}
@@ -183,8 +171,6 @@ WriterLoop:
 		case <-timeoutTicker.C:
 			tsk.Log().Debug().Func(func(e *zerolog.Event) { e.Msgf("Timeout, exiting upload task") })
 			tsk.Fail(task.ErrTaskTimeout)
-
-			timeout = true
 
 			return
 		case <-meta.Activity: // A chunk is still arriving, so wait again.
@@ -220,6 +206,13 @@ WriterLoop:
 				continue WriterLoop
 			}
 
+			if !isInTree(appCtx, uploadInfo.File) {
+				tsk.Log().Warn().Msgf("Ignoring the rest of deleted file [%s]", uploadInfo.File.GetPortablePath())
+				delete(fileMap, chunk.FileID)
+
+				continue WriterLoop
+			}
+
 			if uploadInfo.FileSizeTotal != total {
 				tsk.Fail(wlerrors.Errorf("upload size mismatch for file [%s / %s] (%d != %d)", uploadInfo.File.GetPortablePath(), uploadInfo.File.ID(), uploadInfo.FileSizeTotal, total))
 			}
@@ -251,6 +244,9 @@ WriterLoop:
 				// Hash file content to get content ID.
 				uploadInfo.File.SetContentID(file_model.HashToContentID(uploadInfo.Hash))
 
+				// From here on, the cleanup must not delete the file
+				delete(fileMap, chunk.FileID)
+
 				newAction := history.NewCreateAction(appCtx, uploadInfo.File)
 
 				err = history.SaveAction(appCtx, &newAction)
@@ -267,8 +263,6 @@ WriterLoop:
 
 				notif := notify.NewFileNotification(appCtx, fInfo, websocket.FileCreatedEvent)
 				appCtx.Notify(appCtx, notif...)
-
-				delete(fileMap, chunk.FileID)
 			}
 
 			tsk.Log().Trace().Func(func(e *zerolog.Event) {

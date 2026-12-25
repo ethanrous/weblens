@@ -27,6 +27,7 @@ import (
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func TestGetFolder(t *testing.T) {
@@ -796,16 +797,21 @@ func TestDownloadFile(t *testing.T) {
 		return uploadInfo.GetUploadID()
 	}
 
-	addTextFile := func(t *testing.T, uploadID, name string) (*http.Response, []string) {
+	addTextFiles := func(t *testing.T, uploadID string, names ...string) (*http.Response, []string) {
 		t.Helper()
 
-		filesInfo, resp, _ := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
-			NewFiles: []openapi.NewFileParams{{
+		newFiles := make([]openapi.NewFileParams, 0, len(names))
+		for _, name := range names {
+			newFiles = append(newFiles, openapi.NewFileParams{
 				NewFileName:    openapi.PtrString(name),
 				ParentFolderID: openapi.PtrString(homeID),
 				FileSize:       openapi.PtrInt32(int32(len(text))),
-			}},
-		}).Execute()
+			})
+		}
+
+		filesInfo, resp, _ := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).
+			Request(openapi.NewFilesParams{NewFiles: newFiles}).
+			Execute()
 
 		return resp, filesInfo.GetFileIDs()
 	}
@@ -830,18 +836,81 @@ func TestDownloadFile(t *testing.T) {
 
 	t.Run("chunks for a canceled upload are rejected", func(t *testing.T) {
 		uploadID := startUpload(t)
-		_, fileIDs := addTextFile(t, uploadID, "canceled.txt")
+		_, fileIDs := addTextFiles(t, uploadID, "canceled.txt")
 		require.Len(t, fileIDs, 1)
 
 		coreSetup.ctx.TaskService.GetTask(uploadID).Cancel()
 
 		assert.Equal(t, http.StatusNotFound, sendText(t, uploadID, fileIDs[0]).StatusCode)
+
+		// The incomplete file is removed
+		require.Eventually(t, func() bool {
+			_, err := os.Stat(home.GetPortablePath().Child("canceled.txt", false).ToAbsolute())
+
+			return os.IsNotExist(err)
+		}, 5*time.Second, 10*time.Millisecond)
+	})
+
+	t.Run("a failed upload only removes its incomplete files", func(t *testing.T) {
+		fs := coreSetup.ctx.FileService
+
+		uploadID := startUpload(t)
+
+		_, fileIDs := addTextFiles(t, uploadID, "incomplete.txt", "replaced.txt", "trashed.txt", "complete.txt")
+		require.Len(t, fileIDs, 4)
+
+		files := make([]*file_model.WeblensFileImpl, len(fileIDs))
+		for i, id := range fileIDs {
+			files[i], err = fs.GetFileByID(coreSetup.ctx, id)
+			require.NoError(t, err)
+		}
+
+		incomplete, replaced, trashed, complete := files[0], files[1], files[2], files[3]
+
+		require.NoError(t, fs.DeleteFiles(coreSetup.ctx, replaced))
+
+		replacement, err := fs.CreateFile(coreSetup.ctx, home, "replaced.txt", []byte("replacement"))
+		require.NoError(t, err)
+
+		sendText(t, uploadID, replaced.ID())
+
+		trash, err := home.GetChild(file_model.UserTrashDirName)
+		require.NoError(t, err)
+		require.NoError(t, fs.MoveFiles(coreSetup.ctx, []*file_model.WeblensFileImpl{trashed}, trash))
+
+		// Make the upload fail, because MongoDB refuses the history entry of the complete file
+		setHistoryValidator := func(validator bson.M) {
+			err := coreSetup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: history.FileHistoryCollectionKey}, {Key: "validator", Value: validator}}).Err()
+			require.NoError(t, err)
+		}
+
+		setHistoryValidator(bson.M{"fileID": bson.M{"$ne": complete.ID()}})
+		sendText(t, uploadID, complete.ID())
+
+		// The delete of the trashed file ends its entry in the history. The other incomplete file never had one.
+		require.Eventually(t, func() bool {
+			action, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, trashed.ID(), time.Now())
+
+			return err == nil && action.ActionType == history.FileDelete
+		}, 5*time.Second, 10*time.Millisecond)
+
+		_, err = history.GetActionAtFilepath(coreSetup.ctx, incomplete.GetPortablePath())
+		assert.True(t, db.IsNotFound(err))
+
+		assert.NoFileExists(t, trashed.GetPortablePath().ToAbsolute())
+		assert.NoFileExists(t, incomplete.GetPortablePath().ToAbsolute())
+		assert.FileExists(t, complete.GetPortablePath().ToAbsolute())
+		setHistoryValidator(bson.M{})
+
+		content, err := os.ReadFile(replacement.GetPortablePath().ToAbsolute())
+		require.NoError(t, err)
+		assert.Equal(t, "replacement", string(content))
 	})
 
 	t.Run("a file added while the upload ends is stored or refused", func(t *testing.T) {
 		for i := range 50 {
 			uploadID := startUpload(t)
-			_, firstIDs := addTextFile(t, uploadID, fmt.Sprintf("first-%d.txt", i))
+			_, firstIDs := addTextFiles(t, uploadID, fmt.Sprintf("first-%d.txt", i))
 			require.Len(t, firstIDs, 1)
 
 			sent := make(chan struct{})
@@ -856,7 +925,7 @@ func TestDownloadFile(t *testing.T) {
 			time.Sleep(time.Duration(i) * 100 * time.Microsecond)
 
 			secondPath := home.GetPortablePath().Child(fmt.Sprintf("second-%d.txt", i), false)
-			resp, secondIDs := addTextFile(t, uploadID, secondPath.Filename())
+			resp, secondIDs := addTextFiles(t, uploadID, secondPath.Filename())
 
 			<-sent
 
