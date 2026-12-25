@@ -2585,12 +2585,10 @@ paths:
       produces:
       - application/json
       responses:
-        "200":
+        "201":
           description: New server info
           schema:
-            items:
-              $ref: '#/definitions/TowerInfo'
-            type: array
+            $ref: '#/definitions/TowerInfo'
         "403":
           description: Setup is only allowed from a private network
           schema:

@@ -16,6 +16,7 @@ import (
 	tower_api "github.com/ethanrous/weblens/routers/api/v1/tower"
 	"github.com/ethanrous/weblens/routers/api/v1/websocket"
 	"github.com/ethanrous/weblens/routers/router"
+	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/go-chi/chi/v5/middleware"
 
 	httpSwagger "github.com/swaggo/http-swagger/v2"
@@ -192,7 +193,7 @@ func Routes(cnf config.Provider) *router.Router {
 
 	// Servers
 	r.Group("/tower", func() {
-		r.Post("/init", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), tower_api.InitializeTower)
+		r.Post("/init", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), func(ctx context_service.RequestContext) { tower_api.InitializeTower(ctx, cnf) })
 		r.Group("", func() {
 			r.Get("/history", history_api.GetPagedHistoryActions)
 			r.Get("/tasks", tower_api.GetRunningTasks)

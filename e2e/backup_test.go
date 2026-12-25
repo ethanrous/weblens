@@ -13,6 +13,7 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/services/jobs"
+	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -257,4 +258,26 @@ func TestBackupFilesDeleted(t *testing.T) {
 	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
 	assert.ErrorIs(t, err, file.ErrFileNotFound)
 	assert.False(t, createdFile.Exists())
+}
+
+func TestInitializeBackupAfterReset(t *testing.T) {
+	_, backupSetup := newCoreAndBackup(t)
+	launchBackupAndWait(t, backupSetup)
+
+	// A restarted server finds its role in the database, not in the config
+	cnf := backupSetup.cnf
+	cnf.InitRole = ""
+
+	restarted, err := startTestServer(t.Context(), t.Name(), cnf)
+	require.NoError(t, err)
+
+	require.NoError(t, tower_service.ResetTower(restarted.ctx))
+
+	_, _, err = getAPIClientFromConfig(restarted.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+		Name:     "backup",
+		Role:     string(tower.RoleBackup),
+		Username: "admin",
+		Password: "adminadmin1",
+	}).Execute()
+	require.NoError(t, err)
 }

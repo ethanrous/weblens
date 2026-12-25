@@ -641,7 +641,7 @@ No authorization required
 
 ## InitializeTower
 
-> []TowerInfo InitializeTower(ctx).Request(request).Execute()
+> TowerInfo InitializeTower(ctx).Request(request).Execute()
 
 Initialize the target server
 
@@ -667,7 +667,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.InitializeTower``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
 	}
-	// response from `InitializeTower`: []TowerInfo
+	// response from `InitializeTower`: TowerInfo
 	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.InitializeTower`: %v\n", resp)
 }
 ```
@@ -687,7 +687,7 @@ Name | Type | Description  | Notes
 
 ### Return type
 
-[**[]TowerInfo**](TowerInfo.md)
+[**TowerInfo**](TowerInfo.md)
 
 ### Authorization
 

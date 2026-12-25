@@ -5602,7 +5602,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<TowerInfo>>> {
+        async initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<TowerInfo>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.initializeTower(request, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.initializeTower']?.[localVarOperationServerIndex]?.url;
@@ -5746,7 +5746,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): AxiosPromise<Array<TowerInfo>> {
+        initializeTower(request: WlstructsInitServerParams, options?: RawAxiosRequestConfig): AxiosPromise<TowerInfo> {
             return localVarFp.initializeTower(request, options).then((request) => request(axios, basePath));
         },
         /**
