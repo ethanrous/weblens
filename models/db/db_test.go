@@ -324,6 +324,41 @@ func TestWritesInvalidateCache(t *testing.T) {
 	_, err = collection.InsertMany(ctx, []any{doc})
 	require.NoError(t, err)
 	assert.NoError(t, collection.FindOne(ctx, bson.M{"_id": doc.ID}).Decode(&found))
+
+	getValue := func(col *db.ContextualizedCollection[any]) int {
+		var found TestDocument
+
+		require.NoError(t, col.FindOne(ctx, bson.M{"_id": doc.ID}).Decode(&found))
+
+		return found.Value
+	}
+	setValue := func(col *db.ContextualizedCollection[any], value int) {
+		_, err := col.UpdateOne(ctx, bson.M{"_id": doc.ID}, bson.M{"$set": bson.M{"value": value}})
+		require.NoError(t, err)
+	}
+
+	// The result of a query that started before a write must not stay in the cache after it
+	setValue(collection, 1)
+
+	earlyResult := collection.FindOne(ctx, bson.M{"_id": doc.ID})
+
+	setValue(collection, 2)
+	require.NoError(t, earlyResult.Decode(&found))
+	assert.Equal(t, 2, getValue(collection))
+
+	// Only the transaction sees its write before the commit, and everybody sees it after the commit
+	err = db.WithTransaction(ctx, func(txCtx context.Context) error {
+		txCollection, err := db.GetCollection[any](wlcontext.ToZ(ctx).WithContext(txCtx), testCollectionKey)
+		require.NoError(t, err)
+
+		setValue(txCollection, 3)
+		assert.Equal(t, 3, getValue(txCollection))
+		assert.Equal(t, 2, getValue(collection))
+
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, getValue(collection))
 }
 
 func TestContextualizedCollection_EdgeCases(t *testing.T) {
