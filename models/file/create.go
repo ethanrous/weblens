@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"io"
-	"math"
 	"time"
 
 	"github.com/ethanrous/weblens/modules/option"
@@ -84,8 +83,6 @@ func NewWeblensFile(params NewFileOptions) *WeblensFileImpl {
 	return f
 }
 
-const oneMB = 1024 * 1024
-
 // GenerateContentID computes and returns a content hash for the file.
 func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) {
 	l := wlog.FromContext(ctx)
@@ -100,20 +97,15 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 
 	l.Trace().Msgf("Generating content id for [%s]", f.GetPortablePath())
 
-	fileSize := f.Size()
-
-	if fileSize == 0 {
+	if f.Size() == 0 {
 		return "", wlerrors.WithStack(ErrEmptyFile)
 	}
 
-	// Read up to 1MB at a time
-	bufSize := math.Min(float64(fileSize), oneMB)
-	buf := make([]byte, int64(bufSize))
 	newHash := sha256.New()
 
 	fp, err := f.Readable()
 	if err != nil {
-		return "", err
+		return "", wlerrors.WithStack(err)
 	}
 
 	if closer, ok := fp.(io.Closer); ok {
@@ -122,9 +114,9 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 		}(closer)
 	}
 
-	_, err = io.CopyBuffer(newHash, fp, buf)
+	_, err = io.Copy(newHash, fp)
 	if err != nil {
-		return "", err
+		return "", wlerrors.WithStack(err)
 	}
 
 	contentID := base64.URLEncoding.EncodeToString(newHash.Sum(nil))[:20]
