@@ -116,8 +116,11 @@ func formatRespondFolderInfo(ctx context_service.RequestContext, dir *file_model
 
 	children, err := ctx.FileService.GetChildren(ctx, dir)
 	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
+		return err
+	}
 
+	err = file_service.RequireReadable(dir)
+	if err != nil {
 		return err
 	}
 

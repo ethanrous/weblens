@@ -257,6 +257,19 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 	return dir.GetChildren(), nil
 }
 
+// RequireReadable returns an error if a load of dir skipped its children because it cannot be read on disk.
+func RequireReadable(dir *file_model.WeblensFileImpl) error {
+	if dir.ChildrenLoaded() {
+		return nil
+	}
+
+	if _, err := getChildFilepaths(dir.GetPortablePath()); err != nil {
+		return wlerrors.Errorf("folder [%s] cannot be read on the server", dir.Name())
+	}
+
+	return nil
+}
+
 // addMissingChildren adds the files that dir has on disk, but not in memory.
 func addMissingChildren(ctx context_service.AppContext, dir *file_model.WeblensFileImpl) error {
 	pathMap, err := loadLifetimes(ctx, dir.GetPortablePath())
