@@ -21,6 +21,8 @@ var (
 	ErrUsernameInvalidChars = wlerrors.Statusf(http.StatusBadRequest, "username contains invalid characters, only alphanumeric, _ and - are allowed")
 	// ErrUsernameNotAllowed is returned when the username is reserved or disallowed.
 	ErrUsernameNotAllowed = wlerrors.Statusf(http.StatusBadRequest, "username is not allowed")
+	// ErrUsernameTaken is returned when another user has the username.
+	ErrUsernameTaken = wlerrors.Statusf(http.StatusConflict, "username already exists")
 
 	// ErrPasswordTooShort is returned when the password is too short.
 	ErrPasswordTooShort = wlerrors.Statusf(http.StatusBadRequest, "password is too short")
@@ -39,6 +41,7 @@ const maxUsernameLength = 25
 const minPasswordLength = 6
 
 // ValidateUser checks if a new user can be registered with this username and password.
+// It returns ErrUsernameTaken only if everything else is valid.
 func ValidateUser(ctx context.Context, user *User) error {
 	if slices.Contains(reservedUsernames, user.Username) {
 		return wlerrors.ReplaceStack(ErrUsernameNotAllowed)
@@ -48,15 +51,11 @@ func ValidateUser(ctx context.Context, user *User) error {
 }
 
 func validateUser(ctx context.Context, user *User) error {
-	if err := validateUsername(ctx, user.Username); err != nil {
-		return err
-	}
-
 	if err := validatePassword(user.Password); err != nil {
 		return err
 	}
 
-	return nil
+	return validateUsername(ctx, user.Username)
 }
 
 func validateUsername(ctx context.Context, username string) error {
@@ -81,7 +80,7 @@ func validateUsername(ctx context.Context, username string) error {
 
 	err = db.WrapError(err, "failed to check if username exists [%s]", username)
 	if err == nil {
-		return wlerrors.Statusf(http.StatusConflict, "username already exists")
+		return wlerrors.WithStack(ErrUsernameTaken)
 	} else if !db.IsNotFound(err) {
 		return err
 	}

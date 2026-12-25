@@ -252,12 +252,9 @@ func InitializeTower(ctx context_service.RequestContext, cnf config.Provider) {
 	}
 
 	// Initialize the server based on the specified role
-	// Note: No transaction wrapper - initialization is idempotent and can be retried
 	switch tower_model.Role(initBody.Role) {
-	case tower_model.RoleCore:
-		err = tower_service.InitializeCoreServer(ctx, initBody, cnf)
-	case tower_model.RoleBackup:
-		err = tower_service.InitializeBackupServer(ctx, initBody, cnf)
+	case tower_model.RoleCore, tower_model.RoleBackup:
+		err = tower_service.Initialize(ctx, initBody, cnf)
 	case tower_model.RoleRestore:
 		err = errors.New("restore server initialization not implemented")
 	default:

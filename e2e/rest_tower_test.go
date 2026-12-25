@@ -2,6 +2,8 @@ package e2e_test
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,14 +12,17 @@ import (
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/job"
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 func TestGetServerInfo(t *testing.T) {
@@ -43,21 +48,96 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 			client := getAPIClientFromConfig(setup.cnf, "")
 			client.GetConfig().AddDefaultHeader("X-Forwarded-For", "203.0.113.7")
 
-			towerInfo, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+			params := openapi.WlstructsInitServerParams{
 				Name:     "core",
 				Role:     string(tower.RoleCore),
 				Username: "admin",
-				Password: "adminadmin1",
-			}).Execute()
+				Password: "short",
+			}
+
+			_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+			require.Error(t, err)
+
 			if !allowPublic {
-				require.Error(t, err)
 				assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
 				return
 			}
 
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
+			// A rejected password does not use up the setup
+			params.Password = "adminadmin1"
+			towerInfo, _, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
 			require.NoError(t, err)
 			assert.Equal(t, string(tower.RoleCore), towerInfo.GetRole())
+
+			owner, err := usermodel.GetServerOwner(setup.ctx)
+			require.NoError(t, err)
+
+			_, err = setup.ctx.FileService.GetFileByID(setup.ctx, owner.HomeID)
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestInitializeTowerSessionError(t *testing.T) {
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start core test server")
+
+	for remoteCount, role := range []tower.Role{tower.RoleCore, tower.RoleBackup} {
+		t.Run(string(role), func(t *testing.T) {
+			setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+			require.NoError(t, err, "Failed to start test server")
+
+			setSessionValidator := func(validator bson.M) {
+				err := setup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: session.CollectionKey}, {Key: "validator", Value: validator}}).Err()
+				require.NoError(t, err)
+			}
+
+			assertRemoteCount := func(s setupResult, count int) {
+				remotes, err := tower.GetRemotes(s.ctx)
+				require.NoError(t, err)
+				assert.Len(t, remotes, count)
+			}
+
+			client := getAPIClientFromConfig(setup.cnf, "")
+			params := openapi.WlstructsInitServerParams{
+				Name:        "new server",
+				Role:        string(role),
+				Username:    "admin",
+				Password:    "adminadmin1",
+				CoreAddress: &coreSetup.address,
+				CoreKey:     &coreSetup.token,
+			}
+
+			// Make Mongo reject every new session
+			setSessionValidator(bson.M{"never": true})
+
+			_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+			require.Error(t, err)
+
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
+			assert.Contains(t, string(body), "session")
+
+			// The failed setup leaves nothing on either server, so it can run again
+			assertRemoteCount(setup, 0)
+			assertRemoteCount(coreSetup, 0)
+			setSessionValidator(bson.M{})
+
+			params.Username = "other-admin"
+			_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+			require.NoError(t, err)
+
+			users, err := usermodel.GetAllUsers(setup.ctx)
+			require.NoError(t, err)
+			require.Len(t, users, 1)
+			assert.Equal(t, params.Username, users[0].Username)
+
+			assertRemoteCount(setup, remoteCount)
+			assertRemoteCount(coreSetup, remoteCount)
 		})
 	}
 }
