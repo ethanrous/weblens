@@ -319,9 +319,10 @@ async function doDownload() {
 
     downloadTaskID.value = downloadInfo.zipTaskID
     await downloadInfo.downloadPromise.finally(() => {
-        menuStore.setMenuOpen(false)
         downloadTaskID.value = undefined
     })
+
+    menuStore.setMenuOpen(false)
 }
 
 watch([() => props.targetFile, () => props.selectedFiles], () => {

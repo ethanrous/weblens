@@ -36,6 +36,10 @@ func CreateZip(tsk *task.Task) {
 		return
 	}
 
+	tsk.SetCleanup(func(_ *task.Task) {
+		ctx.Notify(tsk.Ctx, notify.NewTaskExitNotification(tsk))
+	})
+
 	zipMeta := tsk.GetMeta().(job.ZipMeta)
 
 	if len(zipMeta.Files) == 0 {
@@ -91,9 +95,6 @@ func CreateZip(tsk *task.Task) {
 	zipFile, err := ctx.FileService.GetZip(ctx, zipName)
 	if err == nil {
 		tsk.SetResult(task.Result{"takeoutID": zipFile.ID(), "filename": filename})
-		// Let any client subscribers know we are done
-		notif := notify.NewTaskNotification(tsk, websocket.ZipCompleteEvent, tsk.GetResults())
-		ctx.Notify(ctx, notif)
 		tsk.Success()
 
 		return
@@ -193,9 +194,6 @@ func CreateZip(tsk *task.Task) {
 		case err := <-archiveErr:
 			tsk.ReqNoErr(err)
 
-			// Clients subscribe after the first update, so completion waits for the next tick.
-			<-ticker.C
-
 			archiving = false
 		case <-ticker.C:
 		}
@@ -216,9 +214,6 @@ func CreateZip(tsk *task.Task) {
 		"completedFiles": totalFiles,
 		"bytesSoFar":     bytesTotal,
 	})
-
-	notif = notify.NewTaskNotification(tsk, websocket.ZipCompleteEvent, tsk.GetResults())
-	ctx.Notify(ctx, notif)
 
 	tsk.Success()
 }

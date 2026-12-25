@@ -182,8 +182,8 @@ export async function downloadManyFiles(
 
         return {
             taskID: taskID,
-            takeoutInfo: new Promise<TakeoutInfo>((resolve) => {
-                useTasksStore().setTaskPromise({ resolve, taskID })
+            takeoutInfo: new Promise<TakeoutInfo>((resolve, reject) => {
+                useTasksStore().setTaskPromise({ resolve, reject, taskID })
             }),
         }
     } else if (res.status === 200) {

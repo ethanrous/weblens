@@ -5,6 +5,7 @@ import { useReconnectListener } from '~/composables/useReconnectListener'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TaskPromiseParams<T = any> = {
     resolve: (ti: T) => void
+    reject: (reason: Error) => void
     taskID: string
 }
 
@@ -44,6 +45,17 @@ export const useTasksStore = defineStore('tasks', () => {
         triggerRef(tasks)
     }
 
+    // Stops listening for the task, and passes its promise to settle, if there is one.
+    function endTask(taskID: string, settle: (promise: TaskPromiseParams) => void) {
+        useReconnectListener().removeTaskSub(taskID)
+
+        const taskProm = taskPromises.value.get(taskID)
+        if (taskProm) {
+            settle(taskProm)
+            removeTaskPromise(taskID)
+        }
+    }
+
     function setTaskComplete<T>(taskID: string, content: T) {
         if (tasks.value && tasks.value.has(taskID)) {
             const task = tasks.value.get(taskID)!
@@ -53,19 +65,11 @@ export const useTasksStore = defineStore('tasks', () => {
             triggerRef(tasks)
         }
 
-        const taskProm = taskPromises.value.get(taskID)
-        if (taskProm) {
-            taskProm.resolve(content)
-
-            // Remove the promise from the map
-            taskPromises.value.delete(taskID)
-        }
-
-        useReconnectListener().removeTaskSub(taskID)
+        endTask(taskID, (promise) => promise.resolve(content))
     }
 
     function cancelTask(taskID: string) {
-        useReconnectListener().removeTaskSub(taskID)
+        endTask(taskID, (promise) => promise.reject(new Error('Task canceled')))
 
         if (!tasks.value || !tasks.value.has(taskID)) return
 
@@ -77,7 +81,7 @@ export const useTasksStore = defineStore('tasks', () => {
     }
 
     function failTask(taskID: string, opts?: { tasksFailed?: number }) {
-        useReconnectListener().removeTaskSub(taskID)
+        endTask(taskID, (promise) => promise.reject(new Error('Task failed')))
 
         if (!tasks.value || !tasks.value.has(taskID)) {
             console.warn('Tried to fail a task that does not exist:', taskID)

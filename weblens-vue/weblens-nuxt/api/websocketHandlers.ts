@@ -111,6 +111,12 @@ export function handleWebsocketMessage(msg: WsMessage) {
             break
         }
 
+        case WsEvent.TaskCompleteEvent: {
+            useTasksStore().setTaskComplete(msg.subscribeKey, msg.content)
+
+            break
+        }
+
         case WsEvent.TaskCanceledEvent: {
             useTasksStore().cancelTask(msg.subscribeKey)
 
@@ -167,14 +173,6 @@ export function handleWebsocketMessage(msg: WsMessage) {
                 speedBytes: msg.content.speedBytes,
                 totalFiles: msg.content.totalFiles,
             })
-
-            break
-        }
-
-        case WsEvent.ZipCompleteEvent: {
-            if (msg.content) {
-                useTasksStore().setTaskComplete(msg.subscribeKey, msg.content)
-            }
 
             break
         }

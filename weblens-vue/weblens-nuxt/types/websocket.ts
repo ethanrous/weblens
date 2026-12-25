@@ -50,7 +50,6 @@ export enum WsEvent {
     TaskCreatedEvent = 'taskCreated',
     TaskFailedEvent = 'taskFailure',
     WeblensLoadedEvent = 'weblensLoaded',
-    ZipCompleteEvent = 'zipComplete',
     ZipProgressEvent = 'createZipProgress',
 }
 

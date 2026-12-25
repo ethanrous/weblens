@@ -214,8 +214,9 @@ async function download() {
             downloadTaskID.value = downloadInfo.zipTaskID
         }
 
-        await downloadInfo.downloadPromise
-        downloadTaskID.value = null
+        await downloadInfo.downloadPromise.finally(() => {
+            downloadTaskID.value = null
+        })
     }
 }
 </script>
