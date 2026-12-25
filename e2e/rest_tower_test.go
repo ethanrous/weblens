@@ -184,7 +184,7 @@ func TestGetRunningTasks(t *testing.T) {
 		requireCancel(t, conn, tsk)
 	})
 
-	t.Run("a user can only reach tasks they started or that scan files they can see", func(t *testing.T) {
+	t.Run("a user can only reach tasks they started or that scan their files", func(t *testing.T) {
 		autoActivate := true
 		_, err := client.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
 			Username: "scanner", Password: "TestPass123", FullName: "Scanner", AutoActivate: &autoActivate,
@@ -196,9 +196,6 @@ func TestGetRunningTasks(t *testing.T) {
 
 		encodedToken := base64.StdEncoding.EncodeToString(token.Token[:])
 		conn, scannerClient := connect(t, encodedToken), getAPIClientFromConfig(coreSetup.cnf, encodedToken)
-
-		ctx.TaskService.RegisterJob(job.ScanDirectoryTask, blockingJob)
-		ctx.TaskService.RegisterJob(job.CreateZipTask, blockingJob)
 
 		scan := func(folderID string) *task.Task {
 			folder, err := ctx.FileService.GetFileByID(ctx, folderID)
@@ -216,6 +213,14 @@ func TestGetRunningTasks(t *testing.T) {
 
 			return user.GetHomeID(), scan(user.GetHomeID())
 		}
+
+		// A client that subscribes after the end of a scan gets these results
+		_, endedScan := scanHome(scannerClient)
+		endedScan.Wait()
+		assert.Contains(t, endedScan.GetResults(), "runtime")
+
+		ctx.TaskService.RegisterJob(job.ScanDirectoryTask, blockingJob)
+		ctx.TaskService.RegisterJob(job.CreateZipTask, blockingJob)
 
 		adminHomeID, adminTask := scanHome(client)
 

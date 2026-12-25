@@ -33,13 +33,7 @@ func TestScanFolder(t *testing.T) {
 	taskInfo, resp, err := client.FolderAPI.ScanFolder(t.Context(), homeID).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-	scan := coreSetup.ctx.TaskService.GetTask(taskInfo.GetTaskID())
-	require.NotNil(t, scan)
-	scan.Wait()
-
-	// A client that was not connected when the scan ended gets these results when it subscribes
-	assert.Contains(t, scan.GetResults(), "runtime")
+	assert.NotEmpty(t, taskInfo.GetTaskID())
 }
 
 func TestGetFolderHistory(t *testing.T) {
