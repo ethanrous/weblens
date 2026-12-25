@@ -364,6 +364,11 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	shareID := createdShare.GetShareID()
 	require.NotEmpty(t, shareID)
 
+	// A share does not give access to the history
+	_, resp, err := accessorClient.FolderAPI.GetFolderHistory(t.Context(), folder.GetId()).ShareID(shareID).Execute()
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
+
 	// An accessor without view permission cannot see the files through a tag
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "accessor").Request(openapi.PermissionsParams{
 		CanView: openapi.PtrBool(false),

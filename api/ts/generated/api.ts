@@ -2445,13 +2445,14 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
             };
         },
         /**
-         * 
+         * Only the owner of the folder and admins can see its history. A share does not give access to it.
          * @summary Get actions of a folder at a given time
          * @param {string} fileID File ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFolderHistory: async (fileID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFolderHistory: async (fileID: string, shareID?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'fileID' is not null or undefined
             assertParamExists('getFolderHistory', 'fileID', fileID)
             const localVarPath = `/files/{fileID}/history`
@@ -2466,6 +2467,10 @@ export const FolderApiAxiosParamCreator = function (configuration?: Configuratio
             const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (shareID !== undefined) {
+                localVarQueryParameter['shareID'] = shareID;
+            }
 
             localVarHeaderParameter['Accept'] = '*/*';
 
@@ -2636,14 +2641,15 @@ export const FolderApiFp = function(configuration?: Configuration) {
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * 
+         * Only the owner of the folder and admins can see its history. A share does not give access to it.
          * @summary Get actions of a folder at a given time
          * @param {string} fileID File ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFolderHistory(fileID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFolderHistory(fileID, options);
+        async getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<FileActionInfo>>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFolderHistory(fileID, shareID, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['FolderApi.getFolderHistory']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -2725,14 +2731,15 @@ export const FolderApiFactory = function (configuration?: Configuration, basePat
             return localVarFp.getFolder(folderID, shareID, timestamp, sortProp, sortOrder, options).then((request) => request(axios, basePath));
         },
         /**
-         * 
+         * Only the owner of the folder and admins can see its history. A share does not give access to it.
          * @summary Get actions of a folder at a given time
          * @param {string} fileID File ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFolderHistory(fileID: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>> {
-            return localVarFp.getFolderHistory(fileID, options).then((request) => request(axios, basePath));
+        getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<FileActionInfo>> {
+            return localVarFp.getFolderHistory(fileID, shareID, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -2802,14 +2809,15 @@ export class FolderApi extends BaseAPI {
     }
 
     /**
-     * 
+     * Only the owner of the folder and admins can see its history. A share does not give access to it.
      * @summary Get actions of a folder at a given time
      * @param {string} fileID File ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public getFolderHistory(fileID: string, options?: RawAxiosRequestConfig) {
-        return FolderApiFp(this.configuration).getFolderHistory(fileID, options).then((request) => request(this.axios, this.basePath));
+    public getFolderHistory(fileID: string, shareID?: string, options?: RawAxiosRequestConfig) {
+        return FolderApiFp(this.configuration).getFolderHistory(fileID, shareID, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

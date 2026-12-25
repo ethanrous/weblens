@@ -130,6 +130,7 @@ No authorization required
 # **getFolderHistory**
 > Array<FileActionInfo> getFolderHistory()
 
+Only the owner of the folder and admins can see its history. A share does not give access to it.
 
 ### Example
 
@@ -143,9 +144,11 @@ const configuration = new Configuration();
 const apiInstance = new FolderApi(configuration);
 
 let fileID: string; //File ID (default to undefined)
+let shareID: string; //Share ID (optional) (default to undefined)
 
 const { status, data } = await apiInstance.getFolderHistory(
-    fileID
+    fileID,
+    shareID
 );
 ```
 
@@ -154,6 +157,7 @@ const { status, data } = await apiInstance.getFolderHistory(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **fileID** | [**string**] | File ID | defaults to undefined|
+| **shareID** | [**string**] | Share ID | (optional) defaults to undefined|
 
 
 ### Return type
@@ -175,6 +179,7 @@ No authorization required
 |-------------|-------------|------------------|
 |**200** | File actions |  -  |
 |**400** | Bad Request |  -  |
+|**403** | Forbidden |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

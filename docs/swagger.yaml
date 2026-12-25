@@ -1017,12 +1017,18 @@ paths:
       - Files
   /files/{fileID}/history:
     get:
+      description: Only the owner of the folder and admins can see its history. A
+        share does not give access to it.
       operationId: GetFolderHistory
       parameters:
       - description: File ID
         in: path
         name: fileID
         required: true
+        type: string
+      - description: Share ID
+        in: query
+        name: shareID
         type: string
       responses:
         "200":
@@ -1033,6 +1039,8 @@ paths:
             type: array
         "400":
           description: Bad Request
+        "403":
+          description: Forbidden
         "500":
           description: Internal Server Error
       security:

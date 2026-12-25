@@ -157,9 +157,11 @@ No authorization required
 
 ## GetFolderHistory
 
-> []FileActionInfo GetFolderHistory(ctx, fileID).Execute()
+> []FileActionInfo GetFolderHistory(ctx, fileID).ShareID(shareID).Execute()
 
 Get actions of a folder at a given time
+
+
 
 ### Example
 
@@ -175,10 +177,11 @@ import (
 
 func main() {
 	fileID := "fileID_example" // string | File ID
+	shareID := "shareID_example" // string | Share ID (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.FolderAPI.GetFolderHistory(context.Background(), fileID).Execute()
+	resp, r, err := apiClient.FolderAPI.GetFolderHistory(context.Background(), fileID).ShareID(shareID).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `FolderAPI.GetFolderHistory``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -204,6 +207,7 @@ Other parameters are passed through a pointer to a apiGetFolderHistoryRequest st
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **shareID** | **string** | Share ID | 
 
 ### Return type
 
