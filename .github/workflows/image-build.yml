@@ -21,6 +21,10 @@ permissions:
   contents: read
   packages: write
 
+# A release build has its own group, so a push to main never replaces it in the queue.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.build_tag || github.ref }}
+
 jobs:
   compute-tag:
     runs-on: ubuntu-latest
