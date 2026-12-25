@@ -82,8 +82,8 @@ type WorkerPool struct {
 	// The schedulerNotifier is used to wake up the task scheduler when new tasks are added to the taskQueue.
 	schedulerNotifier chan struct{}
 
-	maxWorkers     atomic.Int64 // Max allowed worker count
-	currentWorkers atomic.Int64 // Current total of workers on the pool
+	baseWorkers    int          // Count of workers that run for the lifetime of the pool
+	currentWorkers atomic.Int64 // Current total of workers on the pool, with replacements
 
 	lifetimeQueuedCount atomic.Int64 // Total count of tasks that have been queued on this worker pool since it was created
 }
@@ -107,9 +107,9 @@ func NewWorkerPool(initWorkers int) *WorkerPool {
 		schedulerNotifier: make(chan struct{}, 1),
 
 		hitStream: make(hitChannel, initWorkers*2),
-	}
 
-	newWp.maxWorkers.Store(int64(initWorkers))
+		baseWorkers: initWorkers,
+	}
 
 	return newWp
 }
@@ -140,13 +140,13 @@ func (wp *WorkerPool) NewTaskPool(replace bool, createdBy *Task) (*Pool, error) 
 	}
 
 	if replace {
-		// We want to use the same context as the worker pool, but we need a cancelable context for when the task pool is closed
 		ctx, cancel := context.WithCancel(wp.ctx)
 
+		tp.endQueueThread = cancel
+		// A canceled pool closes without SignalAllQueued.
 		tp.AddCleanup(func(_ *Pool) { cancel() })
-		wp.addReplacementWorker(ctx)
 
-		tp.hasQueueThread = true
+		wp.execWorker(ctx)
 	}
 
 	wp.taskPoolMu.Lock()
@@ -369,11 +369,8 @@ func (wp *WorkerPool) Run(ctx context.Context) {
 	// Spawn the status printer
 	// go wp.statusReporter(ctx)
 
-	for range wp.maxWorkers.Load() {
-		// These are the base, 'omnipresent' threads for this pool,
-		// so they are NOT replacement workers. See wp.execWorker
-		// for more info
-		wp.execWorker(ctx, false)
+	for range wp.baseWorkers {
+		wp.execWorker(ctx)
 	}
 }
 
@@ -472,13 +469,11 @@ func spawn(ctx context.Context, fn func()) {
 	}()
 }
 
-// execWorker is the "main" function for a worker. It spawns a worker and loops over the task channel
-// to pick up and execute tasks.
+// execWorker starts a worker that executes tasks from the task stream until workerCtx is done.
 //
-// `isReplacement` specifies if the worker is a temporary replacement for another
-// task that is parking for a long time. Replacement workers behave slightly
-// differently in attempt to minimize parked time of the other task.
-func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) {
+// A task that waits for other tasks starts a replacement worker, and cancels its context when it wakes up.
+// Nothing else stops a replacement, so waiting tasks cannot take up every worker.
+func (wp *WorkerPool) execWorker(workerCtx context.Context) {
 	workerID := wp.currentWorkers.Add(1) - 1
 
 	spawn(workerCtx, func() {
@@ -511,7 +506,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 						// Task was canceled, do not run it
 						wlog.FromContext(t.Ctx).Trace().Msgf("Task was canceled before execution, skipping")
 
-						if canContinue := wp.completeTask(t, workerID, isReplacement); !canContinue {
+						if canContinue := wp.completeTask(t, workerID); !canContinue {
 							return
 						}
 
@@ -564,7 +559,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 						t.Success("closed by worker pool")
 					}
 
-					if canContinue := wp.completeTask(t, workerID, isReplacement); !canContinue {
+					if canContinue := wp.completeTask(t, workerID); !canContinue {
 						return
 					}
 				}
@@ -578,7 +573,7 @@ func (wp *WorkerPool) execWorker(workerCtx context.Context, isReplacement bool) 
 // because its context was already canceled while queued (see taskScheduler and
 // execWorker). Task.Cancel() may have already marked the task Exited before
 // this runs, so nothing here may assume the task is still un-exited.
-func (wp *WorkerPool) completeTask(t *Task, workerID int64, isReplacement bool) (canContinue bool) {
+func (wp *WorkerPool) completeTask(t *Task, workerID int64) (canContinue bool) {
 	result := t.GetResults()
 	t.updateMu.Lock()
 	result["task_id"] = t.taskID
@@ -607,79 +602,26 @@ func (wp *WorkerPool) completeTask(t *Task, workerID int64, isReplacement bool) 
 	// worker pool shutdown, if one was registered.
 	t.releaseShutdownLink()
 
-	// Potentially find the task pool that houses this task pool. All child
-	// task pools report their status to the root task pool as well.
-	// Do not use any global pool as the root
-	rootTaskPool := t.taskPool.GetRootPool()
+	directParent := t.GetTaskPool()
 
-	if t.exitStatus.Load() == TaskError && !rootTaskPool.IsGlobal() {
-		rootTaskPool.AddError(t)
+	// A waiter reads the errors as soon as the completed count is up to date, so add the error first.
+	if t.exitStatus.Load() == TaskError && !directParent.IsGlobal() {
+		directParent.AddError(t)
 	}
 
-	// Update parent task pools about completed task
-	directParent := t.GetTaskPool()
 	directParent.IncCompletedTasks(1)
 
 	// Run cleanup routines for the task
 	wp.cleanupTask(t, workerID)
 
-	if directParent.IsRoot() {
-		// Updating the number of workers and then checking it's value is dangerous
-		// to do concurrently. Specifically, the waiterGate lock on the queue will,
-		// very rarely, attempt to unlock twice if two tasks finish at the same time.
-		// So we must treat this whole area as a critical section
-		directParent.LockExit()
-
-		// Set values and notifications now that task has completed. Returns
-		// a bool that specifies if this thread should continue and grab another
-		// task, or if it should exit
-		canContinue = directParent.HandleTaskExit(isReplacement)
-
-		directParent.UnlockExit()
-	} else {
-		rootTaskPool.IncCompletedTasks(1)
-
-		// Must hold both locks (and must acquire root lock first) to enter a dual-update.
-		// Any other ordering will result in race conditions or deadlocks
-		rootTaskPool.LockExit()
-
-		directParent.LockExit()
-		uncompletedTasks := directParent.GetTotalTaskCount() - directParent.GetCompletedTaskCount()
-		wlog.FromContext(wp.ctx).Debug().Msgf(
-			"Uncompleted tasks on tp created by %s: %d",
-			directParent.CreatedInTask().ID(), uncompletedTasks-1,
-		)
-
-		canContinue = directParent.HandleTaskExit(isReplacement)
-
-		// We *should* get the same canContinue value from here, so we do not
-		// check it a second time. If we *don't* get the same value, we can safely ignore it
-		rootTaskPool.HandleTaskExit(isReplacement)
-
-		directParent.UnlockExit()
-		rootTaskPool.UnlockExit()
+	// Only one exit lock is held at a time, so nested pools cannot block each other.
+	for pool := directParent; pool != nil; pool = pool.parentTaskPool {
+		pool.LockExit()
+		canContinue = pool.HandleTaskExit()
+		pool.UnlockExit()
 	}
 
 	return canContinue
-}
-
-/*
-We can create "replacement" workers as to not create a deadlock.
-e.g. all n `wp.maxWorkers` are "scan_directory" tasks parked and waiting
-for their "scan_file" children tasks to complete, but never will since
-all worker threads are taken up by blocked tasks.
-
-Replacement workers exit, typically, once the main thread has woken up and shrunk the
-worker pool back down.
-*/
-func (wp *WorkerPool) addReplacementWorker(ctx context.Context) {
-	wp.maxWorkers.Add(1)
-
-	wp.execWorker(ctx, true)
-}
-
-func (wp *WorkerPool) removeWorker() {
-	wp.maxWorkers.Add(-1)
 }
 
 func (wp *WorkerPool) newTaskPoolInternal() *Pool {
@@ -785,9 +727,9 @@ func (wp *WorkerPool) taskScheduler(ctx context.Context) {
 						t.Cancel()
 					}
 
-					// The scheduler is not a worker, so there is no workerID/replacement
-					// context; canContinue is meaningless here and ignored.
-					wp.completeTask(t, -1, false)
+					// The scheduler is not a worker, so there is no workerID,
+					// and canContinue is meaningless here and ignored.
+					wp.completeTask(t, -1)
 
 					wp.taskQueueMu.Lock()
 

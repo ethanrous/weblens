@@ -213,7 +213,7 @@ func IndexDirectory(t *task.Task) {
 
 	// Let any client subscribers know we are done
 	result := GetScanResult(t)
-	notif := notify.NewPoolNotification(pool.GetRootPool(), websocket.DirectoryIndexCompleteEvent, result)
+	notif := notify.NewPoolNotification(pool, websocket.DirectoryIndexCompleteEvent, result)
 	ctx.Notify(ctx, notif)
 
 	t.Log().Debug().Func(func(e *zerolog.Event) { e.Msgf("Finished directory scan for %s", meta.File.GetPortablePath()) })
