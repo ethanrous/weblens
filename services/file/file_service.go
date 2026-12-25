@@ -1092,7 +1092,7 @@ func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_m
 	if !pastFile.IsDir() {
 		contentID := pastFile.GetContentID()
 
-		// No content is kept of an empty file, but another program can have filled the live one.
+		// An empty file has no kept content, but its live file can have content that was written outside of Weblens.
 		wasEmpty := pastFile.Size() == 0 && file_model.IsEmptyContentID(contentID)
 		if wasEmpty {
 			contentID = ""

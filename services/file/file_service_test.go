@@ -1976,7 +1976,7 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 
 			time.Sleep(10 * time.Millisecond)
 
-			// Either a new file takes the name of the past one, or another program writes to it
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
 			if test.deleted {
 				require.NoError(t, fs.DeleteFiles(ctx, file))
 
