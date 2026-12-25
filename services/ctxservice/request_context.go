@@ -74,7 +74,7 @@ func (c RequestContext) Value(key any) any {
 	}
 
 	if key == context_mod.RequestDoerKey {
-		return c.Doer()
+		return c.Doer().GetUsername()
 	}
 
 	if v := c.AppContext.Value(key); v != nil {
@@ -404,7 +404,6 @@ func TimestampFromCtx(ctx RequestContext) (time.Time, bool, error) {
 // WithRequester sets the requesting user in the RequestContext.
 func (c RequestContext) WithRequester(u *user_model.User) RequestContext {
 	c.Requester = u
-	c.WithValue(context_mod.RequestDoerKey, u.GetUsername())
 
 	if u != nil && u.Username != "" && u.Username != user_model.PublicUserName {
 		c.IsLoggedIn = true
@@ -423,7 +422,7 @@ func (c RequestContext) WithFile(f *file_model.WeblensFileImpl) RequestContext {
 	return c
 }
 
-// Doer returns the username of the requester, or a default unknown user if not set.
+// Doer returns the requester, or a default unknown user if not set.
 func (c RequestContext) Doer() *user_model.User {
 	if c.Requester != nil {
 		return c.Requester
