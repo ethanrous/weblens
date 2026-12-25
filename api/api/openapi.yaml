@@ -2173,6 +2173,9 @@ paths:
         "404":
           content: {}
           description: Not Found
+        "409":
+          content: {}
+          description: Conflict
         "500":
           content: {}
           description: Internal Server Error

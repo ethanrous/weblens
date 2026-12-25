@@ -1218,6 +1218,7 @@ func NewUploadTask(ctx context_service.RequestContext) {
 //	@Success	201			{object}	wlstructs.FileIDArrayInfo	"FileIds"
 //	@Failure	401
 //	@Failure	404
+//	@Failure	409
 //	@Failure	500
 //	@Router		/upload/{uploadID} [post]
 func NewFileUpload(ctx context_service.RequestContext) {
