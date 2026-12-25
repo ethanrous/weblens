@@ -762,23 +762,6 @@ func TestFileService_RecursiveEnsureChildrenLoaded_Integration(t *testing.T) {
 		require.NoError(t, LoadFilesRecursively(appCtx.WithValue(doFileCreationContextKey{}, true), folder))
 		assert.Len(t, sub3.GetChildren(), 1)
 	})
-
-	t.Run("returns error for non-directory", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "notfolder.txt", []byte("content"))
-
-		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file_model.ErrDirectoryRequired)
-	})
 }
 
 func TestFileService_MoveFiles_EmptyList(t *testing.T) {
@@ -1673,25 +1656,6 @@ func TestFileService_GetFileByID_RootFile(t *testing.T) {
 		root, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
 		require.NoError(t, err)
 		assert.NotNil(t, root)
-	})
-}
-
-func TestFileService_RecursiveEnsureChildrenLoaded_NonDirectory(t *testing.T) {
-	t.Run("returns error for non-directory", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "notfolder.txt", []byte("content"))
-
-		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, file_model.ErrDirectoryRequired)
 	})
 }
 

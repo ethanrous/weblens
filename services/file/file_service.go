@@ -539,11 +539,9 @@ func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensF
 	}
 
 	// Only children in memory get a history entry
-	if file.IsDir() {
-		err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
-		if err != nil {
-			return err
-		}
+	err = fs.RecursiveEnsureChildrenLoaded(ctx, file)
+	if err != nil {
+		return err
 	}
 
 	oldPath := file.GetPortablePath()
@@ -603,26 +601,17 @@ func (fs *ServiceImpl) GetChildren(ctx context.Context, folder *file_model.Weble
 	return folder.GetChildren(), nil
 }
 
-// RecursiveEnsureChildrenLoaded ensures all children are loaded for a directory and all its subdirectories.
-func (fs *ServiceImpl) RecursiveEnsureChildrenLoaded(ctx context.Context, folder *file_model.WeblensFileImpl) error {
-	if !folder.IsDir() {
-		return wlerrors.WithStack(file_model.ErrDirectoryRequired)
-	}
-
-	err := folder.RecursiveMap(func(wfi *file_model.WeblensFileImpl) error {
-		if wfi.IsDir() {
-			_, err := fs.GetChildren(ctx, wfi)
-
-			return err
+// RecursiveEnsureChildrenLoaded loads everything below a directory. A regular file has nothing to load.
+func (fs *ServiceImpl) RecursiveEnsureChildrenLoaded(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	return file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		if !f.IsDir() {
+			return nil
 		}
 
-		return nil
-	})
-	if err != nil {
-		return err
-	}
+		_, err := fs.GetChildren(ctx, f)
 
-	return nil
+		return err
+	})
 }
 
 // InitBackupDirectory returns the folder that holds the files of a core, and creates it and its restore folder if they are missing.

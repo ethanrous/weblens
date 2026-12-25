@@ -9,6 +9,7 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/modules/option"
+	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -51,24 +52,18 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 	}
 
 	// The newest action on a path decides if a file is there. A file that is moved or deleted leaves its origin path.
-	lastActions := make(map[wlfs.Filepath]*history.FileAction)
+	newerPaths := set.New[wlfs.Filepath]()
+	childActions := []*history.FileAction{}
 
 	for i := range actions {
 		action := &actions[i]
+		destPath := action.GetRelevantPath()
 
-		for _, actionPath := range []wlfs.Filepath{action.GetRelevantPath(), action.GetOriginPath()} {
-			if _, ok := lastActions[actionPath]; !ok {
-				lastActions[actionPath] = action
-			}
-		}
-	}
-
-	childActions := []*history.FileAction{}
-
-	for actionPath, action := range lastActions {
-		if destPath := action.GetRelevantPath(); actionPath == destPath && destPath.Dir() == path {
+		if destPath.Dir() == path && !newerPaths.Has(destPath) {
 			childActions = append(childActions, action)
 		}
+
+		newerPaths.Add(destPath, action.GetOriginPath())
 	}
 
 	childActions, err = history.FillContent(ctx, childActions...)

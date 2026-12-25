@@ -14,6 +14,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -429,14 +430,7 @@ func FillContent(ctx context.Context, actions ...*FileAction) ([]*FileAction, er
 		return action.ContentID == "" && !action.GetRelevantPath().IsDir()
 	}
 
-	fileIDs := []string{}
-
-	for _, action := range actions {
-		if incomplete(action) {
-			fileIDs = append(fileIDs, action.FileID)
-		}
-	}
-
+	fileIDs := wlslices.FilterMap(actions, func(action *FileAction) (string, bool) { return action.FileID, incomplete(action) })
 	if len(fileIDs) == 0 {
 		return actions, nil
 	}
