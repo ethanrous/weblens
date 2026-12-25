@@ -364,6 +364,32 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	shareID := createdShare.GetShareID()
 	require.NotEmpty(t, shareID)
 
+	// An accessor without view permission cannot see the files through a tag
+	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "accessor").Request(openapi.PermissionsParams{
+		CanView: openapi.PtrBool(false),
+	}).Execute()
+	require.NoError(t, err)
+
+	nested, _, err := adminClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+		ParentFolderID: folder.GetId(),
+		NewFolderName:  "nested",
+	}).Execute()
+	require.NoError(t, err)
+
+	tag, _, err := accessorClient.TagsAPI.CreateTag(t.Context()).Request(openapi.FileCreateTagParams{
+		Name: openapi.PtrString("tag"), Color: openapi.PtrString("#ff0000"),
+	}).Execute()
+	require.NoError(t, err)
+
+	_, err = accessorClient.TagsAPI.AddFilesToTag(t.Context(), tag.GetId()).Request(openapi.FileFileIDsParams{
+		FileIDs: []string{nested.GetId()},
+	}).Execute()
+	require.NoError(t, err)
+
+	taggedFiles, _, err := accessorClient.TagsAPI.GetFilesByTag(t.Context(), tag.GetId()).ShareID(shareID).Execute()
+	require.NoError(t, err)
+	assert.Empty(t, taggedFiles.GetFiles())
+
 	// Admin (owner) should be able to get the share
 	shareInfo, resp, err := adminClient.ShareAPI.GetFileShare(t.Context(), shareID).Execute()
 	require.NoError(t, err)

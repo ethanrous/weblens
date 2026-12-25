@@ -2283,6 +2283,10 @@ paths:
         name: tagID
         required: true
         type: string
+      - description: Share ID
+        in: query
+        name: shareID
+        type: string
       produces:
       - application/json
       responses:

@@ -3666,10 +3666,11 @@ var TagsApiAxiosParamCreator = function(configuration) {
      * 
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag: async (tagID, options = {}) => {
+    getFilesByTag: async (tagID, shareID, options = {}) => {
       assertParamExists("getFilesByTag", "tagID", tagID);
       const localVarPath = `/tags/{tagID}/files`.replace(`{${"tagID"}}`, encodeURIComponent(String(tagID)));
       const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -3680,6 +3681,9 @@ var TagsApiAxiosParamCreator = function(configuration) {
       const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
       const localVarHeaderParameter = {};
       const localVarQueryParameter = {};
+      if (shareID !== void 0) {
+        localVarQueryParameter["shareID"] = shareID;
+      }
       localVarHeaderParameter["Accept"] = "application/json";
       setSearchParams(localVarUrlObj, localVarQueryParameter);
       let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
@@ -3880,12 +3884,13 @@ var TagsApiFp = function(configuration) {
      * 
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    async getFilesByTag(tagID, options) {
+    async getFilesByTag(tagID, shareID, options) {
       var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.getFilesByTag(tagID, options);
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getFilesByTag(tagID, shareID, options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TagsApi.getFilesByTag"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -4001,11 +4006,12 @@ var TagsApiFactory = function(configuration, basePath, axios) {
      * 
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getFilesByTag(tagID, options) {
-      return localVarFp.getFilesByTag(tagID, options).then((request) => request(axios, basePath));
+    getFilesByTag(tagID, shareID, options) {
+      return localVarFp.getFilesByTag(tagID, shareID, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -4096,11 +4102,12 @@ var TagsApi = class extends BaseAPI {
    * 
    * @summary Get all files in a tag
    * @param {string} tagID Tag ID
+   * @param {string} [shareID] Share ID
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */
-  getFilesByTag(tagID, options) {
-    return TagsApiFp(this.configuration).getFilesByTag(tagID, options).then((request) => request(this.axios, this.basePath));
+  getFilesByTag(tagID, shareID, options) {
+    return TagsApiFp(this.configuration).getFilesByTag(tagID, shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 

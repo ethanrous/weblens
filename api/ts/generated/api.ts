@@ -4507,10 +4507,11 @@ export const TagsApiAxiosParamCreator = function (configuration?: Configuration)
          * 
          * @summary Get all files in a tag
          * @param {string} tagID Tag ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFilesByTag: async (tagID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getFilesByTag: async (tagID: string, shareID?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'tagID' is not null or undefined
             assertParamExists('getFilesByTag', 'tagID', tagID)
             const localVarPath = `/tags/{tagID}/files`
@@ -4525,6 +4526,10 @@ export const TagsApiAxiosParamCreator = function (configuration?: Configuration)
             const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (shareID !== undefined) {
+                localVarQueryParameter['shareID'] = shareID;
+            }
 
             localVarHeaderParameter['Accept'] = 'application/json';
 
@@ -4764,11 +4769,12 @@ export const TagsApiFp = function(configuration?: Configuration) {
          * 
          * @summary Get all files in a tag
          * @param {string} tagID Tag ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getFilesByTag(tagID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FilesInfo>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getFilesByTag(tagID, options);
+        async getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<FilesInfo>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getFilesByTag(tagID, shareID, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TagsApi.getFilesByTag']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -4883,11 +4889,12 @@ export const TagsApiFactory = function (configuration?: Configuration, basePath?
          * 
          * @summary Get all files in a tag
          * @param {string} tagID Tag ID
+         * @param {string} [shareID] Share ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getFilesByTag(tagID: string, options?: RawAxiosRequestConfig): AxiosPromise<FilesInfo> {
-            return localVarFp.getFilesByTag(tagID, options).then((request) => request(axios, basePath));
+        getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig): AxiosPromise<FilesInfo> {
+            return localVarFp.getFilesByTag(tagID, shareID, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -4985,11 +4992,12 @@ export class TagsApi extends BaseAPI {
      * 
      * @summary Get all files in a tag
      * @param {string} tagID Tag ID
+     * @param {string} [shareID] Share ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public getFilesByTag(tagID: string, options?: RawAxiosRequestConfig) {
-        return TagsApiFp(this.configuration).getFilesByTag(tagID, options).then((request) => request(this.axios, this.basePath));
+    public getFilesByTag(tagID: string, shareID?: string, options?: RawAxiosRequestConfig) {
+        return TagsApiFp(this.configuration).getFilesByTag(tagID, shareID, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
