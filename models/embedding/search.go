@@ -13,6 +13,9 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+// maxVectorCandidates is the largest numCandidates that $vectorSearch accepts. Its limit cannot exceed numCandidates.
+const maxVectorCandidates = 10_000
+
 // atlasSearchConfirmed is set true once $vectorSearch returns a non-empty result, confirming Atlas support.
 var atlasSearchConfirmed atomic.Bool
 
@@ -34,7 +37,7 @@ type Query struct {
 	SourceIDs []string
 	// Kind restricts results to a specific embedding kind. Zero value means no restriction.
 	Kind Kind
-	// Limit is the maximum number of results to return. If zero, defaults to 10.
+	// Limit is the maximum number of results to return, capped at maxVectorCandidates. If zero, defaults to 10.
 	Limit int
 }
 
@@ -45,7 +48,7 @@ func Search(ctx context.Context, q Query) ([]Hit, error) {
 		return nil, err
 	}
 
-	limit := q.Limit
+	limit := min(q.Limit, maxVectorCandidates)
 	if limit <= 0 {
 		limit = 10
 	}
@@ -56,7 +59,7 @@ func Search(ctx context.Context, q Query) ([]Hit, error) {
 		"index":         vectorIndexName,
 		"path":          "vector",
 		"queryVector":   q.Vector,
-		"numCandidates": limit * 10,
+		"numCandidates": min(limit*10, maxVectorCandidates),
 		"limit":         limit,
 	}
 

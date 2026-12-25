@@ -107,7 +107,7 @@ func TestSearch_ReturnsBestHitsInOrder(t *testing.T) {
 
 	ranked := []string{"first", "second", "third", "fourth", "fifth"}
 
-	for _, limit := range []int{2, 10} {
+	for _, limit := range []int{2, 10, 1_001, 10_001} {
 		hits, err := embedding.Search(ctx, embedding.Query{Vector: []float64{1, 0}, Limit: limit})
 		require.NoError(t, err)
 
