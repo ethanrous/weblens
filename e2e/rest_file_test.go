@@ -798,7 +798,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 
 	assert.NotContains(t, childNames, "evil.txt", "no file should have been created in admin home")
 
-	t.Run("chunks for foreign or finished files do not end the upload", func(t *testing.T) {
+	t.Run("another user, or chunks for foreign or finished files, do not affect the upload", func(t *testing.T) {
 		newFile := func(name string) openapi.NewFileParams {
 			return openapi.NewFileParams{
 				NewFileName:    openapi.PtrString(name),
@@ -806,6 +806,12 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 				FileSize:       openapi.PtrInt32(10),
 			}
 		}
+
+		_, resp, _ := adminClient.FilesAPI.AddFilesToUpload(t.Context(), uploadID).
+			Request(openapi.NewFilesParams{NewFiles: []openapi.NewFileParams{newFile("other.txt")}}).
+			Execute()
+		require.NotNil(t, resp)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 		filesInfo, _, err := attackerClient.FilesAPI.AddFilesToUpload(t.Context(), uploadID).
 			Request(openapi.NewFilesParams{NewFiles: []openapi.NewFileParams{newFile("first.txt"), newFile("second.txt")}}).
@@ -819,19 +825,21 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 		require.NoError(t, os.WriteFile(chunkPath, []byte("0123456789"), 0o600))
 
 		for _, c := range []struct {
+			client     *openapi.APIClient
 			fileID     string
 			wantStatus int
 		}{
-			{adminHomeID, http.StatusNotFound},
-			{fileIDs[0], http.StatusOK},
-			{fileIDs[0], http.StatusOK},
-			{fileIDs[1], http.StatusOK},
+			{attackerClient, adminHomeID, http.StatusNotFound},
+			{adminClient, fileIDs[0], http.StatusNotFound},
+			{attackerClient, fileIDs[0], http.StatusOK},
+			{attackerClient, fileIDs[0], http.StatusOK},
+			{attackerClient, fileIDs[1], http.StatusOK},
 		} {
 			// The generated client closes the chunk file.
 			chunk, err := os.Open(chunkPath)
 			require.NoError(t, err)
 
-			resp, _ := attackerClient.FilesAPI.UploadFileChunk(t.Context(), uploadID, c.fileID).
+			resp, _ := c.client.FilesAPI.UploadFileChunk(t.Context(), uploadID, c.fileID).
 				Chunk(chunk).
 				ContentRange("bytes=0-9/10").
 				Execute()
@@ -841,6 +849,10 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 
 		_, err = attackerClient.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
 		require.NoError(t, err)
+
+		resp, _ = adminClient.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
+		require.NotNil(t, resp)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 		_, exitStatus := coreSetup.ctx.TaskService.GetTask(uploadID).Status()
 		assert.Equal(t, task.TaskSuccess, exitStatus)
