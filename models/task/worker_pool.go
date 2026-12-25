@@ -272,11 +272,14 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 
 	ctx, cancel := context.WithCancelCause(ctx)
 
+	requester, _ := ctx.Value(context_mod.RequestDoerKey).(string)
+
 	t := &Task{
-		taskID:   taskID,
-		jobName:  jobName,
-		metadata: meta,
-		work:     job,
+		taskID:    taskID,
+		jobName:   jobName,
+		requester: requester,
+		metadata:  meta,
+		work:      job,
 
 		StartTime:  wlatomic.New(time.Time{}),
 		QueueTime:  wlatomic.New(time.Time{}),

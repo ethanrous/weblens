@@ -9,7 +9,9 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	session_model "github.com/ethanrous/weblens/models/session"
 	share_model "github.com/ethanrous/weblens/models/share"
+	task_model "github.com/ethanrous/weblens/models/task"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
+	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/services/auth"
 	"github.com/stretchr/testify/assert"
@@ -212,6 +214,23 @@ func TestCanUserAccessFile_SystemUser(t *testing.T) {
 	assert.True(t, perms.CanDownload)
 	assert.True(t, perms.CanEdit)
 	assert.True(t, perms.CanDelete)
+}
+
+func TestCanUserAccessTask_NoSignedInRequester(t *testing.T) {
+	ctx, cancel := task_model.NewTestContextWithCancel()
+	defer cancel()
+
+	pool := task_model.NewTestWorkerPool(1)
+	pool.Run(ctx)
+
+	for _, username := range []string{"", user_model.PublicUserName, user_model.UnknownUserName} {
+		jobName := "job-" + username
+		pool.RegisterJob(jobName, func(*task_model.Task) {})
+
+		tsk, err := pool.DispatchJob(context.WithValue(ctx, context_mod.RequestDoerKey, username), jobName, task_model.NewTestMetadata(jobName), nil)
+		require.NoError(t, err)
+		assert.False(t, auth.CanUserAccessTask(ctx, &user_model.User{Username: username}, tsk), "requester %q", username)
+	}
 }
 
 func TestCanUserModifyShare(t *testing.T) {

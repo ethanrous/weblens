@@ -43,6 +43,7 @@ type Task struct {
 
 	taskID     string
 	jobName    string
+	requester  string
 	queueState *wlatomic.AtomicValue[QueueState]
 
 	exitStatus *wlatomic.AtomicValue[ExitStatus] // "success", "error" or "canceled"
@@ -155,6 +156,11 @@ func (t *Task) JobName() string {
 	defer t.updateMu.RUnlock()
 
 	return t.jobName
+}
+
+// Requester returns the username from the request that dispatched the task, or an empty string if there was no request.
+func (t *Task) Requester() string {
+	return t.requester
 }
 
 // GetTaskPool returns the task pool this task belongs to.
