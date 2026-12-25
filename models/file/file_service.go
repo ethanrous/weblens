@@ -108,4 +108,7 @@ type Service interface {
 
 	// DeleteZips deletes zip files by ID
 	DeleteZips(ctx context.Context) error
+
+	// DeleteZipsWithPrefix deletes the finished zip files whose name starts with prefix
+	DeleteZipsWithPrefix(ctx context.Context, prefix string) error
 }

@@ -11,6 +11,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -47,7 +48,6 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	require.NoError(t, err)
 
 	sourceID := uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "a.txt", "alpha")
-	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "b.txt", "beta")
 
 	share, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
 		FileID: openapi.PtrString(folder.GetId()), Users: []string{"zipper"},
@@ -65,8 +65,11 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 		FileIDs: []string{folder.GetId()},
 	})
 
-	// runTakeout requests the takeout and waits for its zip task to end.
-	runTakeout := func() task.ExitStatus {
+	zipsDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file_model.ZipsDirPath)
+	require.NoError(t, err)
+
+	// runTakeout requests the takeout, waits for its zip task to end with the wanted status, and returns the task ID.
+	runTakeout := func(want task.ExitStatus) string {
 		info, _, err := createTakeout.Execute()
 		require.NoError(t, err)
 
@@ -74,8 +77,16 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 		tsk.Wait()
 
 		_, status := tsk.Status()
+		require.Equal(t, want, status)
 
-		return status
+		if want == task.TaskError {
+			// The task deletes its incomplete zip after Wait returns.
+			require.Eventually(t, func() bool {
+				return len(zipsDir.GetChildren()) == 0
+			}, 5*time.Second, 10*time.Millisecond, "a zip that failed must not stay available")
+		}
+
+		return tsk.ID()
 	}
 
 	source, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, sourceID)
@@ -83,15 +94,21 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	sourcePath := source.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Chmod(sourcePath, 0))
-	require.Equal(t, task.TaskError, runTakeout())
-	require.Eventually(t, func() bool {
-		_, err := coreSetup.ctx.FileService.GetZip(coreSetup.ctx, "zip-cascade-folder.zip")
-
-		return err != nil
-	}, 5*time.Second, 10*time.Millisecond, "a zip that failed must not stay available")
+	runTakeout(task.TaskError)
 
 	require.NoError(t, os.Chmod(sourcePath, 0o600))
-	require.Equal(t, task.TaskSuccess, runTakeout())
+	runTakeout(task.TaskSuccess)
+
+	// A zip from before a restart is on disk, but not in the file tree.
+	require.NoError(t, os.WriteFile(zipsDir.GetChildren()[0].GetPortablePath().ToAbsolute()+".old", nil, 0o600))
+
+	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "b.txt", "beta")
+
+	runTakeout(task.TaskSuccess)
+
+	zips, err := os.ReadDir(file_model.ZipsDirPath.ToAbsolute())
+	require.NoError(t, err)
+	assert.Len(t, zips, 1, "a new zip must replace the older zips of the same folder")
 
 	info, resp, err := createTakeout.Execute()
 	require.NoError(t, err)
@@ -104,8 +121,11 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 
-	_, err = zip.NewReader(strings.NewReader(content), int64(len(content)))
-	assert.NoError(t, err, "the downloaded zip must be complete")
+	zipReader, err := zip.NewReader(strings.NewReader(content), int64(len(content)))
+	require.NoError(t, err, "the downloaded zip must be complete")
+
+	_, err = zipReader.Open("zip-cascade-folder/b.txt")
+	assert.NoError(t, err, "the zip must contain files added after the last download")
 
 	// Revoke download permission; view remains so the user can still see the share.
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "zipper").Request(openapi.PermissionsParams{
