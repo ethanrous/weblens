@@ -2,6 +2,7 @@ package e2e_test
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -9,9 +10,14 @@ import (
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
 	history_model "github.com/ethanrous/weblens/models/history"
+	"github.com/ethanrous/weblens/models/job"
 	media_model "github.com/ethanrous/weblens/models/media"
+	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/services/notify"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,6 +40,68 @@ func TestScanFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.NotEmpty(t, taskInfo.GetTaskID())
+
+	coreSetup.ctx.TaskService.GetTask(taskInfo.GetTaskID()).Wait()
+
+	// A client hears nothing about the files of a scan after its cancel
+	home, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, homeID)
+	require.NoError(t, err)
+
+	folder, err := coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, home, "canceled-scan")
+	require.NoError(t, err)
+
+	photo, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "photo.jpg", []byte("photo"))
+	require.NoError(t, err)
+	photo.SetContentID("photo")
+
+	started, reported := make(chan struct{}), make(chan struct{})
+
+	coreSetup.ctx.TaskService.RegisterJob(job.IndexFileTask, func(tsk *task.Task) {
+		tsk.SetCleanup(func(*task.Task) { close(reported) })
+		close(started)
+
+		<-tsk.Ctx.Done()
+		tsk.Fail(tsk.Ctx.Err())
+	})
+
+	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+coreSetup.cnf.Port+"/api/v1/ws", http.Header{
+		"Authorization": {"Bearer " + coreSetup.token},
+	})
+	require.NoError(t, err)
+
+	defer conn.Close() //nolint:errcheck
+
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(20*time.Second)))
+
+	var events []websocket_mod.WsEvent
+
+	awaitEvent := func(want websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
+		for msg.EventTag != want {
+			require.NoError(t, conn.ReadJSON(&msg), "no %s event", want)
+
+			events = append(events, msg.EventTag)
+		}
+
+		return msg
+	}
+
+	require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+		Action: websocket_mod.ScanDirectory, Content: websocket_mod.WsData{"folderID": folder.ID()},
+	}))
+
+	scanID := awaitEvent(websocket_mod.TaskCreatedEvent).SubscribeKey
+
+	<-started
+	require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+		Action: websocket_mod.CancelTask, Content: websocket_mod.WsData{"taskID": scanID},
+	}))
+	awaitEvent(websocket_mod.TaskCanceledEvent)
+
+	<-reported
+	coreSetup.ctx.Notify(coreSetup.ctx, notify.NewSystemNotification(websocket_mod.ServerGoingDownEvent, nil))
+	awaitEvent(websocket_mod.ServerGoingDownEvent)
+
+	assert.NotContains(t, fmt.Sprint(events), "fileScan")
 }
 
 func TestGetFolderHistory(t *testing.T) {
