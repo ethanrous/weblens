@@ -81,6 +81,7 @@ jobs:
           fi
         env:
           BUILD_TAG: ${{ needs.compute-tag.outputs.build_tag }}
+          WEBLENS_BUILD_VERSION: ${{ needs.compute-tag.outputs.build_tag }}
           RELEASE_BUILD: ${{ inputs.do_release_build }}
 
   build-embed-image:
