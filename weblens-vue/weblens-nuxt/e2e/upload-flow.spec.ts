@@ -9,10 +9,10 @@ const testMediaDir = path.resolve(__dirname, '../../../images/testMedia')
  * Tests for the file upload flow and progress tracking.
  *
  * These tests exercise:
- * - stores/upload.ts (startUpload, setUploadProgress, finishChunk, addFilesToUpload, clearUploads)
+ * - stores/upload.ts (startUpload, setUploadProgress, finishUpload, addFilesToUpload, clearUploads)
  * - components/molecule/UploadButton.vue (upload indicator, progress display)
  * - components/molecule/SingleUploadBox.vue (individual upload progress)
- * - types/uploadTypes.ts (UploadInfo, FileUploadMetadata, setChunk, recomputeSoFar, addRate)
+ * - types/uploadTypes.ts (UploadInfo, FileUploadMetadata, recomputeSoFar, addRate)
  * - types/promiseQueue.ts (TaskQueue for concurrent uploads)
  * - util/humanBytes.ts (file size formatting in upload and file cards)
  * - components/atom/MediaImage.vue (thumbnail rendering after media processing)

@@ -72,7 +72,7 @@ const speedBytesPerSec = computed(() => {
     const oldestSample = props.upload.rate[props.upload.rate.length - 1]
     const mostRecentSample = props.upload.rate[0]
 
-    if (!oldestSample || !mostRecentSample) {
+    if (!oldestSample || !mostRecentSample || oldestSample.time === mostRecentSample.time) {
         return 0
     }
 

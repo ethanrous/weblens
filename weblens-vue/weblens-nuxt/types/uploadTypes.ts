@@ -38,33 +38,12 @@ export type FileUploadMetadata = {
 
     uploadedSoFar?: number
     finished?: boolean
-    chunks: Record<number, UploadChunkInfo>
-}
-
-export function setChunk(upload: UploadInfo, fileID: string, chunkKey: number, chunk: UploadChunkInfo): UploadInfo {
-    if (!upload.files) {
-        upload.files = {}
-    }
-
-    if (!upload.files[fileID]) {
-        upload.files[fileID] = { chunks: {} } as FileUploadMetadata
-    }
-
-    if (!upload.files[fileID].chunks) {
-        upload.files[fileID].chunks = {}
-    }
-
-    upload.files[fileID].chunks[chunkKey] = chunk
-
-    return upload
+    // The bytes that were sent of each chunk, by the first byte of the chunk
+    chunks: Record<number, number>
 }
 
 export function fileUploadedSoFar(fileUpload: FileUploadMetadata): number {
-    if (!fileUpload.chunks) {
-        return 0
-    }
-
-    return Object.values(fileUpload.chunks).reduce((sum, chunk) => sum + (chunk.uploadedSoFar || 0), 0)
+    return Object.values(fileUpload.chunks).reduce((sum, bytes) => sum + bytes, 0)
 }
 
 export function recomputeSoFar(upload: UploadInfo) {
@@ -92,10 +71,4 @@ export function addRate(upload: UploadInfo) {
     ) {
         upload.rate.shift()
     }
-}
-
-export type UploadChunkInfo = {
-    uploadedSoFar: number
-    startByte: number
-    endByte: number
 }

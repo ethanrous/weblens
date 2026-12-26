@@ -37,6 +37,7 @@ async function pushChunkNew(
         throw new Error(`File not found for upload: ${uploadMeta.parentID} ${uploadMeta.fileID}`)
     }
 
+    const chunkBytes = chunkHighByte - chunkLowByte
     const startTime = performance.now()
 
     try {
@@ -52,8 +53,8 @@ async function pushChunkNew(
                         localUploadID,
                         uploadMeta.fileID!,
                         chunkLowByte,
-                        chunkHighByte - chunkLowByte,
-                        e.loaded,
+                        // The bytes that were sent include the form around the chunk.
+                        Math.min(e.loaded, chunkBytes),
                     )
                 },
             },
@@ -65,12 +66,14 @@ async function pushChunkNew(
             )
         }
 
-        useUploadStore().finishChunk(localUploadID, uploadMeta.fileID, chunkLowByte, chunkHighByte - chunkLowByte)
+        useUploadStore().setUploadProgress(localUploadID, uploadMeta.fileID, chunkLowByte, chunkBytes)
         uploadMeta.finished = chunkHighByte === uploadMeta.file.size
     } catch (err) {
         if (useUploadStore().uploads.get(localUploadID)?.error) {
             throw new Error(`Upload ${localUploadID} cancelled. This shouldn't happen.`)
         }
+
+        useUploadStore().setUploadProgress(localUploadID, uploadMeta.fileID, chunkLowByte, 0)
 
         if (remainingRetries === 0) {
             useUploadStore().failUpload(localUploadID, Error(String(err)))
@@ -82,13 +85,18 @@ async function pushChunkNew(
             `Retrying upload of ${uploadMeta.file.name} chunk starting at ${chunkLowByte} (${remainingRetries} retries remaining)`,
         )
 
-        useUploadStore().resetChunk(localUploadID, uploadMeta.fileID!, chunkLowByte)
-
         return {
             soFar: chunkLowByte,
             retriesRemaining: remainingRetries - 1,
             chunkSize: Math.round(chunkSize / 2),
         }
+    }
+
+    // The server can still fail to write a file after it has accepted all of its chunks.
+    const upload = useUploadStore().uploads.get(localUploadID)
+    if (upload && Object.values(upload.files).every((file) => file.finished)) {
+        await useWeblensAPI().FilesAPI.getUploadResult(serverUploadID)
+        useUploadStore().finishUpload(localUploadID)
     }
 
     return {
