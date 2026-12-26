@@ -368,6 +368,9 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 			ctx.Notify(ctx, notify.NewTaskNotification(task, websocket_mod.TaskCanceledEvent, nil))
 
 			task.Cancel()
+
+			// A task that is canceled in the queue runs no cleanup
+			ctx.ClientService.EndTask(ctx, task)
 		}
 	case websocket_mod.RefreshTower:
 		{

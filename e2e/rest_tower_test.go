@@ -386,12 +386,19 @@ func TestGetRunningTasks(t *testing.T) {
 			assert.False(t, exited)
 		}
 
-		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
-			Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: sharedTask.ID(), Content: throughShare,
-		}))
-		require.Eventually(t, func() bool {
-			return len(ctx.ClientService.GetSubscribers(ctx, websocket_mod.TaskSubscribe, sharedTask.ID())) == 1
-		}, 5*time.Second, 10*time.Millisecond)
+		requireFollowers := func(tsk *task.Task, want int) {
+			require.Eventually(t, func() bool {
+				return len(ctx.ClientService.GetSubscribers(ctx, websocket_mod.TaskSubscribe, tsk.ID())) == want
+			}, 5*time.Second, 10*time.Millisecond)
+		}
+		follow := func(tsk *task.Task, content websocket_mod.WsData) {
+			require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
+				Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: tsk.ID(), Content: content,
+			}))
+			requireFollowers(tsk, 1)
+		}
+
+		follow(sharedTask, throughShare)
 
 		// The next tasks need a free worker
 		adminTask.Cancel()
@@ -402,7 +409,11 @@ func TestGetRunningTasks(t *testing.T) {
 
 		takeout, _, err := scannerClient.FilesAPI.CreateTakeout(t.Context()).Request(openapi.FilesListParams{FileIDs: []string{homeID}}).Execute()
 		require.NoError(t, err)
-		requireCancel(t, conn, ctx.TaskService.GetTask(takeout.GetTaskID()))
+
+		zipTask := ctx.TaskService.GetTask(takeout.GetTaskID())
+		follow(zipTask, nil)
+		requireCancel(t, conn, zipTask)
+		requireFollowers(zipTask, 0)
 	})
 }
 
