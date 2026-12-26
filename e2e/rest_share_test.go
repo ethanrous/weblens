@@ -717,7 +717,7 @@ func TestGetSharedFiles_ReturnsPerFilePermissions(t *testing.T) {
 	assert.True(t, voPerms.GetCanView(), "view-only share should have CanView=true in response")
 	assert.False(t, voPerms.GetCanDownload(), "view-only share should have CanDownload=false in response")
 
-	// A shared folder that the accessor moves to their trash leaves the list
+	// A shared folder that the accessor deletes goes to the trash of its owner, and leaves the list
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), voShare.GetShareID(), "viewer").Request(openapi.PermissionsParams{
 		CanView: openapi.PtrBool(true), CanEdit: openapi.PtrBool(true), CanDelete: openapi.PtrBool(true),
 	}).Execute()
@@ -730,6 +730,11 @@ func TestGetSharedFiles_ReturnsPerFilePermissions(t *testing.T) {
 		FileIDs: []string{voID}, NewParentID: openapi.PtrString(viewerUser.GetTrashID()),
 	}).Execute()
 	require.NoError(t, err)
+
+	trash, _, err := adminClient.FolderAPI.GetFolder(t.Context(), adminUser.GetTrashID()).Execute()
+	require.NoError(t, err)
+	require.Len(t, trash.GetChildren(), 1)
+	assert.Equal(t, voID, trash.GetChildren()[0].GetId())
 
 	resp, _, err = viewerClient.FilesAPI.GetSharedFiles(t.Context()).Execute()
 	require.NoError(t, err)

@@ -15,5 +15,6 @@ The REST API. `api.go` has the route table, each subdirectory has the handlers o
 - `ctx.QueryInt` refuses values above 32 bits. Read times in milliseconds with `ctxservice.TimestampFromCtx` or `strconv.ParseInt`.
 - Response types are in `modules/wlstructs`, and `services/reshape` makes them from the models.
 - A websocket keeps the permissions of its login. A handler that ends or changes them calls `ClientService.DisconnectUser` or `DisconnectCredential`.
+- `MoveFiles` moves a file to the trash of its owner, not to the trash of the user who deletes it.
 - A server has exactly one owner. `refuseOwner` guards the routes that change a user.
 - Each handler has complete Swagger annotations: parameters, body and all responses. Run `make swag` after a change and commit `api/` and `docs/`, CI compares them.
