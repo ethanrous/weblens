@@ -311,31 +311,32 @@ func TestGetUserFromAuthHeader_InvalidFormat(t *testing.T) {
 	}
 }
 
-func TestCanUserAccessFile_DisabledShare(t *testing.T) {
-	ctx := context.Background()
-
-	// Create users
+func TestCanUserAccessFile_InactiveShare(t *testing.T) {
 	otherUser := &user_model.User{Username: "otheruser", UserPerms: user_model.UserPermissionBasic}
 
-	// Create a file
-	filepath := file_system.BuildFilePath(file_model.UsersTreeKey, "testuser/photos/image.jpg")
-	file := file_model.NewWeblensFile(file_model.NewFileOptions{
-		Path:       filepath,
-		MemOnly:    true,
-		GenerateID: true,
-	})
-
-	// Create a disabled share
-	share := &share_model.FileShare{
-		ShareID: primitive.NewObjectID(),
-		FileID:  file.ID(),
-		Public:  true,
-		Enabled: false, // Disabled
+	tests := []struct {
+		name    string
+		path    string
+		enabled bool
+	}{
+		{"disabled share", "testuser/photos/image.jpg", false},
+		{"file in the trash", "testuser/.user_trash/photos/image.jpg", true},
 	}
 
-	// User should not be able to access disabled share
-	_, err := auth.CanUserAccessFile(ctx, otherUser, file, share)
-	assert.Error(t, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file := file_model.NewWeblensFile(file_model.NewFileOptions{
+				Path:       file_system.BuildFilePath(file_model.UsersTreeKey, tt.path),
+				MemOnly:    true,
+				GenerateID: true,
+			})
+
+			share := &share_model.FileShare{ShareID: primitive.NewObjectID(), FileID: file.ID(), Public: true, Enabled: tt.enabled}
+
+			_, err := auth.CanUserAccessFile(t.Context(), otherUser, file, share)
+			assert.ErrorIs(t, err, auth.ErrShareDoesNotPermitFile)
+		})
+	}
 }
 
 func TestCanUserAccessFile_WrongFileForShare(t *testing.T) {
