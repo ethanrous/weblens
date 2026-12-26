@@ -7,7 +7,6 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/routers/api/v1/websocket"
@@ -102,13 +101,9 @@ func GetRemotes(ctx context_service.RequestContext) {
 //	@Param		request	body		wlstructs.NewServerParams	true	"New Server Params"
 //	@Success	201		{object}	wlstructs.TowerInfo			"New Server Info"
 //	@Success	400
+//	@Failure		400
 //	@Router		/tower/remote [post]
-func AttachRemote(ctx context_service.RequestContext) {
-	params, err := netwrk.ReadRequestBody[wlstructs.NewServerParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServerParams) {
 	newRole := tower_model.Role(params.Role)
 
 	switch newRole {
@@ -116,7 +111,7 @@ func AttachRemote(ctx context_service.RequestContext) {
 		{
 			core := tower_model.Instance{Address: params.CoreAddress, OutgoingKey: params.UsingKey}
 
-			err = tower_service.AttachToCore(ctx, core)
+			err := tower_service.AttachToCore(ctx, core)
 			if err != nil {
 				ctx.Error(http.StatusInternalServerError, err)
 
@@ -158,7 +153,7 @@ func AttachRemote(ctx context_service.RequestContext) {
 				CreatedBy:   ctx.LocalTowerID,
 			}
 
-			err = tower_model.SaveTower(ctx, &newRemote)
+			err := tower_model.SaveTower(ctx, &newRemote)
 			if err != nil {
 				if db.IsAlreadyExists(err) {
 					ctx.Error(http.StatusConflict, err)
@@ -223,11 +218,12 @@ func DeleteRemote(ctx context_service.RequestContext) {
 //	@Param		request	body	wlstructs.InitServerParams	true	"Server initialization body"
 //
 //	@Success	201		{object}	wlstructs.TowerInfo			"New server info"
+//	@Failure	400
 //	@Failure	403		{object}	wlstructs.WeblensErrorInfo	"Setup is only allowed from a private network"
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tower/init [post]
-func InitializeTower(ctx context_service.RequestContext, cnf config.Provider) {
+func InitializeTower(ctx context_service.RequestContext, initBody wlstructs.InitServerParams, cnf config.Provider) {
 	// Retrieve the local tower instance
 	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
@@ -239,14 +235,6 @@ func InitializeTower(ctx context_service.RequestContext, cnf config.Provider) {
 	// Check if the server is already initialized
 	if local.Role != tower_model.RoleUninitialized {
 		ctx.Error(http.StatusConflict, tower_model.ErrTowerAlreadyInitialized)
-
-		return
-	}
-
-	// Read the initialization parameters from the request body
-	initBody, err := netwrk.ReadRequestBody[wlstructs.InitServerParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
 
 		return
 	}

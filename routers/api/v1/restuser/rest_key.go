@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
@@ -26,15 +25,11 @@ import (
 //	@Param		params	body		wlstructs.APIKeyParams	true	"The new token params"
 //
 //	@Success	200		{object}	wlstructs.TokenInfo		"The new token"
+//	@Failure	400
 //	@Failure	403
 //	@Failure	500
 //	@Router		/keys [post]
-func CreateAPIKey(ctx ctxservice.RequestContext) {
-	tokenParams, err := netwrk.ReadRequestBody[wlstructs.APIKeyParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func CreateAPIKey(ctx ctxservice.RequestContext, tokenParams wlstructs.APIKeyParams) {
 	token, err := auth_model.GenerateNewToken(ctx, tokenParams.Name, ctx.Requester.Username, ctx.LocalTowerID)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)

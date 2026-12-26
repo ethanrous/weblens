@@ -58,6 +58,9 @@ const docTemplate = `{
                     "200": {
                         "description": "OK"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     },
@@ -461,6 +464,9 @@ const docTemplate = `{
                     "200": {
                         "description": "OK"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "403": {
                         "description": "Forbidden"
                     },
@@ -745,6 +751,9 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     }
                 }
             }
@@ -790,6 +799,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/FileInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "409": {
                         "description": "The name is already taken",
@@ -1117,6 +1129,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/TokenInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "403": {
                         "description": "Forbidden"
@@ -1769,6 +1784,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/ShareInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "409": {
                         "description": "Conflict"
                     }
@@ -1867,6 +1885,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/ShareInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "409": {
                         "description": "Conflict"
                     }
@@ -1907,6 +1928,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ShareInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "404": {
                         "description": "Not Found"
@@ -1992,6 +2016,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/ShareInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "404": {
                         "description": "Not Found"
@@ -2702,6 +2729,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/TowerInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "403": {
                         "description": "Setup is only allowed from a private network",
                         "schema": {
@@ -2988,6 +3018,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/NewUploadInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     },
@@ -3237,6 +3270,9 @@ const docTemplate = `{
                     "201": {
                         "description": "Created"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     }
@@ -3270,6 +3306,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/UserInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "401": {
                         "description": "Unauthorized"

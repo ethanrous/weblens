@@ -7,7 +7,6 @@ import (
 
 	"github.com/ethanrous/weblens/models/featureflags"
 	"github.com/ethanrous/weblens/models/task"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
@@ -128,13 +127,9 @@ func GetFlags(ctx ctxservice.RequestContext) {
 //	@Produce	json
 //
 //	@Success	200
+//	@Failure		400
 //	@Router		/flags [post]
-func SetFlags(ctx ctxservice.RequestContext) {
-	configParams, err := netwrk.ReadRequestBody[wlstructs.FeatureFlagParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func SetFlags(ctx ctxservice.RequestContext, configParams wlstructs.FeatureFlagParams) {
 	cnf, err := featureflags.GetFlags(ctx)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, wlerrors.Errorf("Failed to get feature flags: %w", err))
