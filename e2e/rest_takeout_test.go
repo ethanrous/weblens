@@ -125,14 +125,24 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	sourcePath := source.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Chmod(sourcePath, 0))
 
-	require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
-		Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: runTakeout(task.TaskError),
-	}))
-	awaitEvent(websocket_mod.TaskFailedEvent)
+	taskID := runTakeout(task.TaskError)
+	subscribe := websocket_mod.WsResponseInfo{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: taskID}
 
-	// The same request has the same task ID, so the subscription also covers the next tasks.
-	runTakeout(task.TaskError)
-	awaitEvent(websocket_mod.TaskFailedEvent)
+	// The next zip has the same task ID, but it can belong to other users. So a subscription ends with its task.
+	awaitEnd := func(want websocket_mod.WsEvent) {
+		awaitEvent(want)
+		require.Eventually(t, func() bool {
+			return len(coreSetup.ctx.ClientService.GetSubscribers(coreSetup.ctx, websocket_mod.TaskSubscribe, taskID)) == 0
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+
+	require.NoError(t, conn.WriteJSON(subscribe))
+	awaitEnd(websocket_mod.TaskFailedEvent)
+
+	client := coreSetup.ctx.ClientService.GetClientByUsername("zipper")
+	require.NoError(t, coreSetup.ctx.ClientService.SubscribeToTask(coreSetup.ctx, client, coreSetup.ctx.TaskService.GetTask(taskID), time.Now()))
+	assert.Equal(t, taskID, runTakeout(task.TaskError))
+	awaitEnd(websocket_mod.TaskFailedEvent)
 
 	require.NoError(t, os.Chmod(sourcePath, 0o600))
 
@@ -145,7 +155,8 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	require.NoError(t, os.Chmod(zipsPath, 0o700))
 	runTakeout(task.TaskSuccess)
-	awaitEvent(websocket_mod.TaskCompleteEvent)
+	require.NoError(t, conn.WriteJSON(subscribe))
+	awaitEnd(websocket_mod.TaskCompleteEvent)
 
 	// A zip from before a restart is on disk, but not in the file tree.
 	require.NoError(t, os.WriteFile(zipsDir.GetChildren()[0].GetPortablePath().ToAbsolute()+".old", nil, 0o600))

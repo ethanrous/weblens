@@ -415,11 +415,11 @@ func (cm *ClientManager) FolderSubToTask(ctx context.Context, folderID string, t
 }
 
 // UnsubscribeAllByID unsubscribes all clients from a subscription, by its ID. Useful to unsub all from a task when it completes or is canceled, for example.
-func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, subscriptionType websocket_mod.SubscriptionType) error {
+func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, subscriptionType websocket_mod.SubscriptionType, unSubTime time.Time) error {
 	subs := cm.GetSubscribers(ctx, subscriptionType, subID)
 
 	for _, s := range subs {
-		err := cm.Unsubscribe(ctx, s, subID, time.Now())
+		err := cm.Unsubscribe(ctx, s, subID, unSubTime)
 		if err != nil && !wlerrors.Is(err, ErrSubscriptionNotFound) {
 			return err
 		} else if err != nil {

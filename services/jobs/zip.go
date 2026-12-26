@@ -37,6 +37,7 @@ func CreateZip(tsk *task.Task) {
 
 	tsk.SetCleanup(func(_ *task.Task) {
 		ctx.Notify(tsk.Ctx, notify.NewTaskExitNotification(tsk))
+		endSubscriptions(ctx, tsk)
 	})
 
 	zipMeta := tsk.GetMeta().(job.ZipMeta)

@@ -3,11 +3,14 @@ package jobs
 import (
 	"maps"
 	"strings"
+	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	job_model "github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
 type extSize struct {
@@ -75,4 +78,16 @@ func RegisterJobs(workerPool *task.WorkerPool) {
 	workerPool.RegisterJob(job_model.RestoreCoreTask, RestoreCore)
 	workerPool.RegisterJob(job_model.LoadFilesystemTask, LoadAtPath, task.Options{Priority: task.PriorityXHigh})
 	workerPool.RegisterJob(job_model.ExtractAndEmbedTask, ExtractAndEmbedFile, task.Options{Priority: task.PriorityBackground})
+}
+
+// endSubscriptions unsubscribes all clients from an ended task, after its last messages. The next task with the same ID can belong to other users.
+func endSubscriptions(ctx context_service.AppContext, tsk *task.Task) {
+	end := time.Now()
+
+	ctx.ClientService.Flush(tsk.Ctx)
+
+	err := ctx.ClientService.UnsubscribeAllByID(tsk.Ctx, tsk.ID(), websocket_mod.TaskSubscribe, end)
+	if err != nil {
+		tsk.Log().Error().Stack().Err(err).Msg("Failed to unsubscribe from task")
+	}
 }
