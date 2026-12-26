@@ -233,6 +233,11 @@ func (t *Task) Wait() {
 	<-t.waitChan
 }
 
+// Done returns a channel that is closed when the task has ended.
+func (t *Task) Done() <-chan struct{} {
+	return t.waitChan
+}
+
 // Cancel - Unknowable if this is the last operation of a task, so t.success()
 // and t.error() will not have an effect after a task is cancelled.
 //

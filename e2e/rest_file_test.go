@@ -15,7 +15,9 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
@@ -777,6 +779,108 @@ func TestDownloadFile(t *testing.T) {
 		assert.EqualValues(t, size, f.Size())
 	}
 
+	home, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, homeID)
+	require.NoError(t, err)
+
+	const text = "0123456789"
+
+	startUpload := func(t *testing.T) string {
+		t.Helper()
+
+		uploadInfo, _, err := client.FilesAPI.StartUpload(t.Context()).Request(openapi.NewUploadParams{
+			RootFolderID: openapi.PtrString(homeID),
+			ChunkSize:    openapi.PtrInt32(1024),
+		}).Execute()
+		require.NoError(t, err)
+
+		return uploadInfo.GetUploadID()
+	}
+
+	addTextFile := func(t *testing.T, uploadID, name string) (*http.Response, []string) {
+		t.Helper()
+
+		filesInfo, resp, _ := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
+			NewFiles: []openapi.NewFileParams{{
+				NewFileName:    openapi.PtrString(name),
+				ParentFolderID: openapi.PtrString(homeID),
+				FileSize:       openapi.PtrInt32(int32(len(text))),
+			}},
+		}).Execute()
+
+		return resp, filesInfo.GetFileIDs()
+	}
+
+	sendText := func(t *testing.T, uploadID, fileID string) *http.Response {
+		t.Helper()
+
+		chunkPath := filepath.Join(t.TempDir(), "chunk")
+		require.NoError(t, os.WriteFile(chunkPath, []byte(text), 0o600))
+
+		chunk, err := os.Open(chunkPath)
+		require.NoError(t, err)
+
+		resp, _ := client.FilesAPI.UploadFileChunk(t.Context(), uploadID, fileID).
+			Chunk(chunk).
+			ContentRange(fmt.Sprintf("bytes=0-%d/%d", len(text)-1, len(text))).
+			Execute()
+		require.NotNil(t, resp)
+
+		return resp
+	}
+
+	t.Run("chunks for a canceled upload are rejected", func(t *testing.T) {
+		uploadID := startUpload(t)
+		_, fileIDs := addTextFile(t, uploadID, "canceled.txt")
+		require.Len(t, fileIDs, 1)
+
+		coreSetup.ctx.TaskService.GetTask(uploadID).Cancel()
+
+		assert.Equal(t, http.StatusNotFound, sendText(t, uploadID, fileIDs[0]).StatusCode)
+	})
+
+	t.Run("a file added while the upload ends is stored or refused", func(t *testing.T) {
+		for i := range 50 {
+			uploadID := startUpload(t)
+			_, firstIDs := addTextFile(t, uploadID, fmt.Sprintf("first-%d.txt", i))
+			require.Len(t, firstIDs, 1)
+
+			sent := make(chan struct{})
+
+			go func() {
+				defer close(sent)
+
+				sendText(t, uploadID, firstIDs[0])
+			}()
+
+			// The growing delay makes the second file arrive before, while and after the upload ends.
+			time.Sleep(time.Duration(i) * 100 * time.Microsecond)
+
+			secondPath := home.GetPortablePath().Child(fmt.Sprintf("second-%d.txt", i), false)
+			resp, secondIDs := addTextFile(t, uploadID, secondPath.Filename())
+
+			<-sent
+
+			if len(secondIDs) == 0 {
+				assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+				assert.NoFileExists(t, secondPath.ToAbsolute())
+
+				_, err := history.GetActionAtFilepath(coreSetup.ctx, secondPath)
+				assert.True(t, db.IsNotFound(err))
+
+				continue
+			}
+
+			assert.Equal(t, http.StatusOK, sendText(t, uploadID, secondIDs[0]).StatusCode)
+
+			_, err := client.FilesAPI.GetUploadResult(t.Context(), uploadID).Execute()
+			require.NoError(t, err)
+
+			stored, err := os.ReadFile(secondPath.ToAbsolute())
+			require.NoError(t, err)
+			assert.Equal(t, text, string(stored))
+		}
+	})
+
 	// Table-driven subtests for the generated client
 	tests := []struct {
 		name           string
@@ -858,7 +962,7 @@ func TestDownloadFile(t *testing.T) {
 		require.NoError(t, err)
 
 		upload, err := coreSetup.ctx.TaskService.DispatchJob(coreSetup.ctx, job.UploadFilesTask, job.UploadFilesMeta{
-			ChunkStream:   make(chan job.FileChunk, 1),
+			ChunkStream:   make(chan job.FileChunk),
 			Activity:      make(chan struct{}, 1),
 			IdleTimeout:   idleTimeout,
 			BytesReceived: map[string]int64{},
