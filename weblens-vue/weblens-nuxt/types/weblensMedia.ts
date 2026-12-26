@@ -416,15 +416,15 @@ const mediaTypes: Record<string, MediaType> = {
     },
     'video/mp4': {
         FriendlyName: 'MP4',
-        FileExtension: ['MP4', 'mp4', 'MOV'],
+        FileExtension: ['MP4', 'mp4'],
         IsDisplayable: true,
         IsRaw: false,
         IsVideo: true,
         SupportsImgRecog: false,
     },
     'video/quicktime': {
-        FriendlyName: 'MP4',
-        FileExtension: ['MP4', 'mp4'],
+        FriendlyName: 'QuickTime',
+        FileExtension: ['MOV', 'mov'],
         IsDisplayable: true,
         IsRaw: false,
         IsVideo: true,
