@@ -2,12 +2,15 @@ package e2e_test
 
 import (
 	"bytes"
+	"encoding/base64"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
@@ -19,9 +22,11 @@ import (
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/jobs"
+	"github.com/ethanrous/weblens/services/journal"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
@@ -158,7 +163,22 @@ func TestBackupFiles(t *testing.T) {
 }
 
 func TestBackupFilesInDirectories(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start core test server")
+
+	// This backup server gets its role from the API, not from the config
+	backupSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+	require.NoError(t, err, "Failed to start backup test server")
+
+	_, _, err = getAPIClientFromConfig(backupSetup.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+		Name:        "backup",
+		Role:        string(tower.RoleBackup),
+		Username:    "admin",
+		Password:    "adminadmin1",
+		CoreAddress: &coreSetup.address,
+		CoreKey:     &coreSetup.token,
+	}).Execute()
+	require.NoError(t, err)
 
 	// Add a file to the core server
 	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
@@ -416,11 +436,32 @@ func TestBackupFilesDeleted(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestInitializeBackupAfterReset(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
+func TestInitializeAfterReset(t *testing.T) {
+	coreSetup, setup := newCoreAndBackup(t)
 
-	requireOneOwner := func(username string) {
-		users, err := usermodel.GetAllUsers(backupSetup.ctx)
+	otherCore, err := setupTestServer(t.Context(), t.Name()+"-other", config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err)
+
+	// The owner of the core is not an owner of the backup
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{
+		Username: "coreowner", Password: "TestPass123", DisplayName: "Core Owner", UserPerms: usermodel.UserPermissionOwner,
+	}))
+	launchBackupAndWait(t, setup)
+
+	resetAs := func(server setupResult, role tower.Role, core setupResult, username string) {
+		require.NoError(t, tower_service.ResetTower(server.ctx))
+
+		_, _, err := getAPIClientFromConfig(server.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+			Name:        "again",
+			Role:        string(role),
+			Username:    username,
+			Password:    "adminadmin1",
+			CoreAddress: &core.address,
+			CoreKey:     &core.token,
+		}).Execute()
+		require.NoError(t, err)
+
+		users, err := usermodel.GetAllUsers(server.ctx)
 		require.NoError(t, err)
 
 		owners := wlslices.Filter(users, (*usermodel.User).IsOwner)
@@ -428,28 +469,123 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 		assert.Equal(t, username, owners[0].Username)
 	}
 
-	// The backup copies the users of the core, but not the role of its owner
-	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{
-		Username: "coreowner", Password: "TestPass123", DisplayName: "Core Owner", UserPerms: usermodel.UserPermissionOwner,
-	}))
-	launchBackupAndWait(t, backupSetup)
-	requireOneOwner("admin")
+	// The core replaces its record of the backup, and the backup has access to this core only
+	requireBackup := func(backup, core setupResult) {
+		launchBackupAndWait(t, backup)
+
+		require.Eventually(t, func() bool {
+			remotes, err := tower.GetRemotes(core.ctx)
+			records := wlslices.Filter(remotes, func(r tower.Instance) bool { return r.TowerID == backup.ctx.LocalTowerID })
+
+			return err == nil && len(records) == 1 && records[0].Role == tower.RoleBackup && records[0].LastBackup != 0
+		}, 5*time.Second, 10*time.Millisecond)
+
+		remotes, err := tower.GetRemotes(backup.ctx)
+		require.NoError(t, err)
+
+		for _, remote := range remotes {
+			assert.NotEqual(t, backup.ctx.LocalTowerID, remote.TowerID)
+			assert.Equal(t, remote.TowerID == core.ctx.LocalTowerID, remote.OutgoingKey != "")
+		}
+	}
 
 	// A restarted server finds its role in the database, not in the config
-	cnf := backupSetup.cnf
-	cnf.InitRole = ""
+	cnf := setup.cnf
+	cnf.InitRole, cnf.CoreAddress, cnf.CoreToken = "", "", ""
+
+	server, err := startTestServer(t.Context(), t.Name(), cnf)
+	require.NoError(t, err)
+
+	filePath := file.UsersRootPath.Children("admin", "test-file").AsFile()
+	fileID := ""
+
+	for i, step := range []struct {
+		role     tower.Role
+		core     setupResult
+		username string
+	}{
+		{tower.RoleBackup, coreSetup, "newowner"},
+		{tower.RoleBackup, otherCore, "admin"},
+		{tower.RoleCore, setupResult{}, "admin"},
+		{tower.RoleCore, setupResult{}, "admin"},
+		{tower.RoleBackup, coreSetup, "admin"},
+		{tower.RoleCore, setupResult{}, "admin"},
+	} {
+		t.Logf("setup %d as %s", i, step.role)
+
+		// The core has a newer file with the same path in its history
+		require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
+			ActionType: history.FileCreate, Filepath: filePath, FileID: "other-file", EventID: fmt.Sprint(i), TowerID: coreSetup.ctx.LocalTowerID, Timestamp: time.Now(),
+		}))
+
+		resetAs(server, step.role, step.core, step.username)
+
+		for _, core := range []setupResult{coreSetup, otherCore} {
+			if core.address != step.core.address {
+				assert.Nil(t, server.ctx.ClientService.GetClientByTowerID(core.ctx.LocalTowerID), "the reset ends the connection to the old core")
+			}
+		}
+
+		if step.role == tower.RoleBackup {
+			_, err = server.ctx.FileService.GetFileByFilepath(server.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin"))
+			require.NoError(t, err)
+		} else if fileID == "" {
+			home, err := server.ctx.FileService.GetFileByFilepath(server.ctx, filePath.Dir())
+			require.NoError(t, err)
+
+			created, err := server.ctx.FileService.CreateFile(server.ctx, home, filePath.Filename(), []byte("content"))
+			require.NoError(t, err)
+
+			fileID = created.ID()
+		}
+
+		server, err = startTestServer(t.Context(), t.Name(), cnf)
+		require.NoError(t, err)
+		require.Equal(t, setup.ctx.LocalTowerID, server.ctx.LocalTowerID)
+
+		if step.role == tower.RoleBackup {
+			requireBackup(server, step.core)
+
+			continue
+		}
+
+		// Files keep their IDs, also while the server is a backup in between
+		sameFile, err := server.ctx.FileService.GetFileByFilepath(server.ctx, filePath)
+		require.NoError(t, err)
+		assert.Equal(t, fileID, sameFile.ID())
+
+		// The past view has the files of this server, and not the ones of an old core
+		pastHome, err := journal.GetPastFileByID(server.ctx, sameFile.GetParent().ID(), time.Now())
+		require.NoError(t, err)
+
+		pastFile, err := pastHome.GetChild(filePath.Filename())
+		require.NoError(t, err)
+		assert.Equal(t, fileID, pastFile.ID())
+	}
+
+	// The core and its backup swap roles
+	apiKey, err := auth.GenerateNewToken(server.ctx, "backup", "admin", server.ctx.LocalTowerID)
+	require.NoError(t, err)
+
+	server.token = base64.StdEncoding.EncodeToString(apiKey.Token[:])
+	resetAs(coreSetup, tower.RoleBackup, server, "admin")
+	requireBackup(coreSetup, server)
+
+	// An older record of the same core with another key does not end the connection
+	core, err := tower.GetTowerByID(coreSetup.ctx, server.ctx.LocalTowerID)
+	require.NoError(t, err)
+
+	older := core
+	older.OutgoingKey = "old-key"
+	core.DbID = primitive.NilObjectID
+
+	require.NoError(t, tower.SaveTower(coreSetup.ctx, &older))
+	require.NoError(t, tower.SaveTower(coreSetup.ctx, &core))
+
+	cnf = coreSetup.cnf
+	cnf.GenerateAdminAPIToken = false
 
 	restarted, err := startTestServer(t.Context(), t.Name(), cnf)
 	require.NoError(t, err)
-
-	require.NoError(t, tower_service.ResetTower(restarted.ctx))
-
-	_, _, err = getAPIClientFromConfig(restarted.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
-		Name:     "backup",
-		Role:     string(tower.RoleBackup),
-		Username: "newowner",
-		Password: "adminadmin1",
-	}).Execute()
-	require.NoError(t, err)
-	requireOneOwner("newowner")
+	assert.Eventually(t, func() bool { return restarted.ctx.ClientService.GetClientByTowerID(core.TowerID) != nil }, 5*time.Second, 10*time.Millisecond)
 }

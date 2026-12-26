@@ -109,6 +109,11 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 
 	fs := appCtx.FileService.(*ServiceImpl)
 
+	// A server that was reset still has the files of its earlier role
+	fs.treeLock.Lock()
+	clear(fs.files)
+	fs.treeLock.Unlock()
+
 	start := time.Now()
 
 	for _, root := range []file_system.Filepath{file_model.CacheRootPath, file_model.ThumbsDirPath, file_model.RestoreDirPath, file_model.ZipsDirPath} {
@@ -117,7 +122,12 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		}
 	}
 
-	if tower_model.Role(cnf.InitRole) == tower_model.RoleCore {
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	if local.IsCore() {
 		appCtx = appCtx.WithValue(doFileCreationContextKey{}, true)
 
 		err := file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))
@@ -133,7 +143,7 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		if err != nil {
 			return err
 		}
-	} else if tower_model.Role(cnf.InitRole) == tower_model.RoleBackup {
+	} else if local.IsBackup() {
 		err := file_system.RegisterAbsolutePrefix(file_model.BackupTreeKey, filepath.Join(cnf.DataPath, "backup"))
 		if err != nil {
 			return err

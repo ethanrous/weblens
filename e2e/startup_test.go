@@ -87,4 +87,15 @@ func TestResetTowerRevokesCredentials(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, apiKeys)
 	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
+
+	// The config still has the role, but only a new server sets itself up with the default password
+	cnf := coreSetup.cnf
+	cnf.GenerateAdminAPIToken = false
+
+	restarted, err := startTestServer(t.Context(), t.Name(), cnf)
+	require.NoError(t, err)
+
+	local, err := tower.GetLocal(restarted.ctx)
+	require.NoError(t, err)
+	assert.Equal(t, tower.RoleUninitialized, local.Role)
 }

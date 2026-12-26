@@ -1359,57 +1359,6 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 	})
 }
 
-func TestFileService_MoveFiles_SkipJournal(t *testing.T) {
-	t.Run("moves file with skip journal context", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		sourceFile := createTestFile(t, ctx, fs, userHome, "skipjournal.txt", []byte("content"))
-		destFolder := createTestFolder(t, ctx, fs, userHome, "dest")
-
-		// Add skip journal to context
-		skipCtx := context.WithValue(ctx, SkipJournalKey, true) //nolint:revive,staticcheck
-
-		err = fs.MoveFiles(skipCtx, []*file_model.WeblensFileImpl{sourceFile}, destFolder)
-		require.NoError(t, err)
-
-		// Verify file moved
-		expectedPath := file_model.UsersRootPath.Child("testuser/dest/skipjournal.txt", false)
-		_, err = fs.GetFileByFilepath(ctx, expectedPath)
-		assert.NoError(t, err)
-	})
-}
-
-func TestFileService_DeleteFiles_SkipJournal(t *testing.T) {
-	t.Run("deletes file with skip journal context", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleBackup))
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "deleteskip.txt", []byte("content"))
-		filePath := file.GetPortablePath()
-
-		// Add skip journal to context
-		skipCtx := context.WithValue(ctx, SkipJournalKey, true) //nolint:revive,staticcheck
-
-		err = fs.DeleteFiles(skipCtx, file)
-		require.NoError(t, err)
-
-		assertFileNotExistsOnDisk(t, filePath)
-	})
-}
-
 func TestFileService_CreateFolder_Success(t *testing.T) {
 	t.Run("creates folder successfully", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)

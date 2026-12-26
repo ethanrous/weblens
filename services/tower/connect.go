@@ -56,7 +56,7 @@ func getAPIClient(ctx context.Context, tower tower_model.Instance, o clientOpts)
 	return api.NewAPIClient(cnf), nil
 }
 
-// Ping checks if a tower is reachable and returns its information.
+// Ping checks if another tower is reachable and returns its information.
 func Ping(ctx context.Context, tower tower_model.Instance) (*api.TowerInfo, error) {
 	client, err := getAPIClient(ctx, tower, clientOpts{noTowerIDHeader: true})
 	if err != nil {
@@ -66,6 +66,10 @@ func Ping(ctx context.Context, tower tower_model.Instance) (*api.TowerInfo, erro
 	towerInfo, _, err := client.TowersAPI.GetServerInfo(ctx).Execute()
 	if err != nil {
 		return nil, wlerrors.Wrapf(err, "failed to ping tower at [%s]", tower.Address)
+	}
+
+	if towerInfo.GetId() == ctx.Value("towerID") {
+		return nil, wlerrors.WithStack(tower_model.ErrSameTowerID)
 	}
 
 	return towerInfo, nil
@@ -122,16 +126,4 @@ func AttachToCore(ctx context.Context, core tower_model.Instance) error {
 	}
 
 	return nil
-}
-
-// DetachFromCore removes a tower from the remotes of a core tower.
-func DetachFromCore(ctx context.Context, core tower_model.Instance, towerID string) error {
-	client, err := getAPIClient(ctx, core, clientOpts{noTowerIDHeader: true})
-	if err != nil {
-		return err
-	}
-
-	_, err = client.TowersAPI.DeleteRemote(ctx, towerID).Execute()
-
-	return wlerrors.WithStack(err)
 }

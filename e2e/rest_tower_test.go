@@ -86,6 +86,13 @@ func TestInitializeTowerSessionError(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start core test server")
 
+	// The core accepts this key, but not to add a backup
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{Username: "basicuser", Password: "TestPass123", Activated: true, UserPerms: usermodel.UserPermissionBasic}))
+	basicKey, err := auth.GenerateNewToken(coreSetup.ctx, "basic-key", "basicuser", coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+
+	basicToken := base64.StdEncoding.EncodeToString(basicKey.Token[:])
+
 	for remoteCount, role := range []tower.Role{tower.RoleCore, tower.RoleBackup} {
 		t.Run(string(role), func(t *testing.T) {
 			setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
@@ -112,32 +119,70 @@ func TestInitializeTowerSessionError(t *testing.T) {
 				CoreKey:     &coreSetup.token,
 			}
 
+			requireAccount := func(password string) {
+				users, err := usermodel.GetAllUsers(setup.ctx)
+				require.NoError(t, err)
+				require.Len(t, users, 1)
+				assert.Equal(t, "admin", users[0].Username)
+				assert.False(t, users[0].IsOwner())
+				assert.True(t, users[0].CheckLogin(password))
+			}
+
+			// The server has an account and knows the core from before a reset
+			require.NoError(t, usermodel.SaveUser(setup.ctx, &usermodel.User{Username: "admin", Password: "OldPass123", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
+
+			knownCore := tower.Instance{TowerID: coreSetup.ctx.LocalTowerID, Name: "old name", Role: tower.RoleCore}
+			require.NoError(t, tower.SaveTower(setup.ctx, &knownCore))
+
+			// If the core refuses the backup, the account does not change
+			if role == tower.RoleBackup {
+				params.CoreKey = &basicToken
+				_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+				require.Error(t, err)
+				requireAccount("OldPass123")
+
+				params.CoreKey = &coreSetup.token
+			}
+
+			// The new owner cannot be saved, because the password is too long for bcrypt
+			longPassword := params
+			longPassword.Password = strings.Repeat("a1", 40)
+			_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(longPassword).Execute()
+			require.Error(t, err)
+			requireAccount("OldPass123")
+
 			// Make Mongo reject every new session
 			setSessionValidator(bson.M{"never": true})
 
-			_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
-			require.Error(t, err)
+			// The failed setup keeps an account that it replaced, but not a new one
+			for _, username := range []string{"admin", "new-admin"} {
+				params.Username = username
+				_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+				require.Error(t, err)
 
-			body, err := io.ReadAll(resp.Body)
+				body, err := io.ReadAll(resp.Body)
+				require.NoError(t, err)
+				assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
+				assert.Contains(t, string(body), "session")
+				requireAccount(params.Password)
+			}
+
+			// Nothing else changed on this server, so the setup can run again. The core keeps its record of the backup, which the next setup replaces.
+			remotes, err := tower.GetRemotes(setup.ctx)
 			require.NoError(t, err)
-			assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
-			assert.Contains(t, string(body), "session")
-
-			// The failed setup leaves nothing on either server, so it can run again
-			assertRemoteCount(setup, 0)
-			assertRemoteCount(coreSetup, 0)
+			assert.Equal(t, []tower.Instance{knownCore}, remotes)
+			assertRemoteCount(coreSetup, remoteCount)
 			setSessionValidator(bson.M{})
 
 			params.Username = "other-admin"
 			_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
 			require.NoError(t, err)
 
-			users, err := usermodel.GetAllUsers(setup.ctx)
+			owner, err := usermodel.GetServerOwner(setup.ctx)
 			require.NoError(t, err)
-			require.Len(t, users, 1)
-			assert.Equal(t, params.Username, users[0].Username)
+			assert.Equal(t, params.Username, owner.Username)
 
-			assertRemoteCount(setup, remoteCount)
+			assertRemoteCount(setup, 1)
 			assertRemoteCount(coreSetup, remoteCount)
 		})
 	}
@@ -163,6 +208,16 @@ func TestGetRemotes(t *testing.T) {
 
 		_, _, err = client.TowersAPI.GetServerInfo(t.Context()).Execute()
 		assert.NoError(t, err)
+	})
+
+	t.Run("a tower with the ID of the local tower is refused", func(t *testing.T) {
+		role, name := string(tower.RoleCore), "copy"
+
+		_, resp, err := client.TowersAPI.CreateRemote(t.Context()).Request(openapi.NewServerParams{
+			Role: &role, Name: &name, CoreAddress: &coreSetup.address, UsingKey: &coreSetup.token,
+		}).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusConflict, resp.StatusCode)
 	})
 
 	t.Run("a basic user cannot refresh a tower over the websocket", func(t *testing.T) {

@@ -13,4 +13,5 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 - `ResetTower` ends every session, API key and websocket. A new kind of login has to end there too.
 - A backup does not replay the actions of the core. `services/jobs/backup_core.go` stores the new actions, computes the wanted files with `history.GetFileState`, and changes the disk to match.
 - It stores the actions oldest first, so that an interrupted backup continues where it stopped.
-- `BACKUP:<tower ID>/` holds the files of a core. `TranslateBackupAction` converts the paths. A backup server records no history of its own for these files (`SkipJournalKey` in `routers/startup.go`).
+- `BACKUP:<tower ID>/` holds the files of a core. `TranslateBackupAction` converts the paths.
+- A reset keeps the tower ID and the history. So a core can also have the history of a core that it backed up before, with the same paths. `excludeOtherTowers` in `models/history` leaves that out.

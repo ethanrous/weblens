@@ -29,6 +29,7 @@ import (
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
+	tower_service "github.com/ethanrous/weblens/services/tower"
 	_ "github.com/ethanrous/weblens/services/userservice" // Required to register user service routes
 	"github.com/rs/zerolog"
 )
@@ -210,18 +211,13 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 
 	appCtx = appCtx.WithValue("towerID", local.TowerID)
 
-	if local.Role == tower_model.RoleBackup {
-		appCtx = appCtx.WithValue(file_service.SkipJournalKey, true)
-	}
-
-	// The routes get cnf without this role, because the role can change while the server runs
-	startupCnf := cnf
-	if startupCnf.InitRole == "" {
-		startupCnf.InitRole = string(local.Role)
-	}
-
 	// Run setup functions for various services
-	err = startup.RunStartups(appCtx, startupCnf)
+	err = startup.RunStartups(appCtx, cnf)
+	if err != nil {
+		return appCtx, nil, err
+	}
+
+	err = tower_service.InitializeFromConfig(appCtx, cnf)
 	if err != nil {
 		return appCtx, nil, err
 	}
@@ -246,7 +242,9 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 // loadLocalTower retrieves or initializes the local tower instance and ensures proper server state.
 func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance, err error) {
 	local, err = tower_model.GetLocal(ctx)
-	if err != nil {
+	if err != nil && !db.IsNotFound(err) {
+		return local, err
+	} else if err != nil {
 		ctx.Log().Info().Msgf("No local tower found, performing first-time setup")
 
 		local, err = tower_model.CreateLocal(ctx)

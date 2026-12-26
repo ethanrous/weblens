@@ -789,7 +789,7 @@ func (fs *ServiceImpl) setFileInternal(id string, f *file_model.WeblensFileImpl)
 	fs.files[id] = f
 }
 
-// SkipJournalKey can be set in the context to skip journaling for file operations.
+// SkipJournalKey can be set in the context to create files without a history entry.
 const SkipJournalKey = "skipJournal"
 
 // createIn creates a file or folder on disk and adds it to parent. A load of parent sees it only after both.
@@ -866,10 +866,6 @@ func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_mode
 // moveActions returns the history entries for moving a file to newPath, one for the file and one for each descendant in memory.
 func moveActions(ctx context.Context, file *file_model.WeblensFileImpl, newPath file_system.Filepath) ([]history.FileAction, error) {
 	actions := []history.FileAction{}
-
-	if _, skipJournal := ctx.Value(SkipJournalKey).(bool); skipJournal {
-		return actions, nil
-	}
 
 	oldPath := file.GetPortablePath()
 
