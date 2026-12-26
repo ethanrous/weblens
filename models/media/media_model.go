@@ -348,14 +348,17 @@ func GetRandomMedias(ctx context.Context, opts RandomMediaOptions) ([]*Media, er
 	return target, nil
 }
 
-// DropMediaByOwner removes media items owned by a specific user, or
-// the entire media collection from the database if no user is specified (empty string).
-// Returns the array of content IDs that were removed if a user filter is provided.
+// DropMediaByOwner removes the media of a user and returns their content IDs, or
+// removes all media and returns nil if no user is specified (empty string).
 func DropMediaByOwner(ctx context.Context, userFilter string) ([]string, error) {
-	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
+	col, err := db.GetCollection[*Media](ctx, MediaCollectionKey)
 	if err != nil {
 		return nil, err
 	}
+
+	filter := bson.M{}
+
+	var contentIDs []ContentID
 
 	if userFilter != "" {
 		medias, err := GetMediaByOwner(ctx, userFilter)
@@ -363,22 +366,16 @@ func DropMediaByOwner(ctx context.Context, userFilter string) ([]string, error) 
 			return nil, wlerrors.Errorf("failed to get media to drop for user %s: %w", userFilter, err)
 		}
 
-		contentIDs := wlslices.Map(medias, func(m *Media) ContentID { return m.ContentID })
-
-		_, err = col.DeleteMany(ctx, bson.M{"contentID": bson.M{"$in": contentIDs}})
-		if err != nil {
-			return nil, wlerrors.Errorf("failed to drop media for user %s: %w", userFilter, err)
-		}
-
-		return contentIDs, nil
+		contentIDs = wlslices.Map(medias, func(m *Media) ContentID { return m.ContentID })
+		filter["contentID"] = bson.M{"$in": contentIDs}
 	}
 
-	err = col.Drop(ctx)
+	_, err = col.DeleteMany(ctx, filter)
 	if err != nil {
-		return nil, wlerrors.Errorf("failed to drop media collection: %w", err)
+		return nil, wlerrors.Errorf("failed to drop media: %w", err)
 	}
 
-	return nil, nil
+	return contentIDs, nil
 }
 
 // ID returns the content ID of the media.

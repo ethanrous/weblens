@@ -348,6 +348,14 @@ func TestDropMediaByOwnerAll(t *testing.T) {
 	got, err := media.GetMediasByContentIDs(ctx, "x1", "x2")
 	require.NoError(t, err)
 	assert.Empty(t, got)
+
+	col, err := db.GetCollection[media.Media](ctx, media.MediaCollectionKey)
+	require.NoError(t, err)
+
+	// The indexes stay
+	indexes, err := col.GetCollection().Indexes().ListSpecifications(ctx)
+	require.NoError(t, err)
+	assert.Len(t, indexes, len(media.IndexModels)+1)
 }
 
 func TestRemoveFileFromMedia(t *testing.T) {
