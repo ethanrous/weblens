@@ -4,16 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/ethanrous/weblens/models/file"
-	"github.com/ethanrous/weblens/modules/tests"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,8 +21,6 @@ const TestRoot = "test"
 
 // testSetup creates a temporary directory for testing and returns a cleanup function.
 func testSetup(t *testing.T) {
-	tests.Setup(t)
-
 	tempDir, err := os.MkdirTemp("", "weblens_test_*")
 	require.NoError(t, err)
 
@@ -437,56 +432,13 @@ func TestWeblensFile_Identity(t *testing.T) {
 func TestWeblensFile_FileInfo(t *testing.T) {
 	testSetup(t)
 
-	t.Run("Mode returns 0", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "mode.txt"),
-		})
-
-		assert.Equal(t, os.FileMode(0), f.Mode())
-	})
-
-	t.Run("Sys returns nil", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "sys.txt"),
-		})
-
-		assert.Nil(t, f.Sys())
-	})
-
-	// t.Run("ModTime returns modification time", func(t *testing.T) {
-	// 	modTime := time.Now().Add(-1 * time.Hour).Truncate(time.Second)
-	// 	f := file.NewWeblensFile(file.NewFileOptions{
-	// 		Path: file_system.BuildFilePath(TestRoot, "modtime.txt"),
-	// 		ModTime:  modTime,
-	// 	})
-	//
-	// 	// For memory-only files that are past files, it should return the set mod time
-	// 	f.SetPastFile(true)
-	// 	assert.Equal(t, modTime, f.ModTime())
-	// })
-
-	t.Run("Stat returns file info", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:   file_system.BuildFilePath(TestRoot, "stat.txt"),
-			FileID: "stat-id",
-		})
-
-		info, err := f.Stat()
-		assert.NoError(t, err)
-		assert.NotNil(t, info)
-		assert.Equal(t, "stat.txt", info.Name())
-	})
-
-	t.Run("Size and SetSize", func(t *testing.T) {
+	t.Run("Size", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{
 			Path: file_system.BuildFilePath(TestRoot, "size.txt"),
 			Size: 100,
 		})
 
 		assert.Equal(t, int64(100), f.Size())
-
-		f.SetSize(200)
-		assert.Equal(t, int64(200), f.Size())
 	})
 
 	// t.Run("Size for memory-only past file", func(t *testing.T) {
@@ -511,10 +463,8 @@ func TestWeblensFile_FileInfo(t *testing.T) {
 		_, err := f.Write(data)
 		require.NoError(t, err)
 
-		// Reset size to force reload
-		f.SetSize(-1)
-
-		newSize, err := f.LoadStat()
+		// The size of a new file is not loaded yet
+		newSize, err := file.NewWeblensFile(file.NewFileOptions{Path: path}).LoadStat()
 		assert.NoError(t, err)
 		assert.Equal(t, int64(len(data)), newSize)
 	})
@@ -558,72 +508,6 @@ func TestWeblensFile_FileInfo(t *testing.T) {
 func TestWeblensFile_IOOperations(t *testing.T) {
 	testSetup(t)
 
-	t.Run("Read reads into buffer", func(t *testing.T) {
-		path := file_system.BuildFilePath(TestRoot, "read.txt")
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      path,
-			CreateNow: true,
-		})
-
-		data := []byte("hello world")
-		_, err := f.Write(data)
-		require.NoError(t, err)
-
-		buf := make([]byte, 5)
-		n, err := f.Read(buf)
-		assert.NoError(t, err)
-		assert.Equal(t, 5, n)
-		assert.Equal(t, []byte("hello"), buf)
-	})
-
-	t.Run("Read on memory-only file", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:    file_system.BuildFilePath("memory", "memread.txt"),
-			FileID:  "memread-id",
-			MemOnly: true,
-		})
-
-		data := []byte("memory content")
-		_, err := f.Write(data)
-		require.NoError(t, err)
-
-		buf := make([]byte, 6)
-		_, err = f.Read(buf)
-		assert.NoError(t, err)
-	})
-
-	t.Run("Close returns nil", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "close.txt"),
-		})
-
-		err := f.Close()
-		assert.NoError(t, err)
-	})
-
-	t.Run("Readdir returns children", func(t *testing.T) {
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "readdir/"),
-			CreateNow: true,
-		})
-
-		child1 := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "readdir/child1.txt"),
-			CreateNow: true,
-		})
-		child2 := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "readdir/child2.txt"),
-			CreateNow: true,
-		})
-
-		require.NoError(t, parent.AddChild(child1))
-		require.NoError(t, parent.AddChild(child2))
-
-		entries, err := parent.Readdir(0)
-		assert.NoError(t, err)
-		assert.Len(t, entries, 2)
-	})
-
 	t.Run("children can change while they are read", func(t *testing.T) {
 		parent := file.NewWeblensFile(file.NewFileOptions{Path: file_system.BuildFilePath(TestRoot, "readdir_concurrent/")})
 
@@ -636,8 +520,7 @@ func TestWeblensFile_IOOperations(t *testing.T) {
 				})
 				assert.NoError(t, parent.AddChild(child))
 
-				_, err := parent.Readdir(0)
-				assert.NoError(t, err)
+				_ = parent.GetChildren()
 
 				assert.NoError(t, parent.RemoveChild(child.Name()))
 			})
@@ -645,63 +528,6 @@ func TestWeblensFile_IOOperations(t *testing.T) {
 
 		wg.Wait()
 		assert.Empty(t, parent.GetChildren())
-	})
-
-	t.Run("Readdir with count limit", func(t *testing.T) {
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "readdir_limit/"),
-			CreateNow: true,
-		})
-
-		for i := range 5 {
-			child := file.NewWeblensFile(file.NewFileOptions{
-				Path:      file_system.BuildFilePath(TestRoot, fmt.Sprintf("readdir_limit/child%d.txt", i)),
-				CreateNow: true,
-			})
-			require.NoError(t, parent.AddChild(child))
-		}
-
-		entries, err := parent.Readdir(2)
-		assert.NoError(t, err)
-		assert.Len(t, entries, 2)
-	})
-
-	t.Run("Seek with SeekStart", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "seek.txt"),
-			Size: 100,
-		})
-
-		pos, err := f.Seek(50, io.SeekStart)
-		assert.NoError(t, err)
-		assert.Equal(t, int64(50), pos)
-	})
-
-	t.Run("Seek with SeekCurrent", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "seek_current.txt"),
-			Size: 100,
-		})
-
-		// First seek to position 30
-		_, err := f.Seek(30, io.SeekStart)
-		require.NoError(t, err)
-
-		// Now seek 20 more from current
-		pos, err := f.Seek(20, io.SeekCurrent)
-		assert.NoError(t, err)
-		assert.Equal(t, int64(50), pos)
-	})
-
-	t.Run("Seek with SeekEnd", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "seek_end.txt"),
-			Size: 100,
-		})
-
-		pos, err := f.Seek(10, io.SeekEnd)
-		assert.NoError(t, err)
-		assert.Equal(t, int64(90), pos) // 100 - 10 = 90
 	})
 
 	t.Run("Writer returns write closer", func(t *testing.T) {
@@ -751,25 +577,6 @@ func TestWeblensFile_IOOperations(t *testing.T) {
 func TestWeblensFile_StateOperations(t *testing.T) {
 	testSetup(t)
 
-	t.Run("SetMemOnly", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:   file_system.BuildFilePath(TestRoot, "memonly.txt"),
-			FileID: "memonly-id",
-		})
-
-		// Initially not memory-only
-		assert.True(t, f.Exists() == false) // File not created yet
-
-		f.SetMemOnly(true)
-
-		// Write should only go to buffer
-		_, err := f.Write([]byte("memory content"))
-		assert.NoError(t, err)
-
-		// Should not exist on disk
-		assert.False(t, f.Exists())
-	})
-
 	t.Run("WithLock executes function under lock", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{
 			Path:      file_system.BuildFilePath(TestRoot, "withlock.txt"),
@@ -800,24 +607,6 @@ func TestWeblensFile_StateOperations(t *testing.T) {
 
 		assert.Error(t, err)
 		assert.Equal(t, expectedErr, err)
-	})
-
-	t.Run("SetWatching marks file as watched", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "watching.txt"),
-		})
-
-		err := f.SetWatching()
-		assert.NoError(t, err)
-	})
-
-	t.Run("IsReadOnly returns read-only status", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "readonly.txt"),
-		})
-
-		// Default should be not read-only
-		assert.False(t, f.IsReadOnly())
 	})
 }
 
@@ -894,72 +683,6 @@ func TestWeblensFile_HierarchyExtended(t *testing.T) {
 		assert.False(t, f.ChildrenLoaded())
 	})
 
-	t.Run("BubbleMap traverses up tree", func(t *testing.T) {
-		grandparent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "grandparent/"),
-			CreateNow: true,
-		})
-
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "grandparent/parent/"),
-			CreateNow: true,
-		})
-		require.NoError(t, parent.SetParent(grandparent))
-		require.NoError(t, grandparent.AddChild(parent))
-
-		child := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "grandparent/parent/child.txt"),
-			CreateNow: true,
-		})
-		require.NoError(t, child.SetParent(parent))
-		require.NoError(t, parent.AddChild(child))
-
-		visited := make([]string, 0)
-		err := child.BubbleMap(func(f *file.WeblensFileImpl) error {
-			visited = append(visited, f.Name())
-
-			return nil
-		})
-
-		assert.NoError(t, err)
-		assert.Equal(t, []string{"child.txt", "parent", "grandparent"}, visited)
-	})
-
-	t.Run("BubbleMap on nil file returns nil", func(t *testing.T) {
-		var f *file.WeblensFileImpl
-
-		err := f.BubbleMap(func(_ *file.WeblensFileImpl) error {
-			return nil
-		})
-
-		assert.NoError(t, err)
-	})
-
-	t.Run("BubbleMap propagates error", func(t *testing.T) {
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "bubble_err_parent/"),
-			CreateNow: true,
-		})
-
-		child := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "bubble_err_parent/child.txt"),
-			CreateNow: true,
-		})
-		require.NoError(t, child.SetParent(parent))
-
-		expectedErr := fmt.Errorf("bubble error")
-		err := child.BubbleMap(func(f *file.WeblensFileImpl) error {
-			if f.Name() == "bubble_err_parent" {
-				return expectedErr
-			}
-
-			return nil
-		})
-
-		assert.Error(t, err)
-		assert.Equal(t, expectedErr, err)
-	})
-
 	t.Run("IsParentOf returns true for child", func(t *testing.T) {
 		parent := file.NewWeblensFile(file.NewFileOptions{
 			Path:      file_system.BuildFilePath(TestRoot, "isparent/"),
@@ -1027,147 +750,15 @@ func TestWeblensFile_Lifecycle(t *testing.T) {
 
 	t.Run("SetModifiedTime updates modification time", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "setmodtime.txt"),
+			Path:       file_system.BuildFilePath(TestRoot, "setmodtime.txt"),
+			IsPastFile: true,
 		})
 
 		newTime := time.Date(2023, 6, 15, 12, 0, 0, 0, time.UTC)
 		f.SetModifiedTime(newTime)
 
 		// For past files, ModTime returns the set time directly
-		f.SetPastFile(true)
 		assert.Equal(t, newTime, f.ModTime())
-	})
-
-	t.Run("ReplaceRoot changes root alias", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath("oldroot", "somefile.txt"),
-		})
-
-		assert.Equal(t, "oldroot", f.GetPortablePath().RootName())
-
-		f.ReplaceRoot("newroot")
-		assert.Equal(t, "newroot", f.GetPortablePath().RootName())
-	})
-
-	t.Run("SetPastFile and IsPastFile", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: file_system.BuildFilePath(TestRoot, "pastfile.txt"),
-		})
-
-		assert.False(t, f.IsPastFile())
-
-		f.SetPastFile(true)
-		assert.True(t, f.IsPastFile())
-
-		f.SetPastFile(false)
-		assert.False(t, f.IsPastFile())
-	})
-}
-
-func TestWeblensFile_JSONSerialization(t *testing.T) {
-	testSetup(t)
-
-	t.Run("MarshalJSON produces valid JSON", func(t *testing.T) {
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "json_parent/"),
-			FileID:    "parent-id",
-			CreateNow: true,
-		})
-
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "json_parent/marshal.txt"),
-			FileID:    "file-id",
-			ContentID: "content-id",
-			Size:      100,
-			CreateNow: true,
-		})
-		require.NoError(t, f.SetParent(parent))
-
-		data, err := f.MarshalJSON()
-		assert.NoError(t, err)
-		assert.NotEmpty(t, data)
-
-		// Verify it's valid JSON by unmarshaling into a map
-		var result map[string]any
-
-		err = json.Unmarshal(data, &result)
-		assert.NoError(t, err)
-
-		assert.Equal(t, float64(100), result["size"])
-		assert.Equal(t, false, result["isDir"])
-		assert.Equal(t, "content-id", result["contentID"])
-		assert.Equal(t, "parent-id", result["parentID"])
-	})
-
-	t.Run("MarshalJSON for directory", func(t *testing.T) {
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      file_system.BuildFilePath(TestRoot, "json_dir/"),
-			FileID:    "dir-id",
-			CreateNow: true,
-		})
-
-		child := file.NewWeblensFile(file.NewFileOptions{
-			Path:   file_system.BuildFilePath(TestRoot, "json_dir/child.txt"),
-			FileID: "child-id",
-		})
-		require.NoError(t, f.AddChild(child))
-
-		data, err := f.MarshalJSON()
-		assert.NoError(t, err)
-
-		var result map[string]any
-
-		err = json.Unmarshal(data, &result)
-		assert.NoError(t, err)
-
-		assert.Equal(t, true, result["isDir"])
-		childrenIDs := result["childrenIds"].([]any)
-		assert.Len(t, childrenIDs, 1)
-		assert.Equal(t, "child-id", childrenIDs[0])
-	})
-
-	t.Run("UnmarshalJSON restores file", func(t *testing.T) {
-		// Create a JSON structure that matches what UnmarshalJSON expects
-		jsonData := `{
-			"portablePath": "test://unmarshal.txt",
-			"size": 250,
-			"isDir": false,
-			"modifyTimestamp": 1704067200000,
-			"contentID": "unmarshal-content",
-			"childrenIDs": []
-		}`
-
-		restored := &file.WeblensFileImpl{}
-		err := restored.UnmarshalJSON([]byte(jsonData))
-		assert.NoError(t, err)
-
-		assert.Equal(t, int64(250), restored.Size())
-		assert.Equal(t, "unmarshal-content", restored.GetContentID())
-		assert.False(t, restored.IsDir())
-	})
-
-	t.Run("UnmarshalJSON for directory", func(t *testing.T) {
-		// Create a JSON structure that matches what UnmarshalJSON expects
-		jsonData := `{
-			"portablePath": "test://unmarshal_dir/",
-			"size": 0,
-			"isDir": true,
-			"modifyTimestamp": 1704067200000,
-			"contentID": "",
-			"childrenIDs": ["child1", "child2"]
-		}`
-
-		restored := &file.WeblensFileImpl{}
-		err := restored.UnmarshalJSON([]byte(jsonData))
-		assert.NoError(t, err)
-
-		assert.True(t, restored.IsDir())
-	})
-
-	t.Run("UnmarshalJSON with invalid JSON returns error", func(t *testing.T) {
-		f := &file.WeblensFileImpl{}
-		err := f.UnmarshalJSON([]byte("invalid json"))
-		assert.Error(t, err)
 	})
 }
 

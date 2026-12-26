@@ -14,9 +14,6 @@ import (
 type Service interface {
 	AddFile(context context.Context, file ...*WeblensFileImpl) error
 
-	// Size returns the size of the specified file tree
-	Size(treeAlias string) int64
-
 	// GetFileByID retrieves a file by its ID
 	GetFileByID(ctx context.Context, fileID string) (*WeblensFileImpl, error)
 
@@ -55,9 +52,6 @@ type Service interface {
 	// RestoreFiles restores files from history
 	RestoreFiles(ctx context.Context, ids []string, newParent *WeblensFileImpl, restoreTime time.Time) error
 
-	// RestoreHistory restores file history
-	// RestoreHistory(lifetimes []*fileTree.Lifetime) error
-
 	// GetMediaCacheByFilename retrieves media cache by filename
 	GetMediaCacheByFilename(ctx context.Context, filename string) (*WeblensFileImpl, error)
 
@@ -75,15 +69,6 @@ type Service interface {
 
 	// SetFolderCover sets the cover for a folder
 	// SetFolderCover(folderID string, coverID string) error
-
-	// AddTask adds a task to a file
-	// AddTask(f *WeblensFileImpl, t *task.Task) error
-
-	// RemoveTask removes a task from a file
-	// RemoveTask(f *WeblensFileImpl, t *task.Task) error
-
-	// GetTasks gets tasks associated with a file
-	// GetTasks(f *WeblensFileImpl) []*task.Task
 
 	// GetJournalByTree gets the journal for a tree
 	// GetJournalByTree(treeName string) fileTree.Journal

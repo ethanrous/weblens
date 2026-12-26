@@ -3,7 +3,6 @@ package file
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,22 +20,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
-	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 )
-
-/*
-	WeblensFile is an essential part of the weblens logic.
-	Using this (and more importantly the interface defined
-	in fileTree.go) will make requests to the filesystem on the
-	server machine far faster both to write (as the programmer)
-	and to execute.
-
-	Using this is required to keep the database, cache, and real filesystem
-	in sync.
-
-	NOT using these interfaces will yield slow and destructive
-	results when attempting to modify the real filesystem underneath.
-*/
 
 // ErrFileNotFound is returned when a requested file cannot be found.
 var ErrFileNotFound = wlerrors.New("file not found")
@@ -55,12 +39,6 @@ var ErrNoContentID = wlerrors.New("file has no content id")
 
 // ErrFileTreeNotFound is returned when a requested file tree cannot be found.
 var ErrFileTreeNotFound = wlerrors.New("file tree not found")
-
-// ErrFileAlreadyHasTask is returned when attempting to assign a task to a file that already has one.
-var ErrFileAlreadyHasTask = wlerrors.New("file already has task")
-
-// ErrFileNoTask is returned when a file operation requires a task but none is present.
-var ErrFileNoTask = wlerrors.New("file has no task")
 
 // ErrDirectoryNotAllowed is returned when a directory is provided but not allowed for the operation.
 var ErrDirectoryNotAllowed = wlerrors.New("directory not allowed")
@@ -87,9 +65,6 @@ var ErrFileAlreadyExists = wlerrors.Statusf(http.StatusConflict, "file already e
 // Notably this should only be used in the case that history will not be created automatically.
 var ErrFileHistoryMissing = wlerrors.New("file exists on filesystem but no history found")
 
-// WeblensFileImpl implements the http.File interface.
-var _ http.File = (*WeblensFileImpl)(nil)
-
 // WeblensFileImpl represents a file in the Weblens system with metadata and operations.
 type WeblensFileImpl struct {
 	id string
@@ -111,14 +86,10 @@ type WeblensFileImpl struct {
 
 	contentID string
 
-	childIDs []string
-
 	buffer []byte
 
 	// size in bytes of the file on the disk
 	size atomic.Int64
-
-	writeHead int64
 
 	// If this file is a directory, these are the files that are housed by this directory.
 	childLock sync.RWMutex
@@ -132,16 +103,6 @@ type WeblensFileImpl struct {
 
 	// If childrenMap has every file that this directory has on disk
 	childrenLoaded atomic.Bool
-
-	// If we already have added the file to the watcher
-	// See fileWatch.go
-	watching bool
-
-	// Mark file as read-only internally.
-	// This should be checked before any write action is to be performed.
-	// This should not be changed during run-time, only set in InitMediaRoot.
-	// If a directory is `readOnly`, all children are as well
-	readOnly bool
 
 	// this file represents a file possibly not on the filesystem
 	// anymore, but was at some point in the past
@@ -172,16 +133,6 @@ func (f *WeblensFileImpl) SetID(id string) {
 // Name returns the filename of the file.
 func (f *WeblensFileImpl) Name() string {
 	return f.portablePath.Filename()
-}
-
-// Mode returns the file mode bits for the file.
-func (f *WeblensFileImpl) Mode() os.FileMode {
-	return 0
-}
-
-// Sys returns the underlying system-specific data for the file.
-func (f *WeblensFileImpl) Sys() any {
-	return nil
 }
 
 // GetPortablePath returns the portable filepath that can be safely translated between systems.
@@ -258,11 +209,6 @@ func (f *WeblensFileImpl) ModTime() (t time.Time) {
 	return f.modifyDate
 }
 
-// Stat returns file information for the file.
-func (f *WeblensFileImpl) Stat() (fs.FileInfo, error) {
-	return f, nil
-}
-
 // Size returns the size of the file in bytes.
 func (f *WeblensFileImpl) Size() int64 {
 	if f.pastFile {
@@ -283,16 +229,6 @@ func (f *WeblensFileImpl) Size() int64 {
 	return f.size.Load()
 }
 
-// SetSize sets the size of the file in bytes.
-func (f *WeblensFileImpl) SetSize(newSize int64) {
-	f.size.Store(newSize)
-}
-
-// SetMemOnly sets whether the file should only be stored in memory.
-func (f *WeblensFileImpl) SetMemOnly(memOnly bool) {
-	f.memOnly = memOnly
-}
-
 // WithLock is a quick way to ensure locks on files are lifted if the function
 // using the file is to panic.
 func (f *WeblensFileImpl) WithLock(fn func() error) error {
@@ -300,59 +236,6 @@ func (f *WeblensFileImpl) WithLock(fn func() error) error {
 	defer f.fileLock.Unlock()
 
 	return fn()
-}
-
-func (f *WeblensFileImpl) Read(p []byte) (n int, err error) {
-	if f.memOnly {
-		copied, err := io.Copy(bytes.NewBuffer(f.buffer), bytes.NewReader(p))
-
-		return int(copied), err
-	}
-
-	fp, err := f.open(os.O_RDONLY)
-	if err != nil {
-		return 0, err
-	}
-
-	defer fp.Close() //nolint:errcheck
-
-	return fp.Read(p)
-}
-
-// Close closes the file.
-func (f *WeblensFileImpl) Close() error {
-	return nil
-}
-
-// Readdir reads and returns up to count directory entries.
-func (f *WeblensFileImpl) Readdir(count int) ([]fs.FileInfo, error) {
-	f.childLock.RLock()
-	defer f.childLock.RUnlock()
-
-	children := make([]fs.FileInfo, 0, len(f.childrenMap))
-
-	for _, child := range f.childrenMap {
-		children = append(children, child)
-		if len(children) == count {
-			break
-		}
-	}
-
-	return children, nil
-}
-
-// Seek sets the offset for the next read or write operation.
-func (f *WeblensFileImpl) Seek(offset int64, whence int) (int64, error) {
-	switch whence {
-	case io.SeekStart:
-		f.writeHead = offset
-	case io.SeekCurrent:
-		f.writeHead += offset
-	case io.SeekEnd:
-		f.writeHead = f.size.Load() - offset
-	}
-
-	return f.writeHead, nil
 }
 
 // Readable returns a reader for the file contents.
@@ -660,69 +543,6 @@ func (f *WeblensFileImpl) SetContentID(newContentID string) {
 	f.contentID = newContentID
 }
 
-// UnmarshalJSON deserializes JSON data into the WeblensFileImpl structure.
-func (f *WeblensFileImpl) UnmarshalJSON(bs []byte) error {
-	data := map[string]any{}
-
-	err := json.Unmarshal(bs, &data)
-	if err != nil {
-		return err
-	}
-
-	portable, err := file_system.ParsePortable(data["portablePath"].(string))
-	if err != nil {
-		return err
-	}
-
-	f.portablePath = portable
-	f.size.Store(int64(data["size"].(float64)))
-	isDir := data["isDir"].(bool)
-	f.isDir = option.Of(isDir)
-	f.modifyDate = time.UnixMilli(int64(data["modifyTimestamp"].(float64)))
-	f.contentID = data["contentID"].(string)
-
-	if f.modifyDate.Unix() <= 0 {
-		wlog.GlobalLogger().Error().Msg("File has invalid mod time")
-	}
-
-	f.childIDs = slices_mod.Map(
-		slices_mod.Convert[string](data["childrenIDs"].([]any)), func(cID string) string {
-			return string(cID)
-		},
-	)
-
-	return nil
-}
-
-// MarshalJSON serializes the WeblensFileImpl into JSON format.
-func (f *WeblensFileImpl) MarshalJSON() ([]byte, error) {
-	var parentID string
-	if f.parent != nil {
-		parentID = f.parent.ID()
-	}
-
-	if !f.IsDir() && f.Size() != 0 && f.GetContentID() == "" {
-		wlog.GlobalLogger().Warn().Msgf("File [%s] has no content ID", f.GetPortablePath())
-	}
-
-	data := map[string]any{
-		"portablePath":    f.portablePath.ToPortable(),
-		"size":            f.size.Load(),
-		"isDir":           f.IsDir(),
-		"modifyTimestamp": f.ModTime().UnixMilli(),
-		"parentID":        parentID,
-		"childrenIds":     slices_mod.Map(f.GetChildren(), func(c *WeblensFileImpl) string { return c.ID() }),
-		"contentID":       f.GetContentID(),
-		"pastFile":        f.pastFile,
-	}
-
-	if f.ModTime().UnixMilli() < 0 {
-		wlog.GlobalLogger().Warn().Msgf("File [%s] has invalid mod time trying to marshal", f.GetPortablePath())
-	}
-
-	return json.Marshal(data)
-}
-
 // RecursiveMap applies function fn to every file recursively.
 func (f *WeblensFileImpl) RecursiveMap(fn func(*WeblensFileImpl) error) error {
 	err := fn(f)
@@ -796,32 +616,6 @@ func (f *WeblensFileImpl) LeafMap(ctx context.Context, fileService Childrener, f
 	return fn(f)
 }
 
-// BubbleMap performs fn on f and all parents of f, ignoring the mediaService root or other static directories.
-// Files are acted on in the order of their index number below, starting with the caller, children are never accessed.
-//
-//	f3 <- Parent of f2
-//	|
-//	f2 <- Parent of f1
-//	|
-//	f1 <- Root caller
-func (f *WeblensFileImpl) BubbleMap(fn func(*WeblensFileImpl) error) error {
-	if f == nil {
-		return nil
-	}
-
-	err := fn(f)
-	if err != nil {
-		return err
-	}
-
-	parent := f.GetParent()
-	if parent == nil {
-		return nil
-	}
-
-	return parent.BubbleMap(fn)
-}
-
 // IsParentOf returns true if f is an ancestor of child.
 func (f *WeblensFileImpl) IsParentOf(child *WeblensFileImpl) bool {
 	if f.portablePath.RootName() != child.portablePath.RootName() {
@@ -829,18 +623,6 @@ func (f *WeblensFileImpl) IsParentOf(child *WeblensFileImpl) bool {
 	}
 
 	return strings.HasPrefix(child.portablePath.RelativePath(), f.portablePath.RelativePath())
-}
-
-// SetWatching marks the file as being watched for changes.
-func (f *WeblensFileImpl) SetWatching() error {
-	f.watching = true
-
-	return nil
-}
-
-// IsReadOnly returns true if the file is read-only.
-func (f *WeblensFileImpl) IsReadOnly() bool {
-	return f.readOnly
 }
 
 // LoadStat will recompute the size and modify date of the file using os.Stat. If the
@@ -873,22 +655,6 @@ func (f *WeblensFileImpl) LoadStat() (newSize int64, err error) {
 	}
 
 	return -1, nil
-}
-
-// ReplaceRoot changes the root alias of the file's path.
-func (f *WeblensFileImpl) ReplaceRoot(newRoot string) {
-	f.updateLock.Lock()
-	defer f.updateLock.Unlock()
-
-	f.portablePath = f.portablePath.OverwriteRoot(newRoot)
-}
-
-// SetPastFile marks the file as a past version.
-func (f *WeblensFileImpl) SetPastFile(isPastFile bool) {
-	f.updateLock.Lock()
-	defer f.updateLock.Unlock()
-
-	f.pastFile = isPastFile
 }
 
 // IsPastFile returns true if the file is a past version.
@@ -942,11 +708,4 @@ func (f *WeblensFileImpl) modifiedNow() {
 	defer f.updateLock.Unlock()
 
 	f.modifyDate = time.Now()
-}
-
-// WeblensFile is an interface for file operations.
-type WeblensFile interface {
-	ID() string
-	Write(data []byte) (int, error)
-	ReadAll() ([]byte, error)
 }

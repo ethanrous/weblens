@@ -1,8 +1,6 @@
 package wlog
 
 import (
-	"fmt"
-
 	"github.com/ethanrous/weblens/modules/wlerrors"
 )
 
@@ -112,34 +110,4 @@ func MarshalStack(err error) any {
 	}
 
 	return out
-}
-
-// PrintStackTrace captures and prints the current stack trace.
-func PrintStackTrace() {
-	err := wlerrors.New("stack trace")
-	st := MarshalStack(err)
-
-	stm, ok := st.([]map[string]string)
-	if !ok {
-		fmt.Println("Could not marshal stack trace", st)
-
-		return
-	}
-
-	if len(stm) == 0 {
-		fmt.Println("No stack trace available")
-	}
-
-	stma := make([]any, 0, len(stm)-1)
-
-	for i, frame := range stm {
-		if i == 0 {
-			continue
-		}
-
-		stma = append(stma, frame)
-	}
-
-	stkStr := formatStack(stma)
-	GlobalLogger().Log().Msg(stkStr)
 }

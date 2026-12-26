@@ -67,18 +67,6 @@ func DeleteAllForSources(ctx context.Context, sourceIDs []string) error {
 	return err
 }
 
-// DeleteAllOfKind removes every row of a given kind.
-func DeleteAllOfKind(ctx context.Context, kind Kind) error {
-	col, err := db.GetCollection[Embedding](ctx, CollectionKey)
-	if err != nil {
-		return err
-	}
-
-	_, err = col.DeleteMany(ctx, bson.M{"kind": string(kind)})
-
-	return err
-}
-
 // DeleteAll removes every row from the embeddings collection.
 func DeleteAll(ctx context.Context) error {
 	col, err := db.GetCollection[Embedding](ctx, CollectionKey)

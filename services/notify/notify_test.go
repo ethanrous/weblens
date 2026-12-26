@@ -144,7 +144,7 @@ func TestClientConnect(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		assert.True(t, c.IsOpen())
+		assert.True(t, c.Active.Load())
 	})
 }
 
@@ -376,7 +376,7 @@ func TestClientDisconnect(t *testing.T) {
 			t.Fatalf("unexpected error disconnecting client: %v", err)
 		}
 
-		assert.False(t, c.IsOpen())
+		assert.False(t, c.Active.Load())
 		assert.Empty(t, m.GetAllClients())
 	})
 
@@ -439,7 +439,7 @@ func TestClientDisconnect(t *testing.T) {
 			t.Fatal("expected send to eventually fail after peer connection was closed")
 		}
 
-		assert.True(t, c.IsOpen())
+		assert.True(t, c.Active.Load())
 
 		err = m.ClientDisconnect(appCtx, c)
 		if err != nil {
@@ -483,8 +483,8 @@ func TestClientDisconnect(t *testing.T) {
 			t.Fatalf("unexpected error disconnecting all clients: %v", err)
 		}
 
-		assert.False(t, c1.IsOpen())
-		assert.False(t, c2.IsOpen())
+		assert.False(t, c1.Active.Load())
+		assert.False(t, c2.Active.Load())
 		assert.Empty(t, m.GetAllClients())
 	})
 }

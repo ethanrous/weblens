@@ -260,13 +260,6 @@ func isSameFile(a, b file_system.Filepath) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
-// IsBackupTowerRoot checks if the given path is a backup tower root directory.
-// Backup paths are in the form of BACKUP:<tower_id>/<path>
-// So we check if the root name is BACKUP and the parent of the path is the root (i.e. BACKUP:)
-func IsBackupTowerRoot(path file_system.Filepath) bool {
-	return path.RootName() == file_model.BackupTreeKey && !path.IsRoot() && path.Dir().IsRoot()
-}
-
 // TranslateBackupAction changes the paths of a core's action to the places on the backup. It refuses names that would lead out of the folders of the core.
 func TranslateBackupAction(action *history.FileAction, core tower_model.Instance) error {
 	if action.ContentID != "" && (!isLocal(action.ContentID) || strings.Contains(action.ContentID, "/")) {

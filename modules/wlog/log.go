@@ -2,7 +2,6 @@ package wlog
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -29,14 +28,6 @@ func init() {
 	zerolog.TimestampFieldName = "@timestamp"
 	zerolog.ErrorStackMarshaler = MarshalStack
 	zerolog.ErrorStackFieldName = "traceback"
-}
-
-// ErrUnwrapHook is a zerolog hook for unwrapping errors.
-type ErrUnwrapHook struct{}
-
-// Run executes the hook on log events.
-func (h ErrUnwrapHook) Run(e *zerolog.Event, level zerolog.Level, msg string) {
-	fmt.Println("ErrUnwrapHook", e, level, msg)
 }
 
 var logger zerolog.Logger = zerolog.Nop()
@@ -68,13 +59,6 @@ func compileCreateLogOpts(o ...CreateOpts) CreateOpts {
 	}
 
 	return opts
-}
-
-// NopLogger returns a no-op logger that discards all log messages.
-func NopLogger() zerolog.Logger {
-	nop := zerolog.Nop()
-
-	return nop
 }
 
 // NewZeroLogger creates a new zerolog logger with the given options.
@@ -207,9 +191,4 @@ func FromContextOk(ctx context.Context) (*zerolog.Logger, bool) {
 	l, ok := ctx.Value(loggerContextKey{}).(*zerolog.Logger)
 
 	return l, ok
-}
-
-// ShowStackTrace is a placeholder for stack trace visualization.
-func ShowStackTrace() {
-
 }

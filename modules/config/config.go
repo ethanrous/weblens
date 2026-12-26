@@ -382,14 +382,6 @@ func GetConfig() Provider {
 	return cnf
 }
 
-// GetMongoDBUri returns the MongoDB connection URI from the current configuration.
-func GetMongoDBUri() string {
-	cnfMu.RLock()
-	defer cnfMu.RUnlock()
-
-	return cnf.MongoDBUri
-}
-
 // SetLogLevel sets the global log level in the configuration.
 func SetLogLevel(level zerolog.Level) {
 	cnfMu.Lock()

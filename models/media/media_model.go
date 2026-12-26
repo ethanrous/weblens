@@ -64,9 +64,6 @@ var ErrInvalidQuality = wlerrors.Errorf("invalid media quality")
 type Media struct {
 	CreateDate time.Time `bson:"createDate"`
 
-	// WEBP thumbnail cache fileId
-	lowresCacheFile *file_model.WeblensFileImpl
-
 	// Hash of the file content, to ensure that the same files don't get duplicated
 	ContentID ContentID `bson:"contentID"`
 
@@ -259,23 +256,6 @@ func GetMediaByOwner(ctx context.Context, owner string) ([]*Media, error) {
 	return media, nil
 }
 
-// GetMediaByPath retrieves media items by file path.
-func GetMediaByPath(_ context.Context, _ string) ([]*Media, error) {
-	// col, err := db.GetCollection[any](ctx, MediaCollectionKey)
-	// if err != nil {
-	// 	return nil, err
-	// }
-	//
-	// media := &Media{}
-	// ret, err := col.Find(ctx, Media{})
-	// if err != nil {
-	// 	return nil, err
-	// }
-	//
-	// return media, nil
-	return nil, wlerrors.New("not implemented")
-}
-
 // GetMedia retrieves media items for a user with filtering and sorting options.
 func GetMedia(ctx context.Context, username string, sort string, sortDirection int, excludeIDs []ContentID,
 	_ bool, allowHidden bool) ([]*Media, error) {
@@ -401,86 +381,14 @@ func DropMediaByOwner(ctx context.Context, userFilter string) ([]string, error) 
 	return nil, nil
 }
 
-// DeleteMediaByContentID deletes a media from the database by its content ID.
-func DeleteMediaByContentID(ctx context.Context, contentID ContentID) error {
-	col, err := db.GetCollection[*Media](ctx, MediaCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	_, err = col.DeleteOne(ctx, bson.M{"contentID": contentID})
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// NewMedia creates a new Media instance with the given content ID.
-func NewMedia(contentID ContentID) *Media {
-	return &Media{
-		ContentID: contentID,
-	}
-}
-
 // ID returns the content ID of the media.
 func (m *Media) ID() ContentID {
 	return m.ContentID
 }
 
-// SetContentID sets the content ID of the media.
-func (m *Media) SetContentID(id ContentID) {
-	m.ContentID = id
-}
-
-// IsHidden returns true if the media is marked as hidden.
-func (m *Media) IsHidden() bool {
-	return m.Hidden
-}
-
-// GetCreateDate returns the creation date of the media.
-func (m *Media) GetCreateDate() time.Time {
-	m.updateMu.RLock()
-	defer m.updateMu.RUnlock()
-
-	return m.CreateDate
-}
-
-// SetCreateDate sets the creation date of the media.
-func (m *Media) SetCreateDate(t time.Time) {
-	m.updateMu.Lock()
-	defer m.updateMu.Unlock()
-
-	m.CreateDate = t
-}
-
 // GetPageCount returns the number of pages in the media.
 func (m *Media) GetPageCount() int {
 	return m.PageCount
-}
-
-// GetVideoLength returns the length of the media video, if it is a video. Duration is counted in milliseconds
-func (m *Media) GetVideoLength() int {
-	m.updateMu.RLock()
-	defer m.updateMu.RUnlock()
-
-	return m.Duration
-}
-
-// SetOwner sets the owner username for the media.
-func (m *Media) SetOwner(owner string) {
-	m.updateMu.Lock()
-	defer m.updateMu.Unlock()
-
-	m.Owner = owner
-}
-
-// GetOwner returns the owner username of the media.
-func (m *Media) GetOwner() string {
-	m.updateMu.RLock()
-	defer m.updateMu.RUnlock()
-
-	return m.Owner
 }
 
 // GetFiles returns the list of file IDs associated with the media.
@@ -499,23 +407,6 @@ func (m *Media) AddFile(f *file_model.WeblensFileImpl) {
 	m.FileIDs = slices_mod.AddToSet(m.FileIDs, f.ID())
 }
 
-// RemoveFile removes a file from this media's list of associated files.
-func (m *Media) RemoveFile(fileIDToRemove string) {
-	m.updateMu.Lock()
-	defer m.updateMu.Unlock()
-
-	m.FileIDs = slices_mod.Filter(
-		m.FileIDs, func(fID string) bool {
-			return fID != fileIDToRemove
-		},
-	)
-}
-
-// SetImported sets whether the media has been imported.
-func (m *Media) SetImported(i bool) {
-	m.imported = i
-}
-
 // IsImported returns true if the media has been imported.
 func (m *Media) IsImported() bool {
 	if m == nil {
@@ -523,32 +414,6 @@ func (m *Media) IsImported() bool {
 	}
 
 	return m.imported
-}
-
-// SetEnabled sets whether the media is enabled.
-func (m *Media) SetEnabled(e bool) {
-	m.Enabled = e
-}
-
-// IsEnabled returns true if the media is enabled.
-func (m *Media) IsEnabled() bool {
-	return m.Enabled
-}
-
-// SetLowresCacheFile sets the thumbnail/low-resolution cache file.
-func (m *Media) SetLowresCacheFile(thumb *file_model.WeblensFileImpl) {
-	m.updateMu.Lock()
-	defer m.updateMu.Unlock()
-
-	m.lowresCacheFile = thumb
-}
-
-// GetLowresCacheFile returns the thumbnail/low-resolution cache file.
-func (m *Media) GetLowresCacheFile() *file_model.WeblensFileImpl {
-	m.updateMu.RLock()
-	defer m.updateMu.RUnlock()
-
-	return m.lowresCacheFile
 }
 
 // IsSufficentlyProcessed returns true if the media has been sufficiently processed; requireEmbed gates on hasImageEmbedding.

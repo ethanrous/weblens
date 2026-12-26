@@ -51,11 +51,6 @@ type RequestContext struct {
 	File  *file_model.WeblensFileImpl
 }
 
-// AppCtx returns the underlying AppContext from the RequestContext.
-func (c RequestContext) AppCtx() context_mod.Z {
-	return c.AppContext
-}
-
 // SetValue adds a key-value pair to the request context.
 func (c RequestContext) SetValue(key any, value any) {
 	// c.Req = c.Req.WithContext(context.WithValue(c.Req.Context(), key, value))
@@ -335,20 +330,6 @@ func (c RequestContext) Client() *client.WsClient {
 
 func (c RequestContext) Write(b []byte) (int, error) {
 	return c.W.Write(b)
-}
-
-// AttemptGetUsername attempts to retrieve the username from the requester or cookies.
-func (c RequestContext) AttemptGetUsername() string {
-	if c.Requester != nil && c.Requester.Username != "" && c.Requester.Username != user_model.PublicUserName {
-		return c.Requester.Username
-	}
-
-	usernameCookie, err := c.GetCookie(cryptography.UserCrumbCookie)
-	if err != nil {
-		return ""
-	}
-
-	return usernameCookie
 }
 
 // ReqFromContext extracts a RequestContext from a context.Context.

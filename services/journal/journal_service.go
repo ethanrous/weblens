@@ -13,7 +13,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
-	"go.mongodb.org/mongo-driver/bson"
 )
 
 // getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
@@ -185,36 +184,6 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 // GetActionsPage retrieves a paginated list of file actions.
 func GetActionsPage(ctx context.Context, pageSize, pageNum int) ([]history.FileAction, error) {
 	return history.GetActionsPage(ctx, pageSize, pageNum, "")
-}
-
-// GetAllActionsByTowerID retrieves all file actions associated with a specific tower,
-// sorted by timestamp in descending order (most recent first).
-func GetAllActionsByTowerID(ctx context.Context, towerID string) ([]*history.FileAction, error) {
-	col, err := db.GetCollection[any](ctx, history.FileHistoryCollectionKey)
-	if err != nil {
-		return nil, err
-	}
-
-	pipe := bson.A{
-		bson.D{{Key: "$match", Value: bson.D{{Key: "serverID", Value: towerID}}}},
-		bson.D{{Key: "$unwind", Value: bson.D{{Key: "path", Value: "$actions"}}}},
-		bson.D{{Key: "$replaceRoot", Value: bson.D{{Key: "newRoot", Value: "$actions"}}}},
-		bson.D{{Key: "$sort", Value: bson.D{{Key: "timestamp", Value: -1}}}},
-	}
-
-	ret, err := col.Aggregate(context.Background(), pipe)
-	if err != nil {
-		return nil, wlerrors.WithStack(err)
-	}
-
-	var target []*history.FileAction
-
-	err = ret.All(context.Background(), &target)
-	if err != nil {
-		return nil, wlerrors.WithStack(err)
-	}
-
-	return target, nil
 }
 
 // GetLatestPathByID retrieves the most recent path where a file with the given ID was located.

@@ -84,23 +84,9 @@ func NewClient(ctx context.Context, conn *websocket.Conn, socketUser SocketUser)
 	return newClient
 }
 
-// IsOpen returns whether the client connection is currently active.
-func (wsc *WsClient) IsOpen() bool {
-	return wsc.Active.Load()
-}
-
 // GetClientID returns the unique identifier for this client.
 func (wsc *WsClient) GetClientID() ID {
 	return wsc.connID
-}
-
-// GetShortID returns a shortened version of the client ID for display purposes.
-func (wsc *WsClient) GetShortID() ID {
-	if wsc.connID == "" {
-		return ""
-	}
-
-	return wsc.connID[28:]
 }
 
 // GetUser returns the user associated with this client connection.
@@ -132,11 +118,6 @@ func (wsc *WsClient) Error(err error) {
 	if err != nil {
 		wsc.log.Error().Stack().Err(err).Msg("Failed to send error message")
 	}
-}
-
-// Raw sends a raw message to the client without additional formatting.
-func (wsc *WsClient) Raw(msg any) error {
-	return wsc.conn.WriteJSON(msg)
 }
 
 // Send sends a websocket message to the client.

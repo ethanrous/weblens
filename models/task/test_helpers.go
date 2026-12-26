@@ -10,7 +10,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/rs/zerolog"
 	"github.com/viccon/sturdyc"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 // NewTestTask creates a Task for testing purposes.
@@ -42,10 +41,6 @@ type testContext struct {
 	wg     *sync.WaitGroup
 }
 
-func (tc testContext) Database() *mongo.Database {
-	return nil
-}
-
 func (tc testContext) GetCache(_ string) *sturdyc.Client[any] {
 	return nil
 }
@@ -53,8 +48,6 @@ func (tc testContext) GetCache(_ string) *sturdyc.Client[any] {
 func (tc testContext) Log() *zerolog.Logger {
 	return tc.logger
 }
-
-func (tc testContext) WithLogger(_ zerolog.Logger) {}
 
 func (tc testContext) WithContext(ctx context.Context) context.Context {
 	return testContext{

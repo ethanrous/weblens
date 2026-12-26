@@ -32,9 +32,6 @@ type ClientManager struct {
 	remoteUpdateNotifyMap map[string]chan struct{}
 	remoteUpdateMu        sync.RWMutex
 
-	cores   map[string]*websocket_model.WsClient
-	coresMu sync.RWMutex
-
 	// subs holds when each client subscribed to a file or a task
 	subs   map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time
 	subsMu sync.Mutex
@@ -49,7 +46,6 @@ func NewClientManager(ctx context.Context) *ClientManager {
 	cm := &ClientManager{
 		webClientMap:          map[string]*websocket_model.WsClient{},
 		remoteClientMap:       map[string]*websocket_model.WsClient{},
-		cores:                 map[string]*websocket_model.WsClient{},
 		remoteUpdateNotifyMap: map[string]chan struct{}{},
 
 		subs: map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time{},
@@ -236,32 +232,12 @@ func (cm *ClientManager) GetClientByTowerID(towerID string) *websocket_model.WsC
 	return cm.remoteClientMap[towerID]
 }
 
-// GetCoreByTowerID returns the core websocket client for the specified tower ID, or nil if not found.
-func (cm *ClientManager) GetCoreByTowerID(towerID string) *websocket_model.WsClient {
-	cm.coresMu.RLock()
-	defer cm.coresMu.RUnlock()
-
-	return cm.cores[towerID]
-}
-
 // GetAllClients returns a slice of all connected web and remote clients.
 func (cm *ClientManager) GetAllClients() []*websocket_model.WsClient {
 	cm.clientMu.RLock()
 	defer cm.clientMu.RUnlock()
 
 	return append(slices.Collect(maps.Values(cm.webClientMap)), slices.Collect(maps.Values(cm.remoteClientMap))...)
-}
-
-// GetConnectedAdmins returns a slice of all connected clients that have admin privileges.
-func (cm *ClientManager) GetConnectedAdmins() []*websocket_model.WsClient {
-	clients := cm.GetAllClients()
-	admins := slices_mod.Filter(
-		clients, func(c *websocket_model.WsClient) bool {
-			return c.GetUser().IsAdmin()
-		},
-	)
-
-	return admins
 }
 
 // GetSubscribers returns a copy of the list of clients subscribed to the specified subscription type and key.

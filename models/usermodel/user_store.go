@@ -293,18 +293,3 @@ func SearchByUsername(ctx context.Context, partialUsername string) ([]*User, err
 
 	return users, nil
 }
-
-// DeleteAllUsers removes all users from the database.
-func DeleteAllUsers(ctx context.Context) (err error) {
-	col, err := db.GetCollection[any](ctx, UserCollectionKey)
-	if err != nil {
-		return
-	}
-
-	_, err = col.DeleteMany(ctx, bson.M{})
-	if err != nil {
-		return wlerrors.WithStack(err)
-	}
-
-	return
-}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"hash"
 	"slices"
-	"sync"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -20,18 +19,6 @@ import (
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/rs/zerolog/log"
 )
-
-// TaskSubscriber provides methods for managing task subscriptions.
-type TaskSubscriber interface {
-	FolderSubToTask(folderID string, taskID string)
-	UnsubTask(taskID string)
-	// TaskSubToPool(taskID string, poolID string)
-}
-
-// TaskDispatcher provides methods for dispatching jobs to task pools.
-type TaskDispatcher interface {
-	DispatchJob(jobName string, meta task.Metadata, pool *task.Pool) (*task.Task, error)
-}
 
 // IndexMeta holds metadata for file scanning tasks.
 type IndexMeta struct {
@@ -137,49 +124,6 @@ func (m ZipMeta) Verify() error {
 	return nil
 }
 
-// MoveMeta holds metadata for file move tasks.
-type MoveMeta struct {
-	User                *user_model.User
-	DestinationFolderID string
-	NewFilename         string
-	FileIDs             []string
-}
-
-// MetaString returns a JSON string representation of the move metadata.
-func (m MoveMeta) MetaString() string {
-	data := map[string]any{
-		"JobName":     MoveFileTask,
-		"FileIds":     m.FileIDs,
-		"DestID":      m.DestinationFolderID,
-		"NewFileName": m.NewFilename,
-	}
-
-	bs, err := json.Marshal(data)
-	if err != nil {
-		err = wlerrors.WithStack(err)
-		log.Error().Stack().Err(err).Msg("could not marshal move metadata")
-
-		return ""
-	}
-
-	return string(bs)
-}
-
-// FormatToResult converts the move metadata to a task result.
-func (m MoveMeta) FormatToResult() task.Result {
-	return task.Result{}
-}
-
-// JobName returns the job name for file move tasks.
-func (m MoveMeta) JobName() string {
-	return MoveFileTask
-}
-
-// Verify checks that the move metadata contains all required fields.
-func (m MoveMeta) Verify() error {
-	return nil
-}
-
 // FileChunk represents a chunk of file data during upload.
 type FileChunk struct {
 	NewFile *file_model.WeblensFileImpl
@@ -194,9 +138,6 @@ type FileChunk struct {
 
 // UploadFilesMeta holds metadata for file upload tasks.
 type UploadFilesMeta struct {
-	// TaskService *task.WorkerPool
-	// TaskSubber  TaskSubscriber
-
 	// ChunkStream has no buffer, so a chunk is only sent when the upload job takes it.
 	ChunkStream chan FileChunk
 
@@ -240,44 +181,6 @@ func (m UploadFilesMeta) Verify() error {
 		return wlerrors.New("no user in upload metadata")
 	}
 
-	return nil
-}
-
-// FsStatMeta holds metadata for filesystem statistics gathering tasks.
-type FsStatMeta struct {
-	RootDir *file_model.WeblensFileImpl
-}
-
-// MetaString returns a JSON string representation of the filesystem statistics metadata.
-func (m FsStatMeta) MetaString() string {
-	data := map[string]any{
-		"JobName":    GatherFsStatsTask,
-		"RootFolder": m.RootDir.ID(),
-	}
-
-	bs, err := json.Marshal(data)
-	if err != nil {
-		err = wlerrors.WithStack(err)
-		log.Error().Stack().Err(err).Msg("could not marshal fs stat metadata")
-
-		return ""
-	}
-
-	return string(bs)
-}
-
-// FormatToResult converts the filesystem statistics metadata to a task result.
-func (m FsStatMeta) FormatToResult() task.Result {
-	return task.Result{}
-}
-
-// JobName returns the job name for filesystem statistics gathering tasks.
-func (m FsStatMeta) JobName() string {
-	return GatherFsStatsTask
-}
-
-// Verify checks that the filesystem statistics metadata contains all required fields.
-func (m FsStatMeta) Verify() error {
 	return nil
 }
 
@@ -415,52 +318,6 @@ func (m BackupCoreFileMeta) Verify() error {
 	return nil
 }
 
-// RestoreCoreMeta holds metadata for core restoration tasks.
-type RestoreCoreMeta struct {
-	Core  *tower.Instance
-	Local *tower.Instance
-}
-
-// MetaString returns a JSON string representation of the restore core metadata.
-func (m RestoreCoreMeta) MetaString() string {
-	data := map[string]any{
-		"JobName": RestoreCoreTask,
-	}
-
-	bs, err := json.Marshal(data)
-	if err != nil {
-		err = wlerrors.WithStack(err)
-		log.Error().Stack().Err(err).Msg("could not marshal restore core metadata")
-
-		return ""
-	}
-
-	return string(bs)
-}
-
-// FormatToResult converts the restore core metadata to a task result.
-func (m RestoreCoreMeta) FormatToResult() task.Result {
-	return task.Result{}
-}
-
-// JobName returns the job name for core restoration tasks.
-func (m RestoreCoreMeta) JobName() string {
-	return RestoreCoreTask
-}
-
-// Verify checks that the restore core metadata contains all required fields.
-func (m RestoreCoreMeta) Verify() error {
-	if m.Core == nil {
-		return wlerrors.New("no core in restore core metadata")
-	}
-
-	if m.Local == nil {
-		return wlerrors.New("no local in restore core metadata")
-	}
-
-	return nil
-}
-
 // ExtractAndEmbedMeta holds metadata for extract-and-embed tasks.
 type ExtractAndEmbedMeta struct {
 	File         *file_model.WeblensFileImpl
@@ -505,79 +362,4 @@ func (m ExtractAndEmbedMeta) Verify() error {
 	}
 
 	return nil
-}
-
-// TaskStage represents a single stage in a multi-stage task.
-type TaskStage struct {
-	Key      string `json:"key"`
-	Name     string `json:"name"`
-	Started  int64  `json:"started"`
-	Finished int64  `json:"finished"`
-
-	index int
-}
-
-// TaskStages manages the stages of a multi-stage task.
-type TaskStages struct {
-	data       map[string]TaskStage
-	inProgress string
-	mu         sync.Mutex
-}
-
-// NewBackupTaskStages creates a new TaskStages instance initialized with backup task stages.
-func NewBackupTaskStages() *TaskStages {
-	return &TaskStages{
-		data: map[string]TaskStage{
-			"connecting":           {Key: "connecting", Name: "Connecting to Remote", index: 0},
-			"fetching_backup_data": {Key: "fetching_backup_data", Name: "Fetching Backup Data", index: 1},
-			"writing_users":        {Key: "writing_users", Name: "Writing Users", index: 2},
-			"writing_keys":         {Key: "writing_keys", Name: "Writing API Keys", index: 4},
-			"writing_instances":    {Key: "writing_instances", Name: "Writing Instances", index: 6},
-			"sync_journal":         {Key: "sync_journal", Name: "Calculating New File History", index: 7},
-			"sync_fs":              {Key: "sync_fs", Name: "Sync Filesystem", index: 8},
-		},
-	}
-}
-
-// StartStage marks a task stage as started and finishes any currently in-progress stage.
-func (ts *TaskStages) StartStage(key string) {
-	if ts.inProgress != "" {
-		ts.FinishStage(ts.inProgress)
-	}
-
-	ts.mu.Lock()
-	defer ts.mu.Unlock()
-
-	stage := ts.data[key]
-	stage.Started = time.Now().UnixMilli()
-	ts.data[key] = stage
-
-	ts.inProgress = key
-}
-
-// FinishStage marks a task stage as finished.
-func (ts *TaskStages) FinishStage(key string) {
-	ts.mu.Lock()
-	defer ts.mu.Unlock()
-
-	stage := ts.data[key]
-
-	stage.Finished = time.Now().UnixMilli()
-	ts.data[key] = stage
-}
-
-// MarshalJSON converts the task stages to JSON format.
-func (ts *TaskStages) MarshalJSON() ([]byte, error) {
-	ts.mu.Lock()
-
-	data := make([]TaskStage, 0, len(ts.data))
-	for _, stage := range ts.data {
-		data = append(data, stage)
-	}
-
-	ts.mu.Unlock()
-
-	slices.SortFunc(data, func(i, j TaskStage) int { return i.index - j.index })
-
-	return json.Marshal(data)
 }

@@ -77,11 +77,6 @@ func (e *AlreadyExistsError) Error() string {
 	return fmt.Sprintf("already exists: %s", e.Message)
 }
 
-// NewAlreadyExistsError creates a new AlreadyExistsError with the given message.
-func NewAlreadyExistsError(message string) error {
-	return &AlreadyExistsError{Message: message}
-}
-
 // IsAlreadyExists checks if an error is an AlreadyExistsError.
 func IsAlreadyExists(err error) bool {
 	var alreadyExistsErr *AlreadyExistsError

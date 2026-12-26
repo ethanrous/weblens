@@ -116,7 +116,6 @@ func WeblensFileToFileInfo(ctx context.Context, f *file_model.WeblensFileImpl, o
 	if exists || !o.IsPastFile || f.IsDir() {
 		hasRestoreMedia = true
 	}
-	// ctx.(context_mod.AppContexter).AppCtx().(context.AppContext).FileService.GetFileByID(f.ID())
 	// TODO: check if the file is in the restore media tree
 	if err == nil {
 		hasRestoreMedia = true

@@ -1,7 +1,6 @@
 package task
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"runtime"
@@ -24,8 +23,6 @@ var ErrChildTaskFailed = wlerrors.New("child task failed")
 type Pool struct {
 	allQueuedFlag  atomic.Bool
 	canceled       atomic.Bool
-	cleanupFn      []PoolCleanupFunc
-	cleanupsDone   atomic.Bool
 	completedTasks atomic.Int64
 	createdAt      time.Time
 	createdBy      *Task
@@ -61,9 +58,6 @@ type PoolStatus struct {
 	// How long the pool has been alive
 	Runtime time.Duration
 }
-
-// PoolCleanupFunc defines a function type for cleaning up resources associated with a task pool.
-type PoolCleanupFunc func(tp *Pool)
 
 // IsRoot returns true if this task pool has no parent or its parent is global.
 func (tp *Pool) IsRoot() bool {
@@ -110,14 +104,6 @@ func (tp *Pool) IncCompletedTasks(count int) {
 // GetCompletedTaskCount returns the number of tasks that have completed in this pool.
 func (tp *Pool) GetCompletedTaskCount() int {
 	return int(tp.completedTasks.Load())
-}
-
-// RemoveTask removes the task with the specified ID from this pool.
-func (tp *Pool) RemoveTask(taskID string) {
-	tp.taskLock.Lock()
-	defer tp.taskLock.Unlock()
-
-	delete(tp.tasks, taskID)
 }
 
 // HandleTaskExit processes task completion and determines if the worker should continue.
@@ -250,22 +236,6 @@ func (tp *Pool) AddError(t *Task) {
 	}
 }
 
-// AddCleanup registers a cleanup function to run when the pool completes.
-func (tp *Pool) AddCleanup(fn PoolCleanupFunc) {
-	tp.exitLock.Lock()
-	defer tp.exitLock.Unlock()
-
-	if tp.allQueuedFlag.Load() && tp.completedTasks.Load() == tp.totalTasks.Load() && tp.cleanupsDone.Load() {
-		// Caller expects `AddCleanup` to execute asynchronously, so we must run the
-		// cleanup function in its own go routine
-		go fn(tp)
-
-		return
-	}
-
-	tp.cleanupFn = append(tp.cleanupFn, fn)
-}
-
 // Errors returns the list of tasks that encountered errors in this pool.
 func (tp *Pool) Errors() []*Task {
 	tp.taskLock.RLock()
@@ -347,12 +317,6 @@ func (tp *Pool) handlePoolDeconstruction() {
 			time.Sleep(time.Millisecond * 1)
 		}
 
-		// Once all the tasks have exited, this worker pool is now closing, and so we must run
-		// its cleanup routine(s)
-		if len(tp.cleanupFn) != 0 {
-			tp.runCleanups()
-		}
-
 		tp.workerPool.removeTaskPool(tp.ID())
 	}
 }
@@ -362,18 +326,4 @@ func (tp *Pool) addTask(task *Task) {
 	defer tp.taskLock.Unlock()
 
 	tp.tasks[task.taskID] = task
-}
-
-func (tp *Pool) runCleanups() {
-	defer func() {
-		if r := recover(); r != nil {
-			tp.log.Error().Stack().Err(wlerrors.New(fmt.Sprint(r))).Msg("Failed to execute taskPool cleanup")
-		}
-
-		tp.cleanupsDone.Store(true)
-	}()
-
-	for _, fn := range tp.cleanupFn {
-		fn(tp)
-	}
 }

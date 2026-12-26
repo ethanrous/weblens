@@ -72,40 +72,6 @@ func TestAdd(t *testing.T) {
 	})
 }
 
-func TestRemove(t *testing.T) {
-	t.Run("removes existing item", func(t *testing.T) {
-		s := set.New("a", "b", "c")
-		s.Remove("b")
-		assert.Equal(t, 2, len(s))
-		assert.True(t, s.Has("a"))
-		assert.False(t, s.Has("b"))
-		assert.True(t, s.Has("c"))
-	})
-
-	t.Run("removing non-existent item does nothing", func(t *testing.T) {
-		s := set.New("a", "b")
-		s.Remove("c")
-		assert.Equal(t, 2, len(s))
-		assert.True(t, s.Has("a"))
-		assert.True(t, s.Has("b"))
-	})
-
-	t.Run("removes last item from set", func(t *testing.T) {
-		s := set.New("only")
-		s.Remove("only")
-		assert.Equal(t, 0, len(s))
-		assert.False(t, s.Has("only"))
-	})
-
-	t.Run("removes from empty set without panic", func(t *testing.T) {
-		s := set.New[string]()
-
-		assert.NotPanics(t, func() {
-			s.Remove("item")
-		})
-	})
-}
-
 func TestHas(t *testing.T) {
 	t.Run("returns true for existing item", func(t *testing.T) {
 		s := set.New("a", "b", "c")
@@ -130,22 +96,6 @@ func TestHas(t *testing.T) {
 }
 
 func TestSetOperations(t *testing.T) {
-	t.Run("add then remove", func(t *testing.T) {
-		s := set.New[string]()
-		s.Add("item")
-		assert.True(t, s.Has("item"))
-		s.Remove("item")
-		assert.False(t, s.Has("item"))
-	})
-
-	t.Run("re-add after remove", func(t *testing.T) {
-		s := set.New("item")
-		s.Remove("item")
-		assert.False(t, s.Has("item"))
-		s.Add("item")
-		assert.True(t, s.Has("item"))
-	})
-
 	t.Run("set can be iterated", func(t *testing.T) {
 		s := set.New("a", "b", "c")
 

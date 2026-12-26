@@ -36,7 +36,7 @@ func TestConnectToMongoWithCancelledContext(t *testing.T) {
 	cancel()
 
 	// Attempt to connect with cancelled context
-	mongodb, err := db.ConnectToMongo(ctx, config.GetMongoDBUri(), testCollectionKey)
+	mongodb, err := db.ConnectToMongo(ctx, config.GetConfig().MongoDBUri, testCollectionKey)
 
 	assert.Error(t, err)
 	assert.Nil(t, mongodb)
@@ -184,7 +184,7 @@ func TestContextualizedCollection_CRUD(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, int64(1), result.DeletedCount)
 
-		err = collection.FindOne(ctx, bson.M{"_id": doc.ID}).Err()
+		err = collection.FindOne(ctx, bson.M{"_id": doc.ID}).Decode(&doc)
 		assert.Equal(t, mongo.ErrNoDocuments, err)
 	})
 }
@@ -496,7 +496,7 @@ func TestContextualizedCollection_ErrorHandling(t *testing.T) {
 		collection, err := db.GetCollection[any](ctx, testCollectionKey)
 		require.NoError(t, err)
 
-		err = collection.FindOne(ctx, bson.M{"_id": "invalid"}).Err()
+		err = collection.FindOne(ctx, bson.M{"_id": "invalid"}).Decode(&TestDocument{})
 		assert.Error(t, err)
 	})
 
@@ -531,7 +531,7 @@ func TestNotFoundError_ClientFacingMessage(t *testing.T) {
 }
 
 func TestAlreadyExistsError_ClientFacingMessage(t *testing.T) {
-	err := db.NewAlreadyExistsError("username")
+	err := &db.AlreadyExistsError{Message: "username"}
 
 	// Mirrors how routers report AlreadyExistsError: db.IsAlreadyExists + ctx.Error(http.StatusConflict, err),
 	// which routes through wlerrors.AsStatus with the caller-supplied status as the default.

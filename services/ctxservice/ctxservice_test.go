@@ -113,17 +113,6 @@ func TestAppContext_WithValue(t *testing.T) {
 	})
 }
 
-func TestAppContext_Database(t *testing.T) {
-	t.Run("returns nil database when not set", func(t *testing.T) {
-		logger := wlog.NewZeroLogger()
-		basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-		appCtx := ctxservice.NewAppContext(basicCtx)
-
-		db := appCtx.Database()
-		assert.Nil(t, db)
-	})
-}
-
 func TestAppContext_GetCache(t *testing.T) {
 	t.Run("creates cache for collection", func(t *testing.T) {
 		logger := wlog.NewZeroLogger()
@@ -173,17 +162,6 @@ func TestAppContext_ClearCache(t *testing.T) {
 		// New caches should be created
 		newCache1 := appCtx.GetCache("collection1")
 		assert.NotNil(t, newCache1)
-	})
-}
-
-func TestAppContext_GetTowerID(t *testing.T) {
-	t.Run("returns empty tower ID when not set", func(t *testing.T) {
-		logger := wlog.NewZeroLogger()
-		basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-		appCtx := ctxservice.NewAppContext(basicCtx)
-
-		towerID := appCtx.GetTowerID()
-		assert.Empty(t, towerID)
 	})
 }
 

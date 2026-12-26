@@ -40,8 +40,6 @@ func HandleCacheCreation(ctx context_service.AppContext, m *media_model.Media, f
 		if err != nil {
 			return nil, err
 		}
-
-		m.SetLowresCacheFile(thumb)
 	}
 
 	return thumbBytes, nil
@@ -91,8 +89,6 @@ func writeImageCaches(ctx context_service.AppContext, m *media_model.Media, img 
 		if err != nil {
 			return err
 		}
-
-		m.SetLowresCacheFile(thumb)
 	}
 
 	return nil
@@ -150,8 +146,6 @@ func handleMultiPageCache(ctx context_service.AppContext, m *media_model.Media, 
 		if err != nil {
 			return nil, err
 		}
-
-		m.SetLowresCacheFile(thumb)
 	}
 
 	img.Close() //nolint:errcheck

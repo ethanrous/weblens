@@ -485,29 +485,9 @@ func GetMaps() (map[string]MType, map[string]MType) {
 	return mimeMap, extMap
 }
 
-// Generic returns the generic MediaType used for unsupported file types.
-func Generic() MType {
-	return mimeMap["generic"]
-}
-
-// Size returns the total number of registered media types.
-func Size() int {
-	return len(mimeMap)
-}
-
 // IsMime checks if the MediaType has the specified MIME type.
 func (mt MType) IsMime(mime string) bool {
 	return mt.Mime == mime
-}
-
-// IsDisplayable checks if the MediaType can be displayed in a browser.
-func (mt MType) IsDisplayable() bool {
-	return mt.Displayable
-}
-
-// FriendlyName returns the human-readable name of the MediaType.
-func (mt MType) FriendlyName() string {
-	return mt.Name
 }
 
 // IsSupported checks if the MediaType is a recognized and supported type.
@@ -518,11 +498,6 @@ func (mt MType) IsSupported() bool {
 // IsMultiPage checks if the MediaType supports multiple pages.
 func (mt MType) IsMultiPage() bool {
 	return mt.MultiPage
-}
-
-// GetThumbExifKey returns the EXIF key used to extract thumbnails from RAW images.
-func (mt MType) GetThumbExifKey() string {
-	return mt.RawThumbExifKey
 }
 
 // SupportsImgRecog checks if the MediaType supports image recognition processing.

@@ -139,20 +139,6 @@ func TestDeleteForSource_RemovesAllChunks(t *testing.T) {
 	assert.Equal(t, 1, remaining, "only file-y row should remain")
 }
 
-func TestDeleteAllOfKind_RemovesOnlyMatchingKind(t *testing.T) {
-	ctx := newTestCtx(t)
-
-	seed(ctx, t, []embedding.Embedding{
-		{Kind: embedding.KindFileChunk, SourceID: "file-1", ChunkIndex: 0, Vector: ones(1024), Model: "test"},
-		{Kind: embedding.KindImage, SourceID: "media-1", ChunkIndex: 0, Vector: ones(1024), Model: "test"},
-	})
-
-	require.NoError(t, embedding.DeleteAllOfKind(ctx, embedding.KindFileChunk))
-
-	remaining := countAllEmbeddings(ctx, t)
-	assert.Equal(t, 1, remaining, "only the KindImage row should remain")
-}
-
 func TestSourceIDsWithEmbeddings_ReturnsOnlyPresentOfKind(t *testing.T) {
 	ctx := newTestCtx(t)
 

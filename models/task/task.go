@@ -1,3 +1,4 @@
+// Package task provides task and worker pool management for the Weblens application.
 package task
 
 import (
@@ -35,9 +36,6 @@ type Task struct {
 	childTaskPool *Pool
 	work          job
 	result        Result
-
-	// Function to be run to clean up when the task completes, only if the task is successful
-	postAction func(result Result)
 
 	// Function to run whenever the task results update
 	resultsCallback func(result Result)
@@ -342,21 +340,6 @@ func (t *Task) Fail(err error) {
 	panic(ErrTaskError)
 }
 
-// SetPostAction takes a function to be run after the task has successfully completed
-// with the task results as the input of the function
-func (t *Task) SetPostAction(action func(Result)) {
-	t.updateMu.Lock()
-	defer t.updateMu.Unlock()
-
-	// If the task has already completed, run the post task in this thread instead
-	switch t.exitStatus.Load() {
-	case TaskSuccess:
-		action(t.result)
-	case TaskNoStatus:
-		t.postAction = action
-	}
-}
-
 // SetErrorCleanup works the same as t.SetCleanup(), but only runs if the task errors
 func (t *Task) SetErrorCleanup(cleanup HandlerFunc) {
 	t.updateMu.Lock()
@@ -370,7 +353,6 @@ func (t *Task) SetErrorCleanup(cleanup HandlerFunc) {
 // functions are run in the order they are registered.
 // Modifications to the task state should not be made in the cleanup functions (i.e. read-only), as the task has already completed, and may result in a deadlock.
 // If the task has already completed, this function will NOT be called. Therefore, it is only safe to call SetCleanup() from inside of a task handler.
-// If you want to register a function from outside the task handler, or to run after the task has completed successfully, use t.SetPostAction() instead.
 func (t *Task) SetCleanup(cleanup HandlerFunc) {
 	t.updateMu.Lock()
 	defer t.updateMu.Unlock()
