@@ -88,13 +88,10 @@ func (m IndexMeta) Verify() error {
 
 // ZipMeta holds metadata for zip file creation tasks.
 type ZipMeta struct {
-	Share     *share_model.FileShare
-	Requester *user_model.User
-
 	Files []*file_model.WeblensFileImpl
 }
 
-// MetaString returns a string representation of the zip metadata.
+// MetaString returns a unique identifier for the files in the zip. Users who request the same files at the same time share one task.
 func (m ZipMeta) MetaString() string {
 	ids := slices_mod.Map(
 		m.Files, func(f *file_model.WeblensFileImpl) string {
@@ -112,14 +109,7 @@ func (m ZipMeta) MetaString() string {
 		return ""
 	}
 
-	var shareBit string
-	if m.Share != nil {
-		shareBit = string(m.Share.ShareID.Hex()) + m.Share.LastUpdated().String()
-	}
-
-	data := CreateZipTask + string(idsString) + string(m.Requester.GetUsername()) + shareBit
-
-	return data
+	return CreateZipTask + string(idsString)
 }
 
 // FormatToResult converts the zip metadata to a task result.
@@ -142,12 +132,6 @@ func (m ZipMeta) JobName() string {
 func (m ZipMeta) Verify() error {
 	if len(m.Files) == 0 {
 		return wlerrors.New("no files in zip metadata")
-	} else if m.Requester == nil {
-		return wlerrors.New("no requester in zip metadata")
-	}
-
-	if m.Share == nil {
-		log.Warn().Msg("No share in zip meta...")
 	}
 
 	return nil

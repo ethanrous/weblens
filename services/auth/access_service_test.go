@@ -233,6 +233,28 @@ func TestCanUserAccessTask_NoSignedInRequester(t *testing.T) {
 	}
 }
 
+func TestCanUserAccessTask_SharedTask(t *testing.T) {
+	ctx, cancel := task_model.NewTestContextWithCancel()
+	defer cancel()
+
+	pool := task_model.NewTestWorkerPool(1)
+	pool.Run(ctx)
+	pool.RegisterJob("job", func(tsk *task_model.Task) { <-tsk.Ctx.Done() })
+
+	var tsk *task_model.Task
+
+	for _, username := range []string{"alice", "bob"} {
+		var err error
+
+		tsk, err = pool.DispatchJob(context.WithValue(ctx, context_mod.RequestDoerKey, username), "job", task_model.NewTestMetadata("job"), nil)
+		require.NoError(t, err)
+	}
+
+	for username, want := range map[string]bool{"alice": true, "bob": true, "carol": false} {
+		assert.Equal(t, want, auth.CanUserAccessTask(ctx, &user_model.User{Username: username}, tsk, nil), username)
+	}
+}
+
 func TestCanUserModifyShare(t *testing.T) {
 	t.Run("owner can modify share", func(t *testing.T) {
 		user := &user_model.User{Username: "shareowner"}

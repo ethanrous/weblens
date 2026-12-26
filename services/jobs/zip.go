@@ -102,7 +102,7 @@ func CreateZip(tsk *task.Task) {
 		return
 	}
 
-	zipFile, err = ctx.FileService.NewZip(ctx, zipName, zipMeta.Requester)
+	zipFile, err = ctx.FileService.NewZip(ctx, zipName)
 	if err != nil {
 		tsk.Fail(err)
 

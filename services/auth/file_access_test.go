@@ -102,7 +102,7 @@ func (s *stubFileService) DeleteCacheFile(_ context.Context, _ *file_model.Weble
 	panic("not implemented")
 }
 
-func (s *stubFileService) NewZip(_ context.Context, _ string, _ *user_model.User) (*file_model.WeblensFileImpl, error) {
+func (s *stubFileService) NewZip(_ context.Context, _ string) (*file_model.WeblensFileImpl, error) {
 	panic("not implemented")
 }
 

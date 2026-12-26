@@ -421,11 +421,6 @@ func (s *FileShare) UpdatedNow() {
 	s.Updated = time.Now()
 }
 
-// LastUpdated returns the last modified timestamp of the share.
-func (s *FileShare) LastUpdated() time.Time {
-	return s.Updated
-}
-
 // setPublic sets the public flag and gives the PUBLIC user the default permissions, or none if pub is false.
 func (s *FileShare) setPublic(pub bool) {
 	s.Public = pub

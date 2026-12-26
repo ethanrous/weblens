@@ -73,9 +73,8 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	createTakeout := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(openapi.FilesListParams{
-		FileIDs: []string{folder.GetId()},
-	})
+	takeoutParams := openapi.FilesListParams{FileIDs: []string{folder.GetId()}}
+	createTakeout := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(takeoutParams)
 
 	zipsDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file_model.ZipsDirPath)
 	require.NoError(t, err)
@@ -153,7 +152,10 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "b.txt", "beta")
 
-	runTakeout(task.TaskSuccess)
+	// Users who request the same files share one task
+	adminInfo, _, err := adminClient.FilesAPI.CreateTakeout(t.Context()).Request(takeoutParams).Execute()
+	require.NoError(t, err)
+	assert.Equal(t, adminInfo.GetTaskID(), runTakeout(task.TaskSuccess))
 
 	zips, err := os.ReadDir(file_model.ZipsDirPath.ToAbsolute())
 	require.NoError(t, err)

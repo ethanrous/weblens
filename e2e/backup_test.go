@@ -219,7 +219,7 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	assert.Empty(t, clearZips())
 
 	// A zip without a takeout record is still being written, so it is kept
-	_, err = coreSetup.ctx.FileService.NewZip(coreSetup.ctx, "running.zip", nil)
+	_, err = coreSetup.ctx.FileService.NewZip(coreSetup.ctx, "running.zip")
 	require.NoError(t, err)
 
 	takeout, _, err := client.FilesAPI.CreateTakeout(t.Context()).Request(openapi.FilesListParams{FileIDs: []string{folder.ID()}}).Execute()
