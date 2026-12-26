@@ -438,7 +438,7 @@ func (fs *ServiceImpl) RestoreHistory(ctx context.Context, actions []*history.Fi
 }
 
 // NewZip creates a new zip file for archiving purposes.
-func (fs *ServiceImpl) NewZip(ctx context.Context, zipName string, owner *user_model.User) (*file_model.WeblensFileImpl, error) { //nolint:revive
+func (fs *ServiceImpl) NewZip(ctx context.Context, zipName string) (*file_model.WeblensFileImpl, error) {
 	newZipPath := file_model.ZipsDirPath.Child(zipName, false)
 
 	zipsDir, err := fs.GetFileByFilepath(ctx, file_model.ZipsDirPath)

@@ -672,11 +672,7 @@ func CreateTakeout(ctx context_service.RequestContext, takeoutRequest wlstructs.
 		return
 	}
 
-	meta := job.ZipMeta{
-		Files:     files,
-		Requester: ctx.Requester,
-		Share:     ctx.Share,
-	}
+	meta := job.ZipMeta{Files: files}
 
 	t, err := ctx.TaskService.DispatchJob(ctx, job.CreateZipTask, meta, nil)
 	if err != nil {

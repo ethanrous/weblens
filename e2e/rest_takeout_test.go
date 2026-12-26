@@ -73,9 +73,8 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	createTakeout := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(openapi.FilesListParams{
-		FileIDs: []string{folder.GetId()},
-	})
+	takeoutParams := openapi.FilesListParams{FileIDs: []string{folder.GetId()}}
+	createTakeout := zipperClient.FilesAPI.CreateTakeout(t.Context()).ShareID(shareID).Request(takeoutParams)
 
 	zipsDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file_model.ZipsDirPath)
 	require.NoError(t, err)
@@ -126,14 +125,24 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	sourcePath := source.GetPortablePath().ToAbsolute()
 	require.NoError(t, os.Chmod(sourcePath, 0))
 
-	require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{
-		Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: runTakeout(task.TaskError),
-	}))
-	awaitEvent(websocket_mod.TaskFailedEvent)
+	taskID := runTakeout(task.TaskError)
+	subscribe := websocket_mod.WsResponseInfo{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.TaskSubscribe, SubscribeKey: taskID}
 
-	// The same request has the same task ID, so the subscription also covers the next tasks.
-	runTakeout(task.TaskError)
-	awaitEvent(websocket_mod.TaskFailedEvent)
+	// The next zip has the same task ID, but it can belong to other users. So a subscription ends with its task.
+	awaitEnd := func(want websocket_mod.WsEvent) {
+		awaitEvent(want)
+		require.Eventually(t, func() bool {
+			return len(coreSetup.ctx.ClientService.GetSubscribers(coreSetup.ctx, websocket_mod.TaskSubscribe, taskID)) == 0
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+
+	require.NoError(t, conn.WriteJSON(subscribe))
+	awaitEnd(websocket_mod.TaskFailedEvent)
+
+	client := coreSetup.ctx.ClientService.GetClientByUsername("zipper")
+	require.NoError(t, coreSetup.ctx.ClientService.SubscribeToTask(coreSetup.ctx, client, coreSetup.ctx.TaskService.GetTask(taskID), time.Now()))
+	assert.Equal(t, taskID, runTakeout(task.TaskError))
+	awaitEnd(websocket_mod.TaskFailedEvent)
 
 	require.NoError(t, os.Chmod(sourcePath, 0o600))
 
@@ -146,14 +155,18 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 
 	require.NoError(t, os.Chmod(zipsPath, 0o700))
 	runTakeout(task.TaskSuccess)
-	awaitEvent(websocket_mod.TaskCompleteEvent)
+	require.NoError(t, conn.WriteJSON(subscribe))
+	awaitEnd(websocket_mod.TaskCompleteEvent)
 
 	// A zip from before a restart is on disk, but not in the file tree.
 	require.NoError(t, os.WriteFile(zipsDir.GetChildren()[0].GetPortablePath().ToAbsolute()+".old", nil, 0o600))
 
 	_ = uploadTextFile(t, coreSetup, adminClient, folder.GetId(), "b.txt", "beta")
 
-	runTakeout(task.TaskSuccess)
+	// Users who request the same files share one task
+	adminInfo, _, err := adminClient.FilesAPI.CreateTakeout(t.Context()).Request(takeoutParams).Execute()
+	require.NoError(t, err)
+	assert.Equal(t, adminInfo.GetTaskID(), runTakeout(task.TaskSuccess))
 
 	zips, err := os.ReadDir(file_model.ZipsDirPath.ToAbsolute())
 	require.NoError(t, err)
@@ -179,6 +192,17 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	_, err = zipReader.Open("zip-cascade-folder/unloaded/c.txt")
 	assert.NoError(t, err, "the zip must contain files that were not loaded before the request")
 
+	// A zip with a file that is gone is refused, and a new request gets a new zip
+	require.NoError(t, coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, source))
+
+	_, resp, err = zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	takeoutID, _ = coreSetup.ctx.TaskService.GetTask(runTakeout(task.TaskSuccess)).GetResults()["takeoutID"].(string)
+	_, _, err = zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
+	require.NoError(t, err)
+
 	// Revoke download permission; view remains so the user can still see the share.
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "zipper").Request(openapi.PermissionsParams{
 		CanView: openapi.PtrBool(true), CanDownload: openapi.PtrBool(false),
@@ -190,4 +214,15 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode,
 		"after download perm is revoked, cached zip download must be rejected by source-file cascade")
+
+	// Nobody gets the zip of a folder that is gone
+	zippedFolder, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, folder.GetId())
+	require.NoError(t, err)
+	require.NoError(t, coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, zippedFolder))
+
+	for _, client := range []*openapi.APIClient{getAPIClientFromConfig(coreSetup.cnf, ""), zipperClient, adminClient} {
+		_, resp, err = client.FilesAPI.DownloadFile(t.Context(), takeoutID).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	}
 }

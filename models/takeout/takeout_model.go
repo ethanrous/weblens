@@ -11,7 +11,7 @@ import (
 // TakeoutCollectionKey is the key for the zip collection in the database
 const TakeoutCollectionKey = "takeout"
 
-// Takeout relates a zip file to its source files
+// Takeout relates a zip file to all files and folders in it. Only users who can access each of them may download the zip.
 type Takeout struct {
 	SourceFileIDs []string `bson:"sourceFileIDs"`
 	TakeoutFileID string   `bson:"zipFileID"`

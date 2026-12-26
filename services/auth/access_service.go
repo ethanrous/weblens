@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
@@ -153,16 +154,14 @@ func CanUserAccessShare(user *user_model.User, share share_model.FileShare) bool
 }
 
 // CanUserAccessTask checks if a user has permission to follow or cancel a task.
-// This is true for admins, for the user who started the task, and for users who can see the files it scans, also through the share.
+// This is true for admins, for the users who requested the task, and for users who can see the files it scans, also through the share.
 func CanUserAccessTask(ctx context.Context, user *user_model.User, t *task_model.Task, share *share_model.FileShare) bool {
 	if user.IsAdmin() {
 		return true
 	}
 
-	switch t.Requester() {
-	case "", user_model.PublicUserName, user_model.UnknownUserName:
-		// No signed-in user started the task.
-	case user.GetUsername():
+	isSignedIn := !slices.Contains([]string{"", user_model.PublicUserName, user_model.UnknownUserName}, user.GetUsername())
+	if isSignedIn && t.IsRequestedBy(user.GetUsername()) {
 		return true
 	}
 

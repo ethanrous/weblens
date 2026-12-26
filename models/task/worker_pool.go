@@ -247,11 +247,11 @@ func (wp *WorkerPool) DispatchJob(ctx context.Context, jobName string, meta Meta
 	requester, _ := ctx.Value(context_mod.RequestDoerKey).(string)
 
 	t := &Task{
-		taskID:    taskID,
-		jobName:   jobName,
-		requester: requester,
-		metadata:  meta,
-		work:      job,
+		taskID:     taskID,
+		jobName:    jobName,
+		requesters: []string{requester},
+		metadata:   meta,
+		work:       job,
 
 		StartTime:  wlatomic.New(time.Time{}),
 		QueueTime:  wlatomic.New(time.Time{}),
@@ -380,6 +380,7 @@ func (wp *WorkerPool) queueTask(t *Task, pool *Pool) *Task {
 	if existing := wp.registerTask(t); existing != t {
 		existing.Log().Warn().Msgf("Task [%s] already exists and is running (%s), not re-queuing", existing.ID(), existing.QueueState())
 
+		existing.addRequesters(t.requesters)
 		t.releaseShutdownLink()
 		t.cancelFunc(nil)
 

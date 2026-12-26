@@ -98,7 +98,7 @@ type Service interface {
 	// GetThumbsDir() (*WeblensFileImpl, error)
 
 	// NewZip creates a new zip file
-	NewZip(ctx context.Context, zipName string, owner *user_model.User) (*WeblensFileImpl, error)
+	NewZip(ctx context.Context, zipName string) (*WeblensFileImpl, error)
 
 	// GetZip retrieves a zip file by ID
 	GetZip(ctx context.Context, id string) (*WeblensFileImpl, error)

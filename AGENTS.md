@@ -61,6 +61,7 @@ Dev servers: frontend `:3000` (proxies the API), backend `:8080`.
 - All MongoDB access lives in `models/`. If a service or a route needs a query, add a function to the model package that owns the collection. Do not use `db.GetCollection` or `bson` filters in `services/` or `routers/`. Tests may use them for setup when no model function fits.
 - Never add startup hooks that migrate, backfill or clean up stored data. New code has to cope with old documents.
 - Errors and responses for the client contain only portable paths, built with `wlfs.Filepath`. No string replacement on paths.
+- Do not add singletons or other changing state in package variables. State belongs to a service in the `AppContext` or to the database. First check if a service already knows it. For example, `TaskService` knows all running tasks, and gives the same task to two requests for the same work.
 - Services come from the context. `ctxservice.AppContext` holds the file, task and client services and the database, `RequestContext` adds the requester, the share and the file of a request. Both are values, so use the copy that `WithValue`, `WithRequester` or `WithFile` returns.
 - Packages register their setup with `startup.RegisterHook` in `init()`. The hooks run one after another, and `startup.ErrDeferStartup` moves a hook to the end. They run again when a server is set up, so each hook has to be safe to run twice.
 - A code comment is one terse line in the present tense, and only where the code does not explain itself.

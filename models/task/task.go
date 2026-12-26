@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -43,7 +44,7 @@ type Task struct {
 
 	taskID     string
 	jobName    string
-	requester  string
+	requesters []string
 	queueState *wlatomic.AtomicValue[QueueState]
 
 	exitStatus *wlatomic.AtomicValue[ExitStatus] // "success", "error" or "canceled"
@@ -155,9 +156,12 @@ func (t *Task) JobName() string {
 	return t.jobName
 }
 
-// Requester returns the username from the request that dispatched the task, or an empty string if there was no request.
-func (t *Task) Requester() string {
-	return t.requester
+// IsRequestedBy reports whether the user dispatched the task, or requested the same one while it was not finished.
+func (t *Task) IsRequestedBy(username string) bool {
+	t.updateMu.RLock()
+	defer t.updateMu.RUnlock()
+
+	return slices.Contains(t.requesters, username)
 }
 
 // GetTaskPool returns the task pool this task belongs to.
@@ -518,6 +522,13 @@ func (t *Task) QueueTimeDuration() time.Duration {
 	return t.StartTime.Load().Sub(t.QueueTime.Load())
 }
 
+func (t *Task) addRequesters(usernames []string) {
+	t.updateMu.Lock()
+	defer t.updateMu.Unlock()
+
+	t.requesters = append(t.requesters, usernames...)
+}
+
 func (t *Task) setCtx(ctx context.Context) {
 	t.ctxMu.Lock()
 	defer t.ctxMu.Unlock()
@@ -571,13 +582,14 @@ func (t *Task) error(err error) {
 }
 
 // exit ends the task. The caller must hold updateMu.
-// It sets the queue state last, so a task in the Exited state always has a finish time and an exit status.
+// It sets the exit status first, so it is visible at the finish time. It sets the queue state last, so a task in the Exited state always has both.
 func (t *Task) exit(status ExitStatus) {
+	t.exitStatus.Set(status)
+
 	if t.FinishTime.Load().IsZero() {
 		t.FinishTime.Set(time.Now())
 	}
 
-	t.exitStatus.Set(status)
 	t.queueState.Set(Exited)
 }
 

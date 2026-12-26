@@ -213,14 +213,19 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 
 		ctx.Log().Debug().Msgf("Subscribing to task [%s]", key)
 
-		err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.UnixMilli(msg.SentTime))
+		err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.Now())
 		if err != nil {
 			return wlerrors.Errorf("could not subscribe to task T[%s]: %w", key, err)
 		}
 
 		// A task that already ended sends no more events.
 		if _, status := t.Status(); status != task_model.TaskNoStatus {
-			ctx.Notify(ctx, notify.NewTaskExitNotification(t))
+			err = c.Send(notify.NewTaskExitNotification(t))
+			if err != nil {
+				return err
+			}
+
+			return wlerrors.Ignore(ctx.ClientService.Unsubscribe(ctx, c, key, time.Now()), notify.ErrSubscriptionNotFound)
 		}
 	case websocket_mod.TaskTypeSubscribe:
 		ctx.Log().Error().Msgf("Task type subscription not implemented: %s", subscription.SubscriptionID)
@@ -287,7 +292,7 @@ func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.W
 		return err
 	}
 
-	err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.UnixMilli(msg.SentTime))
+	err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.Now())
 	if err != nil {
 		return err
 	}
@@ -363,6 +368,9 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 			ctx.Notify(ctx, notify.NewTaskNotification(task, websocket_mod.TaskCanceledEvent, nil))
 
 			task.Cancel()
+
+			// A task that is canceled in the queue runs no cleanup
+			ctx.ClientService.EndTask(ctx, task)
 		}
 	case websocket_mod.RefreshTower:
 		{
