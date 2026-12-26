@@ -159,23 +159,46 @@ func GetShareByFileID(ctx context.Context, fileID string) (*FileShare, error) {
 	return &share, nil
 }
 
+// GetSharesOfFiles retrieves the shares that a user made of the given files.
+func GetSharesOfFiles(ctx context.Context, owner string, fileIDs []string) ([]FileShare, error) {
+	return findShares(ctx, bson.M{"owner": owner, "fileID": bson.M{"$in": fileIDs}})
+}
+
+// SetFile makes the share belong to another file.
+func (s *FileShare) SetFile(ctx context.Context, fileID string) error {
+	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	s.FileID = fileID
+
+	_, err = collection.UpdateOne(ctx, bson.M{"_id": s.ShareID}, bson.M{"$set": bson.M{"fileID": fileID}})
+
+	return db.WrapError(err, "failed to set the file of share [%s]", s.ShareID)
+}
+
 // GetSharedWithUser retrieves all FileShares that are shared with a specific user.
 func GetSharedWithUser(ctx context.Context, username string) ([]FileShare, error) {
+	return findShares(ctx, bson.M{"accessors": username})
+}
+
+func findShares(ctx context.Context, filter bson.M) ([]FileShare, error) {
 	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
 	if err != nil {
 		return nil, err
 	}
 
-	cursor, err := collection.Find(ctx, bson.M{"accessors": username})
+	cursor, err := collection.Find(ctx, filter)
 	if err != nil {
-		return nil, db.WrapError(err, "failed to get shares for user [%s]", username)
+		return nil, db.WrapError(err, "failed to find shares")
 	}
 
 	var shares []FileShare
 
 	err = cursor.All(ctx, &shares)
 	if err != nil {
-		return nil, db.WrapError(err, "failed to get shares for user [%s]", username)
+		return nil, db.WrapError(err, "failed to find shares")
 	}
 
 	return shares, nil

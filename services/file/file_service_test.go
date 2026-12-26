@@ -14,9 +14,11 @@ import (
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
+	share_model "github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/task"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -25,6 +27,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"golang.org/x/sync/errgroup"
 )
 
 func newTestContext() context.Context {
@@ -1966,14 +1969,22 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
+		trash, err := userHome.GetChild(file_model.UserTrashDirName)
+		require.NoError(t, err)
+
 		for name, test := range map[string]struct {
-			past    [][]byte
-			deleted bool
-			want    string
+			past       [][]byte
+			deleted    bool
+			trashed    bool
+			shareOwner string
+			keepsShare bool
+			want       string
 		}{
-			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, want: "original"},
-			"deleted-empty.txt": {deleted: true, want: ""},
-			"filled-empty.txt":  {want: "new content"},
+			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, shareOwner: "testuser", want: "original"},
+			"trashed.txt":       {past: [][]byte{[]byte("original")}, trashed: true, shareOwner: "testuser", want: "original"},
+			"foreign-share.txt": {past: [][]byte{[]byte("original")}, deleted: true, shareOwner: "otheruser", keepsShare: true, want: "original"},
+			"deleted-empty.txt": {deleted: true, shareOwner: "testuser", want: ""},
+			"filled-empty.txt":  {shareOwner: "testuser", keepsShare: true, want: "new content"},
 		} {
 			file, err := fs.CreateFile(ctx, userHome, name, test.past...)
 			require.NoError(t, err)
@@ -1988,12 +1999,20 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 			fileID := file.ID()
 			restoreTime := time.Now()
 
+			share, err := share_model.NewFileShare(ctx, fileID, &usermodel.User{Username: test.shareOwner}, nil, false, false, false)
+			require.NoError(t, err)
+			require.NoError(t, share_model.SaveFileShare(ctx, share))
+
 			time.Sleep(10 * time.Millisecond)
 
-			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
 			if test.deleted {
 				require.NoError(t, fs.DeleteFiles(ctx, file))
+			} else if test.trashed {
+				require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, trash))
+			}
 
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
+			if test.deleted || test.trashed {
 				_ = createTestFile(t, ctx, fs, userHome, name, []byte("new content"))
 			} else {
 				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content"), 0o600))
@@ -2009,7 +2028,33 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 			content, err := os.ReadFile(restored.GetPortablePath().ToAbsolute())
 			require.NoError(t, err)
 			assert.Equal(t, test.want, string(content))
+
+			// The share moves to the restored file, unless the original is still in use, or another user made the share
+			sharedFile := restored
+			if test.keepsShare {
+				sharedFile = file
+			}
+
+			share, err = share_model.GetShareByID(ctx, share.ShareID)
+			require.NoError(t, err)
+			assert.Equal(t, sharedFile.ID(), share.FileID)
 		}
+
+		// Two restores of a shared file at the same time
+		twice := createTestFile(t, ctx, fs, userHome, "twice.txt", []byte("twice"))
+		restoreTime := time.Now()
+
+		share, err := share_model.NewFileShare(ctx, twice.ID(), &usermodel.User{Username: "testuser"}, nil, false, false, false)
+		require.NoError(t, err)
+		require.NoError(t, share_model.SaveFileShare(ctx, share))
+		require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{twice}, trash))
+
+		restores := errgroup.Group{}
+		for range 2 {
+			restores.Go(func() error { return fs.RestoreFiles(ctx, []string{twice.ID()}, userHome, restoreTime) })
+		}
+
+		assert.NoError(t, restores.Wait())
 
 		// The history shows a restored empty file, which can be restored again
 		past, err := journal.GetPastFileByID(ctx, userHome.ID(), time.Now())
