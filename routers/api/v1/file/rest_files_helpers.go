@@ -14,6 +14,25 @@ import (
 	"github.com/ethanrous/weblens/services/reshape"
 )
 
+// trashOfOwner returns the trash of the file's owner if the folder is in the trash of another user, and the folder otherwise.
+func trashOfOwner(ctx context_service.RequestContext, file, folder *file_model.WeblensFileImpl) (*file_model.WeblensFileImpl, error) {
+	if !file_model.IsFileInTrash(folder) {
+		return folder, nil
+	}
+
+	fileOwner, err := file_model.GetFileOwnerName(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+
+	folderOwner, err := file_model.GetFileOwnerName(ctx, folder)
+	if err != nil || fileOwner == folderOwner {
+		return folder, err
+	}
+
+	return ctx.FileService.GetFileByFilepath(ctx, file_model.UsersRootPath.Child(fileOwner, true).Child(file_model.UserTrashDirName, true))
+}
+
 func filesInfoFromFiles(ctx context_service.RequestContext, files []*file_model.WeblensFileImpl) (resp wlstructs.FilesInfo, err error) {
 	fileInfos := make([]wlstructs.FileInfo, 0, len(files))
 	filePermsMap := make(map[string]*share_model.Permissions)

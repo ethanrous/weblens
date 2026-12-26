@@ -1012,7 +1012,7 @@ func MoveFiles(ctx context_service.RequestContext, filesData wlstructs.MoveFiles
 		perms = append(perms, share_model.SharePermissionDelete)
 	}
 
-	files := make([]*file_model.WeblensFileImpl, 0, len(filesData.Files))
+	filesByFolder := make(map[*file_model.WeblensFileImpl][]*file_model.WeblensFileImpl)
 
 	for _, fileID := range filesData.Files {
 		f, err := ctx.FileService.GetFileByID(ctx, fileID)
@@ -1029,14 +1029,23 @@ func MoveFiles(ctx context_service.RequestContext, filesData wlstructs.MoveFiles
 			return
 		}
 
-		files = append(files, f)
+		folder, err := trashOfOwner(ctx, f, newParent)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		filesByFolder[folder] = append(filesByFolder[folder], f)
 	}
 
-	err = ctx.FileService.MoveFiles(ctx, files, newParent)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
+	for folder, files := range filesByFolder {
+		err = ctx.FileService.MoveFiles(ctx, files, folder)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
 
-		return
+			return
+		}
 	}
 
 	ctx.Status(http.StatusOK)
