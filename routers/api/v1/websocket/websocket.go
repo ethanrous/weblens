@@ -195,8 +195,7 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 				return err
 			}
 
-			fileNotif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileUpdatedEvent)
-			ctx.ClientService.Notify(ctx, fileNotif...)
+			return c.Send(notify.NewFileNotification(ctx, fInfo, websocket_mod.FileUpdatedEvent)[0])
 		}
 	case websocket_mod.TaskSubscribe:
 		key := subscription.SubscriptionID

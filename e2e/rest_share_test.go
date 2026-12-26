@@ -369,7 +369,7 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
-	// An accessor without view permission cannot see the files through a tag
+	// A tag shows neither files that the user cannot view, nor files in the trash
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "accessor").Request(openapi.PermissionsParams{
 		CanView: openapi.PtrBool(false),
 	}).Execute()
@@ -381,13 +381,22 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
+	accessorUser, _, err := accessorClient.UsersAPI.GetUser(t.Context()).Execute()
+	require.NoError(t, err)
+
+	trashed, _, err := accessorClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+		ParentFolderID: accessorUser.GetTrashID(),
+		NewFolderName:  "trashed",
+	}).Execute()
+	require.NoError(t, err)
+
 	tag, _, err := accessorClient.TagsAPI.CreateTag(t.Context()).Request(openapi.FileCreateTagParams{
 		Name: openapi.PtrString("tag"), Color: openapi.PtrString("#ff0000"),
 	}).Execute()
 	require.NoError(t, err)
 
 	_, err = accessorClient.TagsAPI.AddFilesToTag(t.Context(), tag.GetId()).Request(openapi.FileFileIDsParams{
-		FileIDs: []string{nested.GetId()},
+		FileIDs: []string{nested.GetId(), trashed.GetId()},
 	}).Execute()
 	require.NoError(t, err)
 
