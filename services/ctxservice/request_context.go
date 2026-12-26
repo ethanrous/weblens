@@ -20,7 +20,6 @@ import (
 	"github.com/ethanrous/weblens/modules/netwrk"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog"
@@ -206,7 +205,7 @@ func (c RequestContext) Error(code int, err error) {
 
 	e.CallerSkipFrame(1).Err(err).Msgf("API Error %d %s", code, http.StatusText(code))
 
-	c.JSON(code, netwrk.Error{Error: wlfs.HideAbsolutePaths(errMsg)})
+	c.JSON(code, netwrk.Error{Error: errMsg})
 }
 
 // ExpireCookie sets a cookie header that expires the session cookie.

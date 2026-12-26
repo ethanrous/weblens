@@ -1,6 +1,7 @@
 package file
 
 import (
+	"errors"
 	"os"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -18,12 +19,12 @@ func touch(filepath wlfs.Filepath, ifExists int) (f *file_model.WeblensFileImpl,
 	if os.IsExist(err) {
 		return nil, wlerrors.Wrap(file_model.ErrFileAlreadyExists, filepath.String())
 	} else if err != nil {
-		return nil, wlerrors.WithStack(err)
+		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
 	}
 
 	err = osf.Close()
 	if err != nil {
-		return nil, wlerrors.WithStack(err)
+		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
 	}
 
 	f = file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
@@ -38,7 +39,7 @@ func mkdir(filepath wlfs.Filepath) (f *file_model.WeblensFileImpl, err error) {
 			return nil, wlerrors.Wrap(file_model.ErrDirectoryAlreadyExists, filepath.String())
 		}
 
-		return
+		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
 	}
 
 	f = file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
@@ -74,11 +75,11 @@ func isUnreadable(err error) bool {
 }
 
 func rename(oldPath, newPath wlfs.Filepath) error {
-	return wlerrors.WithStack(os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute()))
+	return wlerrors.Wrapf(errors.Unwrap(os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())), "rename %s to %s", oldPath, newPath)
 }
 
 func remove(filepath wlfs.Filepath) error {
-	return wlerrors.WithStack(os.RemoveAll(filepath.ToAbsolute()))
+	return wlerrors.Wrap(errors.Unwrap(os.RemoveAll(filepath.ToAbsolute())), filepath.String())
 }
 
 func getChildFilepaths(filepath wlfs.Filepath) ([]wlfs.Filepath, error) {
