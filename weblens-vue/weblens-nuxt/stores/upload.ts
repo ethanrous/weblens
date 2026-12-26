@@ -4,16 +4,13 @@ import TaskQueue from '~/types/promiseQueue'
 import { recomputeSoFar, type FileUploadMetadata, type UploadInfo, addRate } from '~/types/uploadTypes'
 import { WLError } from '~/types/wlError'
 
-const MAX_UPLOAD_CHUNK_SIZE_BYTES: number = 25600000
 const MAX_CONCURRENT_UPLOAD_COUNT = 2
 
 export const useUploadStore = defineStore('upload', () => {
     const uploads = shallowRef<Map<string, UploadInfo>>(new Map())
     const uploadTaskQueue = shallowRef(new TaskQueue(MAX_CONCURRENT_UPLOAD_COUNT))
 
-    const uploadChunkSize = ref<number>(MAX_UPLOAD_CHUNK_SIZE_BYTES)
-
-    function startUpload(upload: Partial<UploadInfo>): UploadInfo {
+    function startUpload(upload: Partial<UploadInfo>) {
         if (!upload.name || !upload.type) {
             throw new Error('Upload must have name and type')
         }
@@ -25,20 +22,6 @@ export const useUploadStore = defineStore('upload', () => {
 
         uploads.value.set(upload.localUploadID!, upload as UploadInfo)
 
-        triggerRef(uploads) // Trigger reactivity
-
-        return upload as UploadInfo
-    }
-
-    function setServerUpload(localUploadID: string, serverUploadID: string) {
-        const upload = uploads.value.get(localUploadID)
-        if (!upload) {
-            throw new Error(`Upload with local ID ${localUploadID} not found`)
-        }
-
-        upload.serverUploadID = serverUploadID
-
-        uploads.value.set(localUploadID, upload)
         triggerRef(uploads) // Trigger reactivity
     }
 
@@ -109,7 +92,7 @@ export const useUploadStore = defineStore('upload', () => {
         const upload = uploads.value.get(uploadID)
         if (upload) {
             // The first error is the reason, later ones only follow from it.
-            const reason = upload.error ?? Error(new WLError(error as AxiosError).message ?? String(error))
+            const reason = upload.error ?? Error(new WLError(error as AxiosError).message ?? (error as Error).message)
             uploads.value.set(uploadID, { ...upload, status: 'failed', error: reason })
             triggerRef(uploads) // Trigger reactivity
         } else {
@@ -120,10 +103,8 @@ export const useUploadStore = defineStore('upload', () => {
     return {
         uploads,
         uploadTaskQueue,
-        uploadChunkSize,
 
         startUpload,
-        setServerUpload,
         setUploadProgress,
         addFilesToUpload,
         clearUploads,

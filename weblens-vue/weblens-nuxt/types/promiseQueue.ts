@@ -1,4 +1,4 @@
-export type Task<R = void, A = R> = (args: A) => Promise<R>
+type Task = () => Promise<void>
 
 export default class TaskQueue {
     // The waiting tasks of each group, with the group that has waited longest first.
@@ -6,32 +6,6 @@ export default class TaskQueue {
     private activeRunnerCount: number = 0
 
     constructor(private maxConcurrentRunners: number) {}
-
-    private async runWithNextRunner<T>({
-        getNext,
-        onFailure,
-        initCtx,
-    }: {
-        getNext: (ctx: T) => Task<T, void> | undefined
-        onFailure?: (err: Error) => void
-        initCtx: T
-    }) {
-        let ctx: T = initCtx
-        while (true) {
-            const task = getNext(ctx)
-            if (!task) {
-                break // Exit if no more tasks are available
-            }
-
-            try {
-                ctx = await task()
-            } catch (err) {
-                console.error('Task failed:', err)
-                onFailure?.(err as Error)
-                break // Exit on error
-            }
-        }
-    }
 
     // A runner stays with its group while tasks of it wait, so a group that has started always has a runner.
     private async run() {
@@ -59,7 +33,7 @@ export default class TaskQueue {
         this.activeRunnerCount--
     }
 
-    async addTask(groupID: string, task: Task) {
+    addTask(groupID: string, task: Task) {
         const group = this.groups.get(groupID)
         if (group) {
             group.push(task)
@@ -68,21 +42,7 @@ export default class TaskQueue {
         }
 
         if (this.activeRunnerCount < this.maxConcurrentRunners) {
-            await this.run()
+            void this.run()
         }
-    }
-
-    public async runWithNext<T>({
-        getNext,
-        initCtx,
-        onFailure,
-        groupID,
-    }: {
-        getNext: (ctx: T) => Task<T, void> | undefined
-        initCtx: T
-        onFailure?: (err: Error) => void
-        groupID: string
-    }) {
-        await this.addTask(groupID, () => this.runWithNextRunner({ getNext, onFailure, initCtx }))
     }
 }

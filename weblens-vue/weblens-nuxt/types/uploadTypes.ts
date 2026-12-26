@@ -4,7 +4,6 @@ export type rateSample = {
 }
 
 export type UploadInfo = {
-    serverUploadID: string
     localUploadID: `${string}-${string}-${string}-${string}-${string}`
     name: string
     type: 'file' | 'folder'
@@ -26,15 +25,8 @@ export type UploadInfo = {
 
 export type FileUploadMetadata = {
     file: File
-    folderID?: string
     parentID: string
-    isTopLevel: boolean
-
-    uploadID: string
-
     fileID?: string
-
-    uploadedSoFar?: number
     finished?: boolean
     // The bytes that were sent of each chunk, by the first byte of the chunk
     chunks: Record<number, number>
