@@ -2712,6 +2712,7 @@ components:
       type: object
     BackupInfo:
       example:
+        actionCount: 0
         fileHistory:
         - actionType: actionType
           eventID: eventID
@@ -2737,7 +2738,6 @@ components:
           fileID: fileID
           liveParentID: liveParentID
           timestamp: 6
-        lifetimesCount: 0
         instances:
         - buildVersion: buildVersion
           role: role
@@ -2804,6 +2804,10 @@ components:
           updatedAt: 1
           username: username
       properties:
+        actionCount:
+          description: "ActionCount is the number of actions in the whole history\
+            \ of the core, even when FileHistory is only a part of it."
+          type: integer
         fileHistory:
           items:
             $ref: "#/components/schemas/FileActionInfo"
@@ -2812,8 +2816,6 @@ components:
           items:
             $ref: "#/components/schemas/TowerInfo"
           type: array
-        lifetimesCount:
-          type: integer
         tokens:
           items:
             $ref: "#/components/schemas/TokenInfo"

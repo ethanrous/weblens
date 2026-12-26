@@ -34,9 +34,12 @@ export interface AddUserParams {
     'username': string;
 }
 export interface BackupInfo {
+    /**
+     * ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.
+     */
+    'actionCount'?: number;
     'fileHistory'?: Array<FileActionInfo>;
     'instances'?: Array<TowerInfo>;
-    'lifetimesCount'?: number;
     'tokens'?: Array<TokenInfo>;
     'users'?: Array<UserInfoArchive>;
 }

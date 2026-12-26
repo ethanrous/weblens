@@ -3742,6 +3742,10 @@ const docTemplate = `{
         "BackupInfo": {
             "type": "object",
             "properties": {
+                "actionCount": {
+                    "description": "ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.",
+                    "type": "integer"
+                },
                 "fileHistory": {
                     "type": "array",
                     "items": {
@@ -3753,9 +3757,6 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/TowerInfo"
                     }
-                },
-                "lifetimesCount": {
-                    "type": "integer"
                 },
                 "tokens": {
                     "type": "array",
