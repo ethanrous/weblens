@@ -65,12 +65,12 @@ Dev servers: frontend `:3000` (proxies the API), backend `:8080`.
 - Packages register their setup with `startup.RegisterHook` in `init()`. The hooks run one after another, and `startup.ErrDeferStartup` moves a hook to the end. They run again when a server is set up, so each hook has to be safe to run twice.
 - A code comment is one terse line in the present tense, and only where the code does not explain itself.
 
-## Debugging workflow
+## Debugging
 
-Always use the `debug-fix` skill for a bug, a test failure or unexpected behavior. It starts a debug agent, and then passes the root cause to a fix agent.
-
-- `debug-backend`, `debug-frontend`: diagnosis only. They write a failing test and report the root cause.
-- `fix-backend`, `fix-frontend`: implementation only. Do not use them without a root cause and a failing test.
+- Find the root cause before you change code, and capture it in a failing test.
+- Logs of the tests and of the embed sidecar are in `_build/logs/`. `WEBLENS_LOG_LEVEL=trace` also logs database queries.
+- The server of `make dev` has pprof on `127.0.0.1:6060/debug/pprof/`. The `goroutine` page shows what hangs.
+- The MCP server `mongodb` (`.claude/settings.json`) reads the development database.
 
 ## Test-driven development (mandatory)
 

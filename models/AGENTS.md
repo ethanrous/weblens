@@ -10,6 +10,7 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - Tests run with the cache off. Use `db.SetupTestDBWithCache` in place of `db.SetupTestDB` to test with it.
 - `UpdateOne` returns an error if no document matches. `ReplaceOne`, `UpdateMany` and `DeleteOne` do not, so check the counts, as `tower.InitializeLocal` does.
 - Pass driver errors to `db.WrapError`. A missing document becomes a `db.NotFoundError` with the status 404. Callers check it with `db.IsNotFound`.
+- A duplicate key becomes a `db.AlreadyExistsError`, which has no status. Check it with `db.IsAlreadyExists` and answer with a 409.
 - `tower.GetTowerByID`, `auth.GetTokenByID` and `session.GetByID` return their own `Err...NotFound`.
 - Declare indexes in `IndexModels` and create them in a startup hook with `col.NewIndex`. An index that has the same name is not changed, so a new definition needs a new name. The same goes for `NewSearchIndex`.
 - `usermodel.SaveUser` inserts a new user and hashes the password. Change an existing user with the `Update...` methods.
