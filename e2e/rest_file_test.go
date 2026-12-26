@@ -887,17 +887,21 @@ func TestDownloadFile(t *testing.T) {
 		setHistoryValidator(bson.M{"fileID": bson.M{"$ne": complete.ID()}})
 		sendText(t, uploadID, complete.ID())
 
-		// The delete of the trashed file ends its entry in the history. The other incomplete file never had one.
+		// The cleanup removes the trashed file from the disk as its last step
 		require.Eventually(t, func() bool {
-			action, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, trashed.ID(), time.Now())
+			_, err := os.Stat(trashed.GetPortablePath().ToAbsolute())
 
-			return err == nil && action.ActionType == history.FileDelete
+			return os.IsNotExist(err)
 		}, 5*time.Second, 10*time.Millisecond)
+
+		// The delete of the trashed file ends its entry in the history. The other incomplete file never had one.
+		action, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, trashed.ID(), time.Now())
+		require.NoError(t, err)
+		assert.Equal(t, history.FileDelete, action.ActionType)
 
 		_, err = history.GetActionAtFilepath(coreSetup.ctx, incomplete.GetPortablePath())
 		assert.True(t, db.IsNotFound(err))
 
-		assert.NoFileExists(t, trashed.GetPortablePath().ToAbsolute())
 		assert.NoFileExists(t, incomplete.GetPortablePath().ToAbsolute())
 		assert.FileExists(t, complete.GetPortablePath().ToAbsolute())
 		setHistoryValidator(bson.M{})
