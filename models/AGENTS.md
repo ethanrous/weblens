@@ -15,3 +15,4 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - Declare indexes in `IndexModels` and create them in a startup hook with `col.NewIndex`. An index that has the same name is not changed, so a new definition needs a new name. The same goes for `NewSearchIndex`.
 - `usermodel.SaveUser` inserts a new user and hashes the password. Change an existing user with the `Update...` methods.
 - The usernames `PUBLIC`, `UNKNOWN` and `WEBLENS` stand for requesters without an account. `usermodel.ValidateUser` refuses them for new users.
+- Ask for a permission of a share with `HasPermission`, not with the fields of `Permissions`: edit includes download.
