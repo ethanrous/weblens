@@ -2,7 +2,6 @@ package file
 
 import (
 	"context"
-	"os"
 
 	"github.com/ethanrous/weblens/models/embedding"
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -43,12 +42,7 @@ func linkToRestore(ctx context.Context, file *file_model.WeblensFileImpl) error 
 
 	// Link file from USERS tree to the RESTORE tree. Files later can be hard-linked back
 	// from the restore tree to the users tree, but will not be "moved" back.
-	err := os.Link(file.GetPortablePath().ToAbsolute(), restorePath.ToAbsolute())
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return link(file.GetPortablePath(), restorePath)
 }
 
 func rmFileMedia(ctx context.Context, file *file_model.WeblensFileImpl) error {

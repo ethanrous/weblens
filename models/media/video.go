@@ -3,6 +3,7 @@ package media
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -80,7 +81,9 @@ func (vs *VideoStreamer) GetChunk(chunkName string) (*os.File, error) {
 		}
 	}
 
-	return os.Open(chunkPath.ToAbsolute())
+	chunk, err := os.Open(chunkPath.ToAbsolute())
+
+	return chunk, wlerrors.Wrap(errors.Unwrap(err), chunkPath.String())
 }
 
 // GetChunkModified returns the last modified time of a video chunk.
@@ -93,7 +96,7 @@ func (vs *VideoStreamer) GetChunkModified(chunkName string) (time.Time, error) {
 			return time.Time{}, ErrChunkNotFound
 		}
 
-		return time.Time{}, wlerrors.WithStack(err)
+		return time.Time{}, wlerrors.Wrap(errors.Unwrap(err), chunkPath.String())
 	}
 
 	return stat.ModTime(), nil
@@ -124,12 +127,12 @@ func (vs *VideoStreamer) GetListFile() ([]byte, time.Time, error) {
 
 	listFile, err := os.ReadFile(listPath.ToAbsolute())
 	if err != nil {
-		return nil, time.Time{}, wlerrors.WithStack(err)
+		return nil, time.Time{}, wlerrors.Wrap(errors.Unwrap(err), listPath.String())
 	}
 
 	stat, err := os.Stat(listPath.ToAbsolute())
 	if err != nil {
-		return nil, time.Time{}, wlerrors.WithStack(err)
+		return nil, time.Time{}, wlerrors.Wrap(errors.Unwrap(err), listPath.String())
 	}
 
 	// Cache the list file only if transcoding is finished and no errors
@@ -240,7 +243,7 @@ func (vs *VideoStreamer) transcodeChunks(f *file_model.WeblensFileImpl, speed st
 	err := os.Mkdir(vs.streamDirPath.ToAbsolute(), os.ModePerm)
 	if err != nil && !os.IsExist(err) {
 		vs.updateMu.Lock()
-		vs.err = err
+		vs.err = wlerrors.Wrap(errors.Unwrap(err), vs.streamDirPath.String())
 		vs.updateMu.Unlock()
 
 		return

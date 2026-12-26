@@ -78,8 +78,21 @@ func rename(oldPath, newPath wlfs.Filepath) error {
 	return wlerrors.Wrapf(errors.Unwrap(os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())), "rename %s to %s", oldPath, newPath)
 }
 
+// remove removes a file, or a folder with everything in it.
 func remove(filepath wlfs.Filepath) error {
 	return wlerrors.Wrap(errors.Unwrap(os.RemoveAll(filepath.ToAbsolute())), filepath.String())
+}
+
+// link makes dest another name for the file at source.
+func link(source, dest wlfs.Filepath) error {
+	return wlerrors.Wrapf(errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute())), "link %s to %s", source, dest)
+}
+
+// removeSingle removes a file or an empty folder, if there is one. A folder that is not empty stays.
+func removeSingle(filepath wlfs.Filepath) error {
+	err := wlerrors.Ignore(os.Remove(filepath.ToAbsolute()), os.ErrNotExist, os.ErrExist)
+
+	return wlerrors.Wrap(errors.Unwrap(err), filepath.String())
 }
 
 func getChildFilepaths(filepath wlfs.Filepath) ([]wlfs.Filepath, error) {
