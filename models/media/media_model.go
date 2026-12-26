@@ -598,16 +598,14 @@ func CheckMediaQuality(quality string) (Quality, bool) {
 	return "", false
 }
 
-// RemoveFileFromMedia removes a file from a media's list of associated files in the database.
-func RemoveFileFromMedia(ctx context.Context, media *Media, fileID string) error {
+// RemoveFileFromMedia removes a file from the list of associated files of every media that has it.
+func RemoveFileFromMedia(ctx context.Context, fileID string) error {
 	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.D{
-		{Key: "contentID", Value: media.ContentID},
-	}, bson.D{{Key: "$pull", Value: bson.D{{Key: "fileIDs", Value: fileID}}}})
+	_, err = col.UpdateMany(ctx, bson.M{"fileIDs": fileID}, bson.D{{Key: "$pull", Value: bson.D{{Key: "fileIDs", Value: fileID}}}})
 	if err != nil {
 		return wlerrors.WithStack(err)
 	}

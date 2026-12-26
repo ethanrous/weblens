@@ -16,6 +16,7 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
+	tag_model "github.com/ethanrous/weblens/models/tag"
 	takeout_model "github.com/ethanrous/weblens/models/takeout"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -26,6 +27,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/ethanrous/weblens/services/notify"
@@ -264,6 +266,9 @@ func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.Weblen
 
 // DeleteFiles removes files being pointed to from the tree and moves them to the restore tree.
 func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.WeblensFileImpl) error {
+	// A client that stops waiting does not cancel the delete
+	ctx = context.WithoutCancel(ctx)
+
 	err := refuseUserDirectories(files...)
 	if err != nil {
 		return err
@@ -294,13 +299,21 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		return wlerrors.New("failed to get app context from context")
 	}
 
+	_, skipJournal := ctx.Value(SkipJournalKey).(bool)
+
 	// Only files in memory are journaled and linked to the restore tree
 	loadCtx := appCtx.WithValue(doFileCreationContextKey{}, true)
+	paths := make(map[string]file_system.Filepath, len(files))
 
+	// This can hash large files, which can take longer than a transaction may
 	for _, file := range files {
+		paths[file.ID()] = file.GetPortablePath()
+
 		err = file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
-			if !f.IsDir() {
+			if !f.IsDir() && skipJournal {
 				return nil
+			} else if !f.IsDir() {
+				return checkContent(ctx, f)
 			}
 
 			return f.WithLock(func() error { return addMissingChildren(loadCtx, f) })
@@ -308,6 +321,16 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		if err != nil {
 			return err
 		}
+	}
+
+	// Another request can have deleted or moved a file in the meantime
+	files = wlslices.Filter(files, func(file *file_model.WeblensFileImpl) bool {
+		_, ok := fs.getFileInternal(file.ID())
+
+		return ok && file.GetPortablePath() == paths[file.ID()]
+	})
+	if len(files) == 0 {
+		return nil
 	}
 
 	var notifs [][]websocket_mod.WsResponseInfo
@@ -324,7 +347,13 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	var errs []error
 
 	for i, file := range files {
-		err = fs.discardFile(ctx, file)
+		err = file.GetParent().WithLock(func() error {
+			if _, ok := fs.getFileInternal(file.ID()); !ok {
+				return nil
+			}
+
+			return fs.discardFile(ctx, file)
+		})
 		if err != nil {
 			errs = append(errs, err)
 
@@ -370,7 +399,11 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 			}
 
 			restoredFile, restoreAction, err := fs.restoreFile(ctx, pastFile, current.parent)
-			if err != nil {
+			if wlerrors.Is(err, file_model.ErrFileNotFound) && current.parent != newParent {
+				wlog.FromContext(ctx).Warn().Err(err).Msgf("Restoring a folder without [%s]", pastFile.GetPortablePath())
+
+				continue
+			} else if err != nil {
 				return err
 			}
 
@@ -997,7 +1030,7 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 
 				if !skipJournal && !f.IsDir() && f.Size() != 0 {
 					err = linkToRestore(ctx, f)
-					if err != nil {
+					if err != nil && f.Exists() {
 						return err
 					}
 				}
@@ -1015,6 +1048,11 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	err := tag_model.RemoveFilesFromAllTags(ctx, wlslices.Map(actions, func(a history.FileAction) string { return a.FileID }))
+	if err != nil {
+		return nil, err
 	}
 
 	return notifs, history.SaveActions(ctx, actions)
@@ -1164,12 +1202,12 @@ func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID 
 
 	// Fall back to the live file if it still exists
 	liveFile, err := fs.GetFileByID(ctx, fileID)
-	if err == nil && liveFile != nil {
+	if err == nil && liveFile.ID() == fileID {
 		livePath := liveFile.GetPortablePath()
-		if info, statErr := os.Stat(livePath.ToAbsolute()); statErr == nil && (contentID != "" || liveFile.ID() == fileID && info.Size() != 0) {
+		if info, statErr := os.Stat(livePath.ToAbsolute()); statErr == nil && (contentID != "" || info.Size() != 0) {
 			return livePath, nil
 		}
 	}
 
-	return file_system.Filepath{}, wlerrors.Errorf("content [%s] not found in restore tree or live tree for file [%s]", contentID, fileID)
+	return file_system.Filepath{}, wlerrors.Errorf("%w: content [%s] is not in the restore tree or live tree for file [%s]", file_model.ErrFileNotFound, contentID, fileID)
 }

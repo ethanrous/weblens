@@ -148,7 +148,7 @@ func removeMissingFiles(ctx context_service.AppContext, media *media_model.Media
 			continue
 		}
 
-		err = media_model.RemoveFileFromMedia(ctx, media, fileID)
+		err = media_model.RemoveFileFromMedia(ctx, fileID)
 		if err != nil {
 			return err
 		}

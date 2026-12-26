@@ -422,6 +422,18 @@ func GetLastActionByFileIDBefore(ctx context.Context, fileID string, ts time.Tim
 	return
 }
 
+// GetFirstActionWithContent retrieves the oldest FileAction in which a file has the given content ID.
+func GetFirstActionWithContent(ctx context.Context, fileID, contentID string) (action FileAction, err error) {
+	col, err := db.GetCollection[*FileAction](ctx, FileHistoryCollectionKey)
+	if err != nil {
+		return
+	}
+
+	err = col.FindOne(ctx, bson.M{"fileID": fileID, "contentID": contentID}, options.FindOne().SetSort(bson.M{"timestamp": 1})).Decode(&action)
+
+	return action, db.WrapError(err, "no action of file %s has content %s", fileID, contentID)
+}
+
 // FillContent sets the content ID and size of actions on files that were still uploading, from the create action that is saved when the upload ends.
 // It returns the actions without those on files whose upload did not end.
 func FillContent(ctx context.Context, actions ...*FileAction) ([]*FileAction, error) {

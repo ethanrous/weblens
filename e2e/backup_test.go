@@ -411,8 +411,9 @@ func TestBackupFilesDeleted(t *testing.T) {
 	assert.ErrorIs(t, err, file.ErrFileNotFound)
 	assert.False(t, renamedFile.Exists())
 
-	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "new-file").AsFile())
-	assert.NoError(t, err)
+	newFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "new-file").AsFile())
+	require.NoError(t, err)
+	assert.NoError(t, backupSetup.ctx.FileService.DeleteFiles(backupSetup.ctx, newFile))
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {

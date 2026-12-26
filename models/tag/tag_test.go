@@ -203,9 +203,9 @@ func TestTag_FileOperations(t *testing.T) {
 		assert.Empty(t, tags)
 	})
 
-	t.Run("RemoveFileFromAllTags", func(t *testing.T) {
+	t.Run("RemoveFilesFromAllTags", func(t *testing.T) {
 		// fileID3 is in both tags from earlier
-		err := tag.RemoveFileFromAllTags(ctx, fileID3)
+		err := tag.RemoveFilesFromAllTags(ctx, []string{fileID3})
 		require.NoError(t, err)
 
 		tags, err := tag.GetTagsForFile(ctx, fileID3)
