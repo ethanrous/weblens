@@ -3388,6 +3388,7 @@ components:
             \ get duplicated"
           type: string
         createDate:
+          format: int64
           type: integer
         duration:
           description: "Total time, in milliseconds, of a video"

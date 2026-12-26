@@ -4053,7 +4053,8 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "createDate": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64"
                 },
                 "duration": {
                     "description": "Total time, in milliseconds, of a video",
