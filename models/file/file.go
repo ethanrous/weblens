@@ -22,20 +22,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlog"
 )
 
-/*
-	WeblensFile is an essential part of the weblens logic.
-	Using this (and more importantly the interface defined
-	in fileTree.go) will make requests to the filesystem on the
-	server machine far faster both to write (as the programmer)
-	and to execute.
-
-	Using this is required to keep the database, cache, and real filesystem
-	in sync.
-
-	NOT using these interfaces will yield slow and destructive
-	results when attempting to modify the real filesystem underneath.
-*/
-
 // ErrFileNotFound is returned when a requested file cannot be found.
 var ErrFileNotFound = wlerrors.New("file not found")
 
