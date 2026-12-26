@@ -70,7 +70,17 @@ func IndexDirectory(t *task.Task) {
 		ctx.ClientService.FolderSubToTask(ctx, parent.ID(), t)
 	}
 
-	t.SetCleanup(func(tsk *task.Task) { endSubscriptions(ctx, tsk) })
+	// Unsubscribe clients from this task when it's done.
+	t.SetCleanup(func(tsk *task.Task) {
+		// Make sure we finish sending any messages to the client
+		// before we close unsubscribe from the task
+		ctx.ClientService.Flush(t.Ctx)
+
+		err := ctx.ClientService.UnsubscribeAllByID(t.Ctx, tsk.ID(), websocket.TaskSubscribe)
+		if err != nil {
+			tsk.Log().Error().Err(err).Msg("Failed to unsubscribe from task")
+		}
+	})
 
 	t.Log().Debug().Func(func(e *zerolog.Event) {
 		e.Msgf("Beginning directory index for [%s] (%s) - force re-index: %t", meta.File.GetPortablePath(), meta.File.ID(), meta.ForceReIndex)

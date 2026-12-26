@@ -12,7 +12,7 @@ The handlers of the background jobs. The rules here are also about the task syst
 - In a cleanup use `tsk.Ctx`, it cannot be canceled there. A context that the handler derived from it before is canceled when the task fails, and `Notify` drops messages for a canceled context.
 - Child tasks: `NewTaskPool(tsk)`, `defer pool.SignalAllQueued()`, dispatch into the pool, `SignalAllQueued`, `Wait`, then check `pool.Errors()`. Without the signal, `Wait` does not return. It also returns when the task is canceled.
 - A handler that waits for something other than a pool calls `tsk.ReplaceWorker()` first, so that it does not block a worker. `NewTaskPool` does that itself.
-- The next task with the same `MetaString` has the same ID, but it can belong to other users. A job that clients follow calls `endSubscriptions` in its cleanup, so that nobody gets the messages of a later task.
+- The next task with the same `MetaString` has the same ID, but it can belong to other users. So a zip calls `ClientService.EndTask` in its cleanup, which ends the subscriptions. Otherwise its followers would get the messages of the next zip.
 - Finished tasks stay in the task map. Check `Status()` of what `GetTasks` and `GetTasksByJobName` return.
 - `SetResult` merges keys into the result. The frontend reads them in `weblens-vue/weblens-nuxt/api/websocketHandlers.ts`.
 - `models/task/test_helpers.go` has tasks, pools and contexts for tests.

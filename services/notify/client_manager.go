@@ -9,6 +9,7 @@ import (
 
 	client_model "github.com/ethanrous/weblens/models/client"
 	websocket_model "github.com/ethanrous/weblens/models/client"
+	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -415,11 +416,11 @@ func (cm *ClientManager) FolderSubToTask(ctx context.Context, folderID string, t
 }
 
 // UnsubscribeAllByID unsubscribes all clients from a subscription, by its ID. Useful to unsub all from a task when it completes or is canceled, for example.
-func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, subscriptionType websocket_mod.SubscriptionType, unSubTime time.Time) error {
+func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, subscriptionType websocket_mod.SubscriptionType) error {
 	subs := cm.GetSubscribers(ctx, subscriptionType, subID)
 
 	for _, s := range subs {
-		err := cm.Unsubscribe(ctx, s, subID, unSubTime)
+		err := cm.Unsubscribe(ctx, s, subID, time.Now())
 		if err != nil && !wlerrors.Is(err, ErrSubscriptionNotFound) {
 			return err
 		} else if err != nil {
@@ -430,6 +431,21 @@ func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, s
 	}
 
 	return nil
+}
+
+// EndTask tells the followers of an ended task how it ended, and ends their subscriptions. Newer subscriptions belong to the next task with the same ID.
+func (cm *ClientManager) EndTask(ctx context.Context, t *task.Task) {
+	for _, c := range cm.GetSubscribers(ctx, websocket_mod.TaskSubscribe, t.ID()) {
+		err := cm.Unsubscribe(ctx, c, t.ID(), t.GetFinishTime())
+		if err == nil {
+			// The queue of Notify can be held up by one slow client.
+			err = c.Send(NewTaskExitNotification(t))
+		}
+
+		if err != nil && !wlerrors.Is(err, ErrSubscriptionNotFound) {
+			wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to end a subscription to task [%s]", t.ID())
+		}
+	}
 }
 
 // Send broadcasts a websocket message to all clients subscribed to the message's subscription key.

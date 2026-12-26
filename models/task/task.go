@@ -582,13 +582,14 @@ func (t *Task) error(err error) {
 }
 
 // exit ends the task. The caller must hold updateMu.
-// It sets the queue state last, so a task in the Exited state always has a finish time and an exit status.
+// It sets the exit status first, so it is visible at the finish time. It sets the queue state last, so a task in the Exited state always has both.
 func (t *Task) exit(status ExitStatus) {
+	t.exitStatus.Set(status)
+
 	if t.FinishTime.Load().IsZero() {
 		t.FinishTime.Set(time.Now())
 	}
 
-	t.exitStatus.Set(status)
 	t.queueState.Set(Exited)
 }
 

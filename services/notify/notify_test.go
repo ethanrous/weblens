@@ -343,7 +343,7 @@ func TestClientUnsubscribe(t *testing.T) {
 		assert.Len(t, clients, 2)
 
 		// Ubsubscribe all subscribers from fileID1
-		err = m.UnsubscribeAllByID(appCtx, fileID1, websocket_mod.FolderSubscribe, time.Now())
+		err = m.UnsubscribeAllByID(appCtx, fileID1, websocket_mod.FolderSubscribe)
 		if err != nil {
 			t.Fatalf("unexpected error unsubscribing all from file: %v", err)
 		}
