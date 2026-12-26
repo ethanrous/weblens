@@ -48,6 +48,9 @@ type User struct {
 	// The id of the server instance that created this user
 	CreatedBy string `bson:"createdBy"`
 
+	// The id of the core that a backup copied this user from. Accounts of this server have none
+	TowerID string `bson:"towerID,omitempty"`
+
 	// Level of user permissions: basic, admin, or owner
 	UserPerms Permissions `bson:"userPerms"`
 

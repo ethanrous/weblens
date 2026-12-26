@@ -229,18 +229,12 @@ func getBackup(ctx context_service.AppContext, core tower_model.Instance, stored
 // applyBackup stores the new data from the core and brings the files on disk in line with it.
 func applyBackup(ctx context_service.AppContext, tsk *task.Task, meta job.BackupMeta, actions []*history_model.FileAction, backupResponse *wlstructs.BackupInfo) error {
 	ctx.Log().Trace().Msgf("Got %d users from core", len(backupResponse.Users))
-	// Write new the users to db
+	// Write the new and the changed users to the db
 	for _, userInfo := range backupResponse.Users {
 		u := reshape.UserInfoArchiveToUser(userInfo)
+		u.TowerID = meta.Core.TowerID
 
-		_, err := user_model.GetUserByUsername(tsk.Ctx, u.Username)
-		if err == nil {
-			continue
-		}
-
-		u.CreatedBy = meta.Core.TowerID
-
-		err = user_model.SaveUser(tsk.Ctx, u)
+		err := user_model.SaveUser(tsk.Ctx, u)
 		if err != nil {
 			return err
 		}

@@ -47,10 +47,6 @@ func ValidateUser(ctx context.Context, user *User) error {
 		return wlerrors.ReplaceStack(ErrUsernameNotAllowed)
 	}
 
-	return validateUser(ctx, user)
-}
-
-func validateUser(ctx context.Context, user *User) error {
 	if err := validatePassword(user.Password); err != nil {
 		return err
 	}
@@ -76,7 +72,7 @@ func validateUsername(ctx context.Context, username string) error {
 		return err
 	}
 
-	err = col.FindOne(ctx, bson.M{"username": username}).Decode(&User{})
+	err = col.FindOne(ctx, localAccounts(bson.E{Key: "username", Value: username})).Decode(&User{})
 
 	err = db.WrapError(err, "failed to check if username exists [%s]", username)
 	if err == nil {
