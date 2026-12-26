@@ -1,7 +1,6 @@
 package journal_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
+	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/journal"
@@ -218,7 +218,8 @@ func TestGetLatestPathByID(t *testing.T) {
 }
 
 func TestGetPastFileByID(t *testing.T) {
-	ctx := context.WithValue(db.SetupTestDB(t, history.FileHistoryCollectionKey), "towerID", "tower1") //nolint:revive
+	ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
+	require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "tower1", Name: "local", Role: tower.RoleCore, IsThisTower: true}))
 
 	start := time.Now().Add(-time.Hour)
 	at := func(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }

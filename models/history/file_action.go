@@ -10,6 +10,7 @@ import (
 
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/tower"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
@@ -361,15 +362,22 @@ func GetActionsByTowerID(ctx context_mod.DatabaseContext, towerID string) ([]*Fi
 	return actions, nil
 }
 
-// CountActionsByTowerID counts all actions of a tower. Actions with the same key count once.
-func CountActionsByTowerID(ctx context.Context, towerID string) (int, error) {
+// CountActions counts the actions that GetActionsAtPathAfter returns for an empty path and time. Actions with the same key count once.
+func CountActions(ctx context.Context) (int, error) {
 	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
 	if err != nil {
 		return 0, err
 	}
 
+	filter := bson.M{}
+
+	err = excludeOtherTowers(ctx, filter)
+	if err != nil {
+		return 0, err
+	}
+
 	cursor, err := col.Aggregate(ctx, bson.A{
-		bson.M{"$match": bson.M{"towerID": towerID}},
+		bson.M{"$match": filter},
 		bson.M{"$group": bson.M{"_id": bson.M{"fileID": "$fileID", "eventID": "$eventID", "actionType": "$actionType", "destinationPath": "$destinationPath"}}},
 		bson.M{"$count": "count"},
 	})
@@ -396,6 +404,11 @@ func GetActionAtFilepath(ctx context.Context, filepath wlfs.Filepath) (*FileActi
 
 	filter := bson.M{"$or": bson.A{bson.M{"filepath": filepath.ToPortable()}, bson.M{"destinationPath": filepath.ToPortable()}}}
 	action := &FileAction{}
+
+	err = excludeOtherTowers(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
 
 	err = col.FindOne(ctx, filter, options.FindOne().SetSort(newestFirst)).Decode(action)
 	if err != nil {
@@ -503,6 +516,24 @@ func GetActionsAtPathAfter(ctx context.Context, path wlfs.Filepath, timestamp ti
 	return getActionsAtPath(ctx, path, timestamp, false, opts...)
 }
 
+// excludeOtherTowers leaves the history of other towers out of filter on a core, which has it if it was a backup before.
+// An unknown tower ID is an older ID of this server, and a former backup can also have a remote record of itself.
+func excludeOtherTowers(ctx context.Context, filter bson.M) error {
+	local, err := tower.GetLocal(ctx)
+	if err != nil || !local.IsCore() {
+		return err
+	}
+
+	remotes, err := tower.GetRemotes(ctx)
+	if err != nil {
+		return err
+	}
+
+	filter["towerID"] = bson.M{"$nin": wlslices.FilterMap(remotes, func(r tower.Instance) (string, bool) { return r.TowerID, r.TowerID != local.TowerID })}
+
+	return nil
+}
+
 func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Time, before bool, opts ...GetActionsOptions) ([]FileAction, error) {
 	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
 	if err != nil {
@@ -531,8 +562,10 @@ func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Ti
 		filter["timestamp"] = bson.M{"$gt": timestamp}
 	}
 
-	// A server that was a backup before also has the history of its core
-	filter["towerID"] = ctx.Value("towerID")
+	err = excludeOtherTowers(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
 
 	if len(o.ActionTypes) > 0 {
 		filter["actionType"] = bson.M{"$in": o.ActionTypes}

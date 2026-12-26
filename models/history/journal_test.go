@@ -6,7 +6,9 @@ import (
 
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/history"
+	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -167,6 +169,47 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 	assert.Equal(t, originalFileID, lifetimes[0].ID)
 	require.Len(t, lifetimes[0].Actions, 3)
 	assert.Equal(t, movedPath, lifetimes[0].Actions[2].DestinationPath)
+}
+
+func TestHistoryOfOtherTowers(t *testing.T) {
+	path := wlfs.BuildFilePath("USERS", "alice/a.txt")
+
+	// "older-id" is the ID that this server had before a reset
+	for role, want := range map[tower.Role][]string{
+		tower.RoleCore:   {"local", "older-id"},
+		tower.RoleBackup: {"other", "local", "older-id"},
+	} {
+		t.Run(string(role), func(t *testing.T) {
+			ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
+			towers, err := db.GetCollection[any](ctx, tower.TowerCollectionKey)
+			require.NoError(t, err)
+			require.NoError(t, towers.Drop(ctx))
+
+			for _, instance := range []tower.Instance{
+				{TowerID: "local", Name: "local", Role: role, IsThisTower: true},
+				{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
+				{TowerID: "other", Name: "other", Role: tower.RoleCore},
+			} {
+				require.NoError(t, tower.SaveTower(ctx, &instance))
+			}
+
+			for _, towerID := range []string{"older-id", "local", "other"} {
+				require.NoError(t, history.SaveAction(ctx, &history.FileAction{ActionType: history.FileCreate, Filepath: path, FileID: towerID, TowerID: towerID, Timestamp: time.Now()}))
+			}
+
+			actions, err := history.GetActionsAtPathAfter(ctx, path, time.Time{})
+			require.NoError(t, err)
+			assert.Equal(t, want, wlslices.Map(actions, func(a history.FileAction) string { return a.TowerID }))
+
+			newest, err := history.GetActionAtFilepath(ctx, path)
+			require.NoError(t, err)
+			assert.Equal(t, want[0], newest.TowerID)
+
+			count, err := history.CountActions(ctx)
+			require.NoError(t, err)
+			assert.Len(t, want, count)
+		})
+	}
 }
 
 func TestGetFileState(t *testing.T) {
