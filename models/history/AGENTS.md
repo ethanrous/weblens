@@ -1,0 +1,14 @@
+# models/history
+
+The file history: one `FileAction` for each change of a file. `services/journal` builds past files from it, and new queries still belong here.
+
+- Make actions with the `New...Action` functions and save the ones of one change together with `SaveActions`. The functions need the value `towerID` in the context, and panic without it.
+- The actions of one change share the event ID, the time and the user of the `FileEvent` in the context. `db.WithTransaction` adds an event. Outside of a transaction call `WithFileEvent(ctx)` first, or each action gets its own event and no user.
+- Actions of one event have the same timestamp, and their IDs have the order in which they were made. Sort with `newestFirst`, and pass the actions to `SaveActions` in order.
+- A move, rename or delete of a folder records one action for each loaded file and folder in it.
+- The newest action on a path decides if a file is there. A move leaves its origin path, and `IsCreateIsh` is also true for a move.
+- Only moves have an origin and a destination path. Read paths with `GetOriginPath` and `GetDestinationPath`, they fall back to `Filepath`.
+- `IncludeChildren` and a `Depth` of 1 mean direct children, not the whole tree below a folder.
+- `NewRestoreAction` gives the file a new ID. Call it before the file is added to the file service.
+- An upload saves its create action when it ends. Actions that were recorded before have no content ID, `FillContent` adds it.
+- `GetFileState` computes from all actions which files exist now. Backups use it.

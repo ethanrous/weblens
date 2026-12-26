@@ -8,11 +8,11 @@ if echo "$CONTEXT" | grep -qiE "$STRONG_PATTERNS"; then
     cat <<'EOF'
 {
   "decision": "approve",
-  "systemMessage": "This session involved fixes or discoveries. Update file(s) in .claude/rules/*.md to capture learnings."
+  "systemMessage": "This session involved fixes or discoveries. Add what the code does not show to the AGENTS.md of the closest directory."
 }
 EOF
 elif echo "$CONTEXT" | grep -qiE "$WEAK_PATTERNS"; then
-    echo '{"decision":"approve","systemMessage":"If you learned something non-obvious this session, update the relevant .claude/rules/*.md files before ending."}'
+    echo '{"decision":"approve","systemMessage":"If you learned something non-obvious this session, add it to the AGENTS.md of the closest directory before ending."}'
 else
     echo '{"decision": "approve"}'
 fi
