@@ -24,15 +24,22 @@ func TestSaveMediaUpsert(t *testing.T) {
 	ctx := db.SetupTestDB(t, media.MediaCollectionKey, media.IndexModels...)
 
 	m := newTestMedia("A", "alice")
+	m.FileIDs = []string{"f1"}
+	m.LikedBy = []string{"alice"}
+	m.Hidden = true
 	require.NoError(t, media.SaveMedia(ctx, m))
 
-	// Upsert with same contentID, different owner - reuse same object to keep _id stable
-	m.SetOwner("bob")
+	// Upsert with same contentID, different owner and file
+	m = newTestMedia("A", "bob")
+	m.FileIDs = []string{"f2"}
 	require.NoError(t, media.SaveMedia(ctx, m))
 
 	got, err := media.GetMediaByContentID(ctx, "A")
 	require.NoError(t, err)
 	assert.Equal(t, "bob", got.GetOwner())
+	assert.ElementsMatch(t, []string{"f1", "f2"}, got.FileIDs)
+	assert.Equal(t, []string{"alice"}, got.LikedBy)
+	assert.True(t, got.Hidden)
 
 	// Verify only 1 document exists (upsert, not duplicate)
 	all, err := media.GetMediasByContentIDs(ctx, "A")

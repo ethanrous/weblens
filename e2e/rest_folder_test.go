@@ -3,11 +3,14 @@ package e2e_test
 import (
 	"encoding/base64"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	file_model "github.com/ethanrous/weblens/models/file"
+	history_model "github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -28,11 +31,66 @@ func TestScanFolder(t *testing.T) {
 	homeID := userInfo.GetHomeID()
 	require.NotEmpty(t, homeID)
 
-	// Scan the home folder
-	taskInfo, resp, err := client.FolderAPI.ScanFolder(t.Context(), homeID).Execute()
+	folder, _, err := client.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
+		ParentFolderID: homeID,
+		NewFolderName:  "copies",
+	}).Execute()
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.NotEmpty(t, taskInfo.GetTaskID())
+
+	// Two files with the same content share one media
+	fileID, contentID := uploadTestImage(t, coreSetup, client, homeID)
+	copyID, _ := uploadTestImage(t, coreSetup, client, folder.GetId())
+
+	require.Eventually(t, func() bool {
+		media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
+
+		return err == nil && len(media.FileIDs) == 2
+	}, 10*time.Second, 50*time.Millisecond, "uploads should be indexed")
+
+	media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
+	require.NoError(t, err)
+
+	// The server has not loaded either of these files, but only "gone.jpg" is missing on disk
+	homePath := file_model.UsersRootPath.Child("admin", true)
+	require.NoError(t, os.WriteFile(homePath.Child("unloaded.jpg", false).ToAbsolute(), nil, 0644))
+
+	for _, name := range []string{"unloaded.jpg", "gone.jpg"} {
+		require.NoError(t, history_model.SaveAction(coreSetup.ctx, &history_model.FileAction{
+			ActionType: history_model.FileCreate,
+			FileID:     name,
+			Filepath:   homePath.Child(name, false),
+			Timestamp:  time.Now(),
+			TowerID:    coreSetup.ctx.GetTowerID(),
+		}))
+		require.NoError(t, media.AddFileToMedia(coreSetup.ctx, name))
+	}
+
+	tests := []struct {
+		name        string
+		scanID      string
+		force       bool
+		wantFileIDs []string
+	}{
+		{name: "home folder", scanID: homeID, wantFileIDs: []string{fileID, copyID, "unloaded.jpg", "gone.jpg"}},
+		{name: "forced folder", scanID: folder.GetId(), force: true, wantFileIDs: []string{fileID, copyID, "unloaded.jpg"}},
+		{name: "forced file", scanID: copyID, force: true, wantFileIDs: []string{fileID, copyID, "unloaded.jpg"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			taskInfo, resp, err := client.FolderAPI.ScanFolder(t.Context(), tt.scanID).ForceReindex(tt.force).Execute()
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+			scanTask := coreSetup.ctx.TaskService.GetTask(taskInfo.GetTaskID())
+			scanTask.Wait()
+			require.NoError(t, scanTask.ReadError())
+
+			media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.wantFileIDs, media.FileIDs)
+		})
+	}
 }
 
 func TestGetFolderHistory(t *testing.T) {

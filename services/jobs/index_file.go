@@ -1,15 +1,18 @@
 package jobs
 
 import (
+	"os"
 	"slices"
 
 	"github.com/ethanrous/weblens/models/embedding"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	media_model "github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/journal"
 	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
@@ -77,6 +80,10 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 			if err := media_service.PurgeCache(ctx, existingMedia); err != nil {
 				ctx.Log().Warn().Err(err).Msgf("Failed to purge cache for media %s during re-index", existingMedia.ContentID)
 			}
+
+			if err := removeMissingFiles(ctx, existingMedia); err != nil {
+				return err
+			}
 		}
 
 		media, err = media_service.ImportMediaFromFile(ctx, meta.File)
@@ -84,12 +91,7 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 			return err
 		}
 	} else {
-		if !slices.Contains(existingMedia.FileIDs, meta.File.ID()) {
-			err = existingMedia.AddFileToMedia(ctx, meta.File.ID())
-			if err != nil {
-				return err
-			}
-		}
+		media.AddFile(meta.File)
 
 		// Check if the media has thumbnails cached on the filesystem. If not, we need to regenerate them.
 		isCached, err := media_service.IsCached(ctx, media)
@@ -107,7 +109,7 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 
 	err = media_model.SaveMedia(ctx, media)
 	if err != nil {
-		ctx.Log().Debug().Msgf("Failed to save media %s - %s", media.MediaID, media.ID())
+		ctx.Log().Debug().Msgf("Failed to save media %s", media.ID())
 
 		return wlerrors.Errorf("failed to save media: %w", err)
 	}
@@ -123,6 +125,34 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 
 	notif := notify.NewFileNotification(ctx, fInfo, websocket.FileUpdatedEvent, o)
 	ctx.Notify(ctx, notif...)
+
+	return nil
+}
+
+// removeMissingFiles removes the files that are gone from disk from the media.
+func removeMissingFiles(ctx context_service.AppContext, media *media_model.Media) error {
+	for _, fileID := range media.FileIDs {
+		_, err := ctx.FileService.GetFileByID(ctx, fileID)
+		if !wlerrors.Is(err, file_model.ErrFileNotFound) {
+			continue
+		}
+
+		// The file service also does not find a file that it cannot read, so only the disk shows that a file is gone.
+		path, err := journal.GetLatestPathByID(ctx, fileID)
+		if err != nil {
+			continue
+		}
+
+		_, err = os.Stat(path.ToAbsolute())
+		if !os.IsNotExist(err) {
+			continue
+		}
+
+		err = media_model.RemoveFileFromMedia(ctx, media, fileID)
+		if err != nil {
+			return err
+		}
+	}
 
 	return nil
 }

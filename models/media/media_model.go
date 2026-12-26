@@ -13,7 +13,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlslices"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -102,8 +101,6 @@ type Media struct {
 	// Lock to synchronize updates to the media
 	updateMu sync.RWMutex
 
-	MediaID primitive.ObjectID `bson:"_id"`
-
 	// If the media is hidden from the timeline
 	// TODO: make this per user
 	Hidden bool `bson:"hidden"`
@@ -117,18 +114,25 @@ type Media struct {
 	imported bool
 }
 
-// SaveMedia persists a media item to the database, upserting by content ID.
+// SaveMedia upserts a media item by content ID. A saved media keeps its likes, its hidden flag, and the file IDs of other files with the same content.
 func SaveMedia(ctx context.Context, media *Media) error {
-	if media.MediaID.IsZero() {
-		media.MediaID = primitive.NewObjectID()
-	}
-
 	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.ReplaceOne(ctx, bson.M{"contentID": media.ContentID}, media, options.Replace().SetUpsert(true))
+	kept := bson.M{
+		"likedBy": "$likedBy",
+		"hidden":  "$hidden",
+		"fileIDs": bson.M{"$setUnion": bson.A{
+			bson.M{"$ifNull": bson.A{"$fileIDs", bson.A{}}},
+			bson.M{"$literal": media.FileIDs},
+		}},
+	}
+
+	_, err = col.UpdateOne(ctx, bson.M{"contentID": media.ContentID}, bson.A{
+		bson.M{"$replaceWith": bson.M{"$mergeObjects": bson.A{"$$ROOT", bson.M{"$literal": media}, kept}}},
+	}, options.Update().SetUpsert(true))
 	if err != nil {
 		return db.WrapError(err, "insert media")
 	}
@@ -405,23 +409,6 @@ func DeleteMediaByContentID(ctx context.Context, contentID ContentID) error {
 	}
 
 	_, err = col.DeleteOne(ctx, bson.M{"contentID": contentID})
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// DeleteMedias deletes media items from the database by their content ID. This is a batch version of DeleteMediaByContentID.
-func DeleteMedias(ctx context.Context, medias ...*Media) error {
-	col, err := db.GetCollection[*Media](ctx, MediaCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	contentIDs := wlslices.Map(medias, func(m *Media) ContentID { return m.ContentID })
-
-	_, err = col.DeleteMany(ctx, bson.M{"contentID": bson.M{"$in": contentIDs}})
 	if err != nil {
 		return err
 	}
