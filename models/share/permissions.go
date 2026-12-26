@@ -100,7 +100,7 @@ func (p *Permissions) RemovePermission(permission Permission) {
 	p.AddPermission(permission, false)
 }
 
-// HasPermission checks if a specific permission is granted.
+// HasPermission checks if a specific permission is granted. Edit includes download.
 func (p *Permissions) HasPermission(permission Permission) bool {
 	switch permission {
 	case SharePermissionViewMedia:
@@ -110,7 +110,7 @@ func (p *Permissions) HasPermission(permission Permission) bool {
 	case SharePermissionEdit:
 		return p.CanEdit
 	case SharePermissionDownload:
-		return p.CanDownload
+		return p.CanDownload || p.CanEdit
 	case SharePermissionDelete:
 		return p.CanDelete
 	default:

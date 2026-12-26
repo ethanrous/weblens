@@ -301,11 +301,11 @@ func TestUpdateSharePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	// Update permissions to allow editing and downloading
+	// Edit includes download
 	shareInfo, resp, err := client.ShareAPI.UpdateShareAccessorPermissions(t.Context(), createdShare.GetShareID(), "permuser").Request(openapi.PermissionsParams{
 		CanView:     openapi.PtrBool(true),
 		CanEdit:     openapi.PtrBool(true),
-		CanDownload: openapi.PtrBool(true),
+		CanDownload: openapi.PtrBool(false),
 		CanDelete:   openapi.PtrBool(false),
 	}).Execute()
 	require.NoError(t, err)
