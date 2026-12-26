@@ -59,7 +59,7 @@ func TestFileShare_Creation(t *testing.T) {
 		savedShare, err := share_model.GetShareByFileID(ctx, fileID)
 		assert.NoError(t, err)
 		assert.True(t, savedShare.Public)
-		assert.True(t, savedShare.HasPermission(user_model.PublicUserName, share_model.SharePermissionView))
+		assert.True(t, savedShare.GetUserPermissions(user_model.PublicUserName).HasPermission(share_model.SharePermissionView))
 	})
 
 	t.Run("CreateWormholeShare", func(t *testing.T) {
@@ -243,8 +243,8 @@ func TestFileShare_Updates(t *testing.T) {
 		// Default permission should be download
 		perms := share.GetUserPermissions(user.Username)
 		assert.True(t, perms.CanDownload)
-		assert.True(t, share.HasPermission(user.Username, share_model.SharePermissionDownload))
-		assert.False(t, share.HasPermission(user.Username, share_model.SharePermissionEdit))
+		assert.True(t, share.GetUserPermissions(user.Username).HasPermission(share_model.SharePermissionDownload))
+		assert.False(t, share.GetUserPermissions(user.Username).HasPermission(share_model.SharePermissionEdit))
 
 		// Set new permissions
 		newPerms := &share_model.Permissions{CanDownload: true, CanEdit: true, CanDelete: false}
@@ -252,9 +252,9 @@ func TestFileShare_Updates(t *testing.T) {
 		assert.NoError(t, err)
 		updated, err := share_model.GetShareByID(ctx, share.ShareID)
 		assert.NoError(t, err)
-		assert.True(t, updated.HasPermission(user.Username, share_model.SharePermissionEdit))
-		assert.True(t, updated.HasPermission(user.Username, share_model.SharePermissionDownload))
-		assert.False(t, updated.HasPermission(user.Username, share_model.SharePermissionDelete))
+		assert.True(t, updated.GetUserPermissions(user.Username).HasPermission(share_model.SharePermissionEdit))
+		assert.True(t, updated.GetUserPermissions(user.Username).HasPermission(share_model.SharePermissionDownload))
+		assert.False(t, updated.GetUserPermissions(user.Username).HasPermission(share_model.SharePermissionDelete))
 
 		// Remove user and check permissions are gone
 		err = updated.RemoveUsers(ctx, []string{user.Username})
@@ -262,6 +262,5 @@ func TestFileShare_Updates(t *testing.T) {
 		final, err := share_model.GetShareByID(ctx, share.ShareID)
 		assert.NoError(t, err)
 		assert.Nil(t, final.GetUserPermissions(user.Username))
-		assert.False(t, final.HasPermission(user.Username, share_model.SharePermissionEdit))
 	})
 }

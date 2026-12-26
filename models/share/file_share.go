@@ -273,37 +273,6 @@ func (s *FileShare) AddUser(ctx context.Context, username string, perms *Permiss
 	return nil
 }
 
-// SetUserPerms sets permissions for multiple users on the share.
-func (s *FileShare) SetUserPerms(ctx context.Context, perms map[string]*Permissions) error {
-	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	if s.Permissions == nil {
-		s.Permissions = make(map[string]*Permissions)
-	}
-
-	// Add new users to the Accessors list and set default permissions
-	for username, perm := range perms {
-		if !wlslices.Contains(s.Accessors, username) {
-			s.Accessors = append(s.Accessors, username)
-		}
-
-		if _, ok := s.Permissions[username]; !ok {
-			s.Permissions[username] = perm
-		}
-	}
-
-	// Update the database with the new Accessors list and permissions
-	_, err = collection.UpdateOne(ctx, bson.M{"_id": s.ShareID}, bson.M{"$set": bson.M{"accessors": s.Accessors, "permissions": s.Permissions}})
-	if err != nil {
-		return db.WrapError(err, "failed to add users to share [%s]", s.ShareID)
-	}
-
-	return nil
-}
-
 // RemoveUsers removes specified users from the share.
 func (s *FileShare) RemoveUsers(ctx context.Context, usernames []string) error {
 	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
@@ -344,15 +313,6 @@ func (s *FileShare) RemoveUsers(ctx context.Context, usernames []string) error {
 // ID returns the share's unique identifier.
 func (s *FileShare) ID() primitive.ObjectID { return s.ShareID }
 
-// GetItemID returns the file ID associated with this share.
-func (s *FileShare) GetItemID() string { return string(s.FileID) }
-
-// SetItemID sets the file ID associated with this share.
-func (s *FileShare) SetItemID(fileID string) { s.FileID = fileID }
-
-// GetAccessors returns the list of users who have access to this share.
-func (s *FileShare) GetAccessors() []string { return s.Accessors }
-
 // SetUserPermissions sets the permissions for a specific user on this share.
 func (s *FileShare) SetUserPermissions(ctx context.Context, username string, perms *Permissions) error {
 	if s.Permissions == nil {
@@ -380,46 +340,11 @@ func (s *FileShare) GetUserPermissions(username string) *Permissions {
 	return s.Permissions[username]
 }
 
-// HasPermission checks if a user has a specific permission on this share.
-func (s *FileShare) HasPermission(username string, perm Permission) bool {
-	if s.Permissions == nil {
-		return false
-	}
-
-	userPerms := s.Permissions[username]
-	if userPerms == nil {
-		return false
-	}
-
-	return userPerms.HasPermission(perm)
-}
-
-// SetAccessors sets the list of users who have access to this share.
-func (s *FileShare) SetAccessors(usernames []string) {
-	s.Accessors = usernames
-}
-
 // GetOwner returns the username of the share's owner.
 func (s *FileShare) GetOwner() string { return s.Owner }
 
 // IsPublic returns true if the share is public.
 func (s *FileShare) IsPublic() bool { return s.Public }
-
-// IsWormhole returns true if the share is a wormhole share.
-func (s *FileShare) IsWormhole() bool { return s.Wormhole }
-
-// IsEnabled returns true if the share is enabled.
-func (s *FileShare) IsEnabled() bool { return s.Enabled }
-
-// SetEnabled sets whether the share is enabled.
-func (s *FileShare) SetEnabled(enable bool) {
-	s.Enabled = enable
-}
-
-// UpdatedNow updates the share's last modified timestamp to the current time.
-func (s *FileShare) UpdatedNow() {
-	s.Updated = time.Now()
-}
 
 // setPublic sets the public flag and gives the PUBLIC user the default permissions, or none if pub is false.
 func (s *FileShare) setPublic(pub bool) {
