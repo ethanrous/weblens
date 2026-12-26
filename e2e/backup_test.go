@@ -7,16 +7,25 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/embedding"
+	"github.com/ethanrous/weblens/models/featureflags"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
+	"github.com/ethanrous/weblens/models/media"
+	"github.com/ethanrous/weblens/models/session"
+	"github.com/ethanrous/weblens/models/share"
+	"github.com/ethanrous/weblens/models/tag"
+	"github.com/ethanrous/weblens/models/takeout"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
@@ -183,7 +192,7 @@ func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResul
 	cursor, err := col.Find(coreSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
 	require.NoError(t, err)
 
-	var documents []*T
+	documents := []*T{}
 	require.NoError(t, cursor.All(coreSetup.ctx, &documents))
 
 	backup, err := db.GetBackup[T](backupSetup.ctx, collection, coreSetup.ctx.LocalTowerID)
@@ -191,7 +200,7 @@ func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResul
 	require.Equal(t, documents, backup)
 }
 
-func TestBackupUsersAndKeys(t *testing.T) {
+func TestBackupDocuments(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 
 	backupAndCompare := func() {
@@ -200,6 +209,11 @@ func TestBackupUsersAndKeys(t *testing.T) {
 		launchBackupAndWait(t, backupSetup)
 		requireSameDocuments[usermodel.User](t, coreSetup, backupSetup, usermodel.UserCollectionKey)
 		requireSameDocuments[auth.Token](t, coreSetup, backupSetup, auth.TokenCollectionKey)
+		requireSameDocuments[share.FileShare](t, coreSetup, backupSetup, share.ShareCollectionKey)
+		requireSameDocuments[tag.Tag](t, coreSetup, backupSetup, tag.TagCollectionKey)
+		requireSameDocuments[cover.Photo](t, coreSetup, backupSetup, cover.CoverPhotoCollectionKey)
+		requireSameDocuments[media.Media](t, coreSetup, backupSetup, media.MediaCollectionKey)
+		requireSameDocuments[featureflags.Bundle](t, coreSetup, backupSetup, featureflags.FeatureFlagCollectionKey)
 	}
 
 	user := &usermodel.User{Username: "coreadmin", Password: "FirstPass1", DisplayName: "Core Admin", Activated: true, UserPerms: usermodel.UserPermissionAdmin}
@@ -229,6 +243,21 @@ func TestBackupUsersAndKeys(t *testing.T) {
 	_, err = coreKeys.InsertMany(coreSetup.ctx, manyKeys)
 	require.NoError(t, err)
 
+	folderShare, err := share.NewFileShare(coreSetup.ctx, "folder", user, []*usermodel.User{deletedUser}, true, false, false)
+	require.NoError(t, err)
+	require.NoError(t, share.SaveFileShare(coreSetup.ctx, folderShare))
+
+	folderTag, err := tag.CreateTag(coreSetup.ctx, "tag", "red", user.Username)
+	require.NoError(t, err)
+
+	_, err = cover.SetCoverPhoto(coreSetup.ctx, "folder", "liked")
+	require.NoError(t, err)
+
+	require.NoError(t, media.SaveMedia(coreSetup.ctx, &media.Media{ContentID: "liked", CreateDate: time.Now(), LikedBy: []string{user.Username}}))
+	// Plain JSON has no dates after the year 9999
+	require.NoError(t, media.SaveMedia(coreSetup.ctx, &media.Media{ContentID: "not-liked", CreateDate: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC), LikedBy: []string{}}))
+	require.NoError(t, featureflags.SaveFlags(coreSetup.ctx, featureflags.Bundle{EnableEmbed: true}))
+
 	backupAndCompare()
 
 	// The index refuses a second row for the same document of a core
@@ -254,6 +283,10 @@ func TestBackupUsersAndKeys(t *testing.T) {
 
 	require.NoError(t, user.UpdatePassword(coreSetup.ctx, "SecondPass2"))
 	require.NoError(t, deletedUser.Delete(coreSetup.ctx))
+	require.NoError(t, folderShare.SetPublic(coreSetup.ctx, false))
+	require.NoError(t, tag.AddFilesToTag(coreSetup.ctx, folderTag.TagID, []string{"folder"}))
+	require.NoError(t, cover.DeleteCoverByFolderID(coreSetup.ctx, "folder"))
+	require.NoError(t, featureflags.SaveFlags(coreSetup.ctx, featureflags.Bundle{AllowRegistrations: true}))
 
 	key, err := auth.GenerateNewToken(coreSetup.ctx, "key", user.Username, coreSetup.ctx.LocalTowerID)
 	require.NoError(t, err)
@@ -305,13 +338,22 @@ func TestBackupUsersAndKeys(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
-	// It refuses collections that it does not back up, also with a position from before the backup server knew them
-	core := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI
+	// It backs up all of its collections except these, and those for the documents of other cores
+	leftOut := []string{session.CollectionKey, takeout.TakeoutCollectionKey, embedding.CollectionKey}
 
-	changes, _, err := core.GetBackupChanges(t.Context()).Collections([]string{usermodel.UserCollectionKey}).Execute()
+	collections, err := coreSetup.ctx.DB.ListCollectionNames(t.Context(), bson.M{})
 	require.NoError(t, err)
 
-	_, resp, err = core.GetBackupChanges(t.Context()).Position(changes.GetPosition()).Collections([]string{usermodel.UserCollectionKey, "sessions"}).Execute()
+	collections = slices.DeleteFunc(collections, func(name string) bool {
+		return slices.Contains(leftOut, name) || strings.HasPrefix(name, db.BackupCollectionKey(""))
+	})
+	core := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI
+
+	changes, _, err := core.GetBackupChanges(t.Context()).Collections(collections).Execute()
+	require.NoError(t, err, "one of %v is not in a backup", collections)
+
+	// It refuses other collections, also with a position from before the backup server knew them
+	_, resp, err = core.GetBackupChanges(t.Context()).Position(changes.GetPosition()).Collections(append(collections, session.CollectionKey)).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 

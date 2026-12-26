@@ -73,9 +73,6 @@ type Media struct {
 	// Mime-type key of the media
 	MimeType string `bson:"mimeType"`
 
-	// The rotation of the image from its original. Found from the exif data
-	Rotate string
-
 	// Location of the media, if available. This is a slice of two floats, representing the coordinates of the media.
 	Location [2]float64 `bson:"location"`
 

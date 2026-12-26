@@ -8,8 +8,13 @@ import (
 
 	api "github.com/ethanrous/weblens/api"
 	auth_model "github.com/ethanrous/weblens/models/auth"
+	cover_model "github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/featureflags"
 	"github.com/ethanrous/weblens/models/history"
+	media_model "github.com/ethanrous/weblens/models/media"
+	share_model "github.com/ethanrous/weblens/models/share"
+	tag_model "github.com/ethanrous/weblens/models/tag"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
@@ -29,6 +34,11 @@ var backupCollections = []backupCollection{
 	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
 	newBackupCollection[tower_model.Instance](tower_model.TowerCollectionKey),
 	newBackupCollection[history.FileAction](history.FileHistoryCollectionKey),
+	newBackupCollection[share_model.FileShare](share_model.ShareCollectionKey),
+	newBackupCollection[tag_model.Tag](tag_model.TagCollectionKey),
+	newBackupCollection[cover_model.Photo](cover_model.CoverPhotoCollectionKey),
+	newBackupCollection[media_model.Media](media_model.MediaCollectionKey),
+	newBackupCollection[featureflags.Bundle](featureflags.FeatureFlagCollectionKey),
 }
 
 type backupCollection struct {
