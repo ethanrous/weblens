@@ -34,7 +34,6 @@ func CanUserAccessFileByID(ctx context_service.RequestContext, fileID string, pe
 
 	files := []*file_model.WeblensFileImpl{file}
 
-	// TODO: bypass source file checks if zip owner is accessor
 	if file_model.ZipsDirPath.IsParentOf(file.GetPortablePath()) {
 		zip, err := takeout_model.GetZip(ctx, file.ID())
 		if err != nil {
@@ -44,11 +43,10 @@ func CanUserAccessFileByID(ctx context_service.RequestContext, fileID string, pe
 		files = make([]*file_model.WeblensFileImpl, 0, len(zip.SourceFileIDs))
 
 		for _, zippedID := range zip.SourceFileIDs {
+			// If a file of the zip is gone, nobody can prove that they may see it. Another file can be at its path.
 			zipSourceFile, srcErr := ctx.FileService.GetFileByID(ctx, zippedID)
-			if srcErr != nil && wlerrors.Is(srcErr, file_model.ErrFileNotFound) {
-				// FIXME: potentially dangerous. If a zip contains a file that is shared, and another that gets deleted,
-				// the user who is shared into the other file could then access the deleted file, since we skip the check here.
-				continue
+			if wlerrors.Is(srcErr, file_model.ErrFileNotFound) || srcErr == nil && zipSourceFile.ID() != zippedID {
+				return nil, wlerrors.WrapStatus(http.StatusNotFound, wlerrors.Errorf("file [%s] of the zip does not exist any more", zippedID))
 			} else if srcErr != nil {
 				return nil, wlerrors.WrapStatus(http.StatusInternalServerError, wlerrors.Wrapf(srcErr, "failed to get file object for %s", zippedID))
 			}

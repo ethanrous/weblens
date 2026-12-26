@@ -181,6 +181,17 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	_, err = zipReader.Open("zip-cascade-folder/unloaded/c.txt")
 	assert.NoError(t, err, "the zip must contain files that were not loaded before the request")
 
+	// A zip with a file that is gone is refused, and a new request gets a new zip
+	require.NoError(t, coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, source))
+
+	_, resp, err = zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	takeoutID, _ = coreSetup.ctx.TaskService.GetTask(runTakeout(task.TaskSuccess)).GetResults()["takeoutID"].(string)
+	_, _, err = zipperClient.FilesAPI.DownloadFile(t.Context(), takeoutID).ShareID(shareID).Execute()
+	require.NoError(t, err)
+
 	// Revoke download permission; view remains so the user can still see the share.
 	_, _, err = adminClient.ShareAPI.UpdateShareAccessorPermissions(t.Context(), shareID, "zipper").Request(openapi.PermissionsParams{
 		CanView: openapi.PtrBool(true), CanDownload: openapi.PtrBool(false),
@@ -192,4 +203,15 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode,
 		"after download perm is revoked, cached zip download must be rejected by source-file cascade")
+
+	// Nobody gets the zip of a folder that is gone
+	zippedFolder, err := coreSetup.ctx.FileService.GetFileByID(coreSetup.ctx, folder.GetId())
+	require.NoError(t, err)
+	require.NoError(t, coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, zippedFolder))
+
+	for _, client := range []*openapi.APIClient{getAPIClientFromConfig(coreSetup.cnf, ""), zipperClient, adminClient} {
+		_, resp, err = client.FilesAPI.DownloadFile(t.Context(), takeoutID).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	}
 }

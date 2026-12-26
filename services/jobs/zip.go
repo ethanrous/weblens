@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -48,6 +47,8 @@ func CreateZip(tsk *task.Task) {
 
 	filesInfoMap := map[string]os.FileInfo{}
 	topLevelFileIDs := []string{}
+	fileIDs := []string{}
+	contents := []string{}
 
 	slices_mod.Map(
 		zipMeta.Files,
@@ -67,6 +68,9 @@ func CreateZip(tsk *task.Task) {
 
 					filesInfoMap[fAbs] = stat
 
+					fileIDs = append(fileIDs, f.ID())
+					contents = append(contents, fmt.Sprintln(fAbs, f.ID(), stat.Size(), stat.ModTime().UnixNano()))
+
 					return nil
 				},
 			)
@@ -74,18 +78,12 @@ func CreateZip(tsk *task.Task) {
 	)
 
 	slices.Sort(topLevelFileIDs)
+	slices.Sort(contents)
 
 	selectionHash := cryptography.HashString(strings.Join(topLevelFileIDs, ""))
 
-	var contents strings.Builder
-
-	for _, path := range slices.Sorted(maps.Keys(filesInfoMap)) {
-		stat := filesInfoMap[path]
-		fmt.Fprintln(&contents, path, stat.Size(), stat.ModTime().UnixNano())
-	}
-
-	// The second hash covers the path, size and modified time of every file, so changed content gets a new zip.
-	zipName := selectionHash + cryptography.HashString(contents.String()) + ".weblens.zip"
+	// The second hash covers the path, ID, size and modified time of every file, so changed content gets a new zip.
+	zipName := selectionHash + cryptography.HashString(strings.Join(contents, "")) + ".weblens.zip"
 
 	filename := zipName
 	if len(zipMeta.Files) == 1 {
@@ -206,7 +204,7 @@ func CreateZip(tsk *task.Task) {
 		ctx.Log().Error().Stack().Err(err).Msg("Failed to delete older zips")
 	}
 
-	tsk.ReqNoErr(takeout_model.SaveZip(ctx, takeout_model.NewZip(topLevelFileIDs, zipFile.ID())))
+	tsk.ReqNoErr(takeout_model.SaveZip(ctx, takeout_model.NewZip(fileIDs, zipFile.ID())))
 
 	tsk.ClearOnResult()
 
