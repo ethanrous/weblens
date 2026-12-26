@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,7 +23,7 @@ import (
 )
 
 // ErrChunkNotFound is returned when a requested video chunk does not exist.
-var ErrChunkNotFound = wlerrors.New("chunk not found")
+var ErrChunkNotFound = wlerrors.Statusf(http.StatusNotFound, "chunk not found")
 
 // VideoStreamer manages the transcoding and streaming of video files in HLS format.
 type VideoStreamer struct {
@@ -66,6 +69,10 @@ func (vs *VideoStreamer) GetEncodeDir() wlfs.Filepath {
 func (vs *VideoStreamer) GetChunk(chunkName string) (*os.File, error) {
 	chunkPath := vs.GetEncodeDir().Child(chunkName, false)
 	if _, err := os.Stat(chunkPath.ToAbsolute()); err != nil {
+		if vs.isUnknownChunk(chunkName) {
+			return nil, ErrChunkNotFound
+		}
+
 		vs.Encode(vs.file)
 
 		for vs.IsTranscoding() {
@@ -155,6 +162,15 @@ func (vs *VideoStreamer) Err() error {
 // IsTranscoding checks if the video is currently being transcoded.
 func (vs *VideoStreamer) IsTranscoding() bool {
 	return vs.encodingBegun.Load()
+}
+
+// isUnknownChunk reports whether the playlist is complete and does not list the chunk.
+func (vs *VideoStreamer) isUnknownChunk(chunkName string) bool {
+	listFile, _ := os.ReadFile(vs.GetEncodeDir().Child("list.m3u8", false).ToAbsolute())
+	lines := strings.Split(string(listFile), "\n")
+	isListed := slices.Contains(lines, chunkName) && !strings.HasPrefix(chunkName, "#")
+
+	return !isListed && slices.Contains(lines, "#EXT-X-ENDLIST")
 }
 
 func (vs *VideoStreamer) probeSourceBitrate(f *file_model.WeblensFileImpl) (videoBitrate int64, audioBitrate int64, err error) {

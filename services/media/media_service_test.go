@@ -248,6 +248,9 @@ func TestImportMediaFromFile_VideoWithoutDuration(t *testing.T) {
 	require.Eventually(t, func() bool { return !streamer.IsTranscoding() }, 10*time.Second, 10*time.Millisecond)
 	require.NoError(t, streamer.Err())
 
+	_, err = streamer.GetChunk("unknown.ts")
+	require.ErrorIs(t, err, media_model.ErrChunkNotFound)
+
 	// Clients see the error for a video that cannot be read
 	require.NoError(t, os.WriteFile(f.GetPortablePath().ToAbsolute(), []byte("not a video"), 0644))
 	streamer.Encode(f)
