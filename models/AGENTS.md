@@ -16,3 +16,4 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - `usermodel.SaveUser` inserts a new user and hashes the password. Change an existing user with the `Update...` methods.
 - The usernames `PUBLIC`, `UNKNOWN` and `WEBLENS` stand for requesters without an account. `usermodel.ValidateUser` refuses them for new users.
 - `models/filetree` is commented out. The file tree is in `models/file` and `services/file`.
+- Ask for a permission of a share with `HasPermission`, not with the fields of `Permissions`: edit includes download.
