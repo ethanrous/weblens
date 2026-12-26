@@ -116,10 +116,13 @@ async function getOrCreateShare() {
 }
 
 function permissionCell(username: string, permission: keyof PermissionsParams, disabled?: boolean): TableColumn {
+    const permissions = share.value?.permissions[username]
+
     return {
         tableType: TableType.Checkbox,
-        checked: share.value?.permissions[username]?.[permission] ?? false,
-        disabled,
+        checked: permissions?.[permission] ?? false,
+        // Edit includes download.
+        disabled: disabled || (permission === 'canDownload' && permissions?.canEdit),
         onchanged: (checked: boolean) =>
             queueChange(async () =>
                 share.value?.updateAccessorPerms(username, {

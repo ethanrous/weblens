@@ -1,4 +1,3 @@
-
 package share_test
 
 import (
@@ -132,6 +131,7 @@ func TestPermissionsHasPermission(t *testing.T) {
 		{"default has download", share.NewPermissions(), share.SharePermissionDownload, true},
 		{"default no edit", share.NewPermissions(), share.SharePermissionEdit, false},
 		{"default no delete", share.NewPermissions(), share.SharePermissionDelete, false},
+		{"edit includes download", &share.Permissions{CanEdit: true}, share.SharePermissionDownload, true},
 		{"full has view", share.NewFullPermissions(), share.SharePermissionView, true},
 		{"full has download", share.NewFullPermissions(), share.SharePermissionDownload, true},
 		{"full has edit", share.NewFullPermissions(), share.SharePermissionEdit, true},
