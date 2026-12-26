@@ -159,9 +159,9 @@ func GetShareByFileID(ctx context.Context, fileID string) (*FileShare, error) {
 	return &share, nil
 }
 
-// GetSharesOfFiles retrieves the shares of the given files.
-func GetSharesOfFiles(ctx context.Context, fileIDs []string) ([]FileShare, error) {
-	return findShares(ctx, bson.M{"fileID": bson.M{"$in": fileIDs}})
+// GetSharesOfFiles retrieves the shares that a user made of the given files.
+func GetSharesOfFiles(ctx context.Context, owner string, fileIDs []string) ([]FileShare, error) {
+	return findShares(ctx, bson.M{"owner": owner, "fileID": bson.M{"$in": fileIDs}})
 }
 
 // SetFile makes the share belong to another file.

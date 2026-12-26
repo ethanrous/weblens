@@ -367,41 +367,42 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 
 	actions := make([]history.FileAction, 0)
 	restoredFiles := make([]*file_model.WeblensFileImpl, 0)
+	restoredIDs := make(map[string]string)
 
-	// Actions created during a transaction automatically get an event ID and timestamp, so we don't need to set those manually here
-	err := db.WithTransaction(ctx, func(ctx context.Context) error {
-		restoredIDs := make(map[string]string)
+	// All actions of a restore have the same event
+	ctx = history.WithFileEvent(ctx)
 
-		for len(queue) > 0 {
-			current := queue[0]
-			queue = queue[1:]
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
 
-			pastFile, err := journal.GetPastFileByID(ctx, current.fileID, restoreTime)
-			if err != nil {
-				return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", current.fileID, restoreTime)
-			}
-
-			restoredFile, restoreAction, err := fs.restoreFile(ctx, pastFile, current.parent)
-			if err != nil {
-				return err
-			}
-
-			actions = append(actions, restoreAction)
-			restoredFiles = append(restoredFiles, restoredFile)
-			restoredIDs[current.fileID] = restoredFile.ID()
-
-			// Enqueue children for restoration
-			for _, child := range pastFile.GetChildren() {
-				queue = append(queue, restorePair{parent: restoredFile, fileID: child.ID()})
-			}
+		pastFile, err := journal.GetPastFileByID(ctx, current.fileID, restoreTime)
+		if err != nil {
+			return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", current.fileID, restoreTime)
 		}
 
+		restoredFile, restoreAction, err := fs.restoreFile(ctx, pastFile, current.parent)
+		if err != nil {
+			return err
+		}
+
+		actions = append(actions, restoreAction)
+		restoredFiles = append(restoredFiles, restoredFile)
+		restoredIDs[pastFile.ID()] = restoredFile.ID()
+
+		// Enqueue children for restoration
+		for _, child := range pastFile.GetChildren() {
+			queue = append(queue, restorePair{parent: restoredFile, fileID: child.ID()})
+		}
+	}
+
+	err := db.WithTransaction(ctx, func(ctx context.Context) error {
 		err := history.SaveActions(ctx, actions)
 		if err != nil {
 			return wlerrors.Wrap(err, "failed to save restore actions")
 		}
 
-		return fs.moveShares(ctx, restoredIDs)
+		return fs.moveShares(ctx, restoredIDs, newParent)
 	})
 	if err != nil {
 		return err
@@ -1101,10 +1102,14 @@ func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service
 	return nil
 }
 
-// restoreFile recreates a past file or folder in parent under a free name. Content is hard-linked from the RESTORE tree (or live USERS tree).
-// moveShares moves the shares of past files to their restored files. A past file that is still in use outside of the trash keeps its share.
-func (fs *ServiceImpl) moveShares(ctx context.Context, restoredIDs map[string]string) error {
-	shares, err := share_model.GetSharesOfFiles(ctx, slices.Collect(maps.Keys(restoredIDs)))
+// moveShares moves the shares of past files to the files restored into the folder, if the owner of the share owns the folder. A past file that is still in use outside of the trash keeps its share.
+func (fs *ServiceImpl) moveShares(ctx context.Context, restoredIDs map[string]string, folder *file_model.WeblensFileImpl) error {
+	owner, err := file_model.GetFileOwnerName(ctx, folder)
+	if err != nil {
+		return err
+	}
+
+	shares, err := share_model.GetSharesOfFiles(ctx, owner, slices.Collect(maps.Keys(restoredIDs)))
 	if err != nil {
 		return err
 	}
@@ -1126,6 +1131,7 @@ func (fs *ServiceImpl) moveShares(ctx context.Context, restoredIDs map[string]st
 	return nil
 }
 
+// restoreFile recreates a past file or folder in parent under a free name. Content is hard-linked from the RESTORE tree (or live USERS tree).
 func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl) (restored *file_model.WeblensFileImpl, action history.FileAction, err error) {
 	create := mkdir
 
