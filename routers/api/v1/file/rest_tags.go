@@ -9,7 +9,6 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	share_model "github.com/ethanrous/weblens/models/share"
 	tag_model "github.com/ethanrous/weblens/models/tag"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/services/auth"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
@@ -81,14 +80,7 @@ func GetUserTags(ctx context_service.RequestContext) {
 //	@Failure	409
 //	@Failure	500
 //	@Router		/tags [post]
-func CreateTag(ctx context_service.RequestContext) {
-	params, err := netwrk.ReadRequestBody[createTagParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
-		return
-	}
-
+func CreateTag(ctx context_service.RequestContext, params createTagParams) {
 	if strings.TrimSpace(params.Name) == "" {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("tag name is required"))
 
@@ -172,16 +164,9 @@ func GetTag(ctx context_service.RequestContext) {
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tags/{tagID} [patch]
-func UpdateTag(ctx context_service.RequestContext) {
+func UpdateTag(ctx context_service.RequestContext, params updateTagParams) {
 	tag, err := getTagFromPath(ctx)
 	if err != nil {
-		return
-	}
-
-	params, err := netwrk.ReadRequestBody[updateTagParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
 		return
 	}
 
@@ -263,16 +248,9 @@ func DeleteTag(ctx context_service.RequestContext) {
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tags/{tagID}/files [post]
-func AddFilesToTag(ctx context_service.RequestContext) {
+func AddFilesToTag(ctx context_service.RequestContext, params fileIDsParams) {
 	tag, err := getTagFromPath(ctx)
 	if err != nil {
-		return
-	}
-
-	params, err := netwrk.ReadRequestBody[fileIDsParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
 		return
 	}
 
@@ -318,16 +296,9 @@ func AddFilesToTag(ctx context_service.RequestContext) {
 //	@Failure	404
 //	@Failure	500
 //	@Router		/tags/{tagID}/files [delete]
-func RemoveFilesFromTag(ctx context_service.RequestContext) {
+func RemoveFilesFromTag(ctx context_service.RequestContext, params fileIDsParams) {
 	tag, err := getTagFromPath(ctx)
 	if err != nil {
-		return
-	}
-
-	params, err := netwrk.ReadRequestBody[fileIDsParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
 		return
 	}
 

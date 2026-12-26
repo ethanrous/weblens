@@ -56,6 +56,9 @@
                     "200": {
                         "description": "OK"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     },
@@ -459,6 +462,9 @@
                     "200": {
                         "description": "OK"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "403": {
                         "description": "Forbidden"
                     },
@@ -743,6 +749,9 @@
                 "responses": {
                     "200": {
                         "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     }
                 }
             }
@@ -788,6 +797,9 @@
                         "schema": {
                             "$ref": "#/definitions/FileInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "409": {
                         "description": "The name is already taken",
@@ -1115,6 +1127,9 @@
                         "schema": {
                             "$ref": "#/definitions/TokenInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "403": {
                         "description": "Forbidden"
@@ -1767,6 +1782,9 @@
                             "$ref": "#/definitions/ShareInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "409": {
                         "description": "Conflict"
                     }
@@ -1865,6 +1883,9 @@
                             "$ref": "#/definitions/ShareInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "409": {
                         "description": "Conflict"
                     }
@@ -1905,6 +1926,9 @@
                         "schema": {
                             "$ref": "#/definitions/ShareInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "404": {
                         "description": "Not Found"
@@ -1990,6 +2014,9 @@
                         "schema": {
                             "$ref": "#/definitions/ShareInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "404": {
                         "description": "Not Found"
@@ -2700,6 +2727,9 @@
                             "$ref": "#/definitions/TowerInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "403": {
                         "description": "Setup is only allowed from a private network",
                         "schema": {
@@ -2986,6 +3016,9 @@
                             "$ref": "#/definitions/NewUploadInfo"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     },
@@ -3235,6 +3268,9 @@
                     "201": {
                         "description": "Created"
                     },
+                    "400": {
+                        "description": "Bad Request"
+                    },
                     "401": {
                         "description": "Unauthorized"
                     }
@@ -3268,6 +3304,9 @@
                         "schema": {
                             "$ref": "#/definitions/UserInfo"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "401": {
                         "description": "Unauthorized"

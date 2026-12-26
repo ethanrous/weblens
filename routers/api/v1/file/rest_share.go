@@ -6,7 +6,6 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	share_model "github.com/ethanrous/weblens/models/share"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/auth"
@@ -24,14 +23,10 @@ import (
 //	@Produce	json
 //	@Param		request	body		wlstructs.FileShareParams	true	"New File Share Params"
 //	@Success	200		{object}	wlstructs.ShareInfo			"New File Share"
+//	@Failure	400
 //	@Failure	409
 //	@Router		/share/file [post]
-func CreateFileShare(ctx ctxservice.RequestContext) {
-	shareParams, err := netwrk.ReadRequestBody[wlstructs.FileShareParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func CreateFileShare(ctx ctxservice.RequestContext, shareParams wlstructs.FileShareParams) {
 	file, err := ctx.FileService.GetFileByID(ctx, shareParams.FileID)
 	if err != nil {
 		ctx.Error(http.StatusNotFound, err)
@@ -107,16 +102,10 @@ func CreateFileShare(ctx ctxservice.RequestContext) {
 //	@Param		shareID	path		string						true	"Share ID"
 //	@Param		request	body		wlstructs.FileShareParams	true	"Updated File Share Params"
 //	@Success	200		{object}	wlstructs.ShareInfo			"Updated File Share"
+//	@Failure	400
 //	@Failure	409
 //	@Router		/share/{shareID} [patch]
-func UpdateFileShare(ctx ctxservice.RequestContext) {
-	shareParams, err := netwrk.ReadRequestBody[wlstructs.FileShareParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
+func UpdateFileShare(ctx ctxservice.RequestContext, shareParams wlstructs.FileShareParams) {
 	shareID := share_model.IDFromString(ctx.Path("shareID"))
 
 	share, err := share_model.GetShareByID(ctx, shareID)
@@ -217,9 +206,10 @@ func GetFileShare(ctx ctxservice.RequestContext) {
 //	@Param		shareID	path		string					true	"Share ID"
 //	@Param		request	body		wlstructs.AddUserParams	true	"Share Accessors"
 //	@Success	200		{object}	wlstructs.ShareInfo
+//	@Failure	400
 //	@Failure	404
 //	@Router		/share/{shareID}/accessors [post]
-func AddUserToShare(ctx ctxservice.RequestContext) {
+func AddUserToShare(ctx ctxservice.RequestContext, addUserBody wlstructs.AddUserParams) {
 	shareID := share_model.IDFromString(ctx.Path("shareID"))
 
 	share, err := share_model.GetShareByID(ctx, shareID)
@@ -231,13 +221,6 @@ func AddUserToShare(ctx ctxservice.RequestContext) {
 
 	if !auth.CanUserModifyShare(ctx.Requester, *share) {
 		ctx.Error(http.StatusForbidden, wlerrors.New("not authorized to modify this share"))
-
-		return
-	}
-
-	addUserBody, err := netwrk.ReadRequestBody[wlstructs.AddUserParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
@@ -344,9 +327,10 @@ func RemoveUserFromShare(ctx ctxservice.RequestContext) {
 //	@Param		username	path		string						true	"Username"
 //	@Param		request		body		wlstructs.PermissionsParams	true	"Share Permissions Params"
 //	@Success	200			{object}	wlstructs.ShareInfo
+//	@Failure	400
 //	@Failure	404
 //	@Router		/share/{shareID}/accessors/{username} [patch]
-func SetShareAccessors(ctx ctxservice.RequestContext) {
+func SetShareAccessors(ctx ctxservice.RequestContext, permissionsBody wlstructs.PermissionsParams) {
 	shareID := share_model.IDFromString(ctx.Path("shareID"))
 
 	share, err := share_model.GetShareByID(ctx, shareID)
@@ -358,13 +342,6 @@ func SetShareAccessors(ctx ctxservice.RequestContext) {
 
 	if !auth.CanUserModifyShare(ctx.Requester, *share) {
 		ctx.Error(http.StatusForbidden, wlerrors.New("not authorized to modify this share"))
-
-		return
-	}
-
-	permissionsBody, err := netwrk.ReadRequestBody[wlstructs.PermissionsParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}

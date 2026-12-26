@@ -56,6 +56,7 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | The new token |  -  |
+|**400** | Bad Request |  -  |
 |**403** | Forbidden |  -  |
 |**500** | Internal Server Error |  -  |
 

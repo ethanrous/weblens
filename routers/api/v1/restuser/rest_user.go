@@ -5,7 +5,6 @@ import (
 
 	session_model "github.com/ethanrous/weblens/models/session"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	access_service "github.com/ethanrous/weblens/services/auth"
@@ -25,14 +24,10 @@ import (
 //	@Produce	json
 //	@Param		newUserParams	body	wlstructs.NewUserParams	true	"New user params"
 //	@Success	201
+//	@Failure	400
 //	@Failure	401
 //	@Router		/users [post]
-func Create(ctx ctxservice.RequestContext) {
-	userParams, err := netwrk.ReadRequestBody[wlstructs.NewUserParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func Create(ctx ctxservice.RequestContext, userParams wlstructs.NewUserParams) {
 	newUser := &user_model.User{
 		Username:    userParams.Username,
 		Password:    userParams.Password,
@@ -47,7 +42,7 @@ func Create(ctx ctxservice.RequestContext) {
 		return
 	}
 
-	err = ctx.GetFileService().CreateUserHome(ctx, newUser)
+	err := ctx.GetFileService().CreateUserHome(ctx, newUser)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -73,16 +68,10 @@ func Create(ctx ctxservice.RequestContext) {
 //	@Produce	json
 //	@Param		loginParams	body		wlstructs.LoginParams	true	"Login params"
 //	@Success	200			{object}	wlstructs.UserInfo		"Logged-in users info"
+//	@Failure	400
 //	@Failure	401
 //	@Router		/users/auth [post]
-func Login(ctx ctxservice.RequestContext) {
-	userCredentials, err := netwrk.ReadRequestBody[wlstructs.LoginParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
-		return
-	}
-
+func Login(ctx ctxservice.RequestContext, userCredentials wlstructs.LoginParams) {
 	u, err := user_model.GetUserByUsername(ctx, userCredentials.Username)
 	if err != nil {
 		ctx.Error(http.StatusNotFound, err)
@@ -244,7 +233,7 @@ func GetMe(ctx ctxservice.RequestContext) {
 //	@Failure	403
 //	@Failure	404
 //	@Router		/users/{username}/password [patch]
-func UpdatePassword(ctx ctxservice.RequestContext) {
+func UpdatePassword(ctx ctxservice.RequestContext, updateParams wlstructs.PasswordUpdateParams) {
 	updateUsername := ctx.Path("username")
 
 	userToUpdate, err := user_model.GetUserByUsername(ctx, updateUsername)
@@ -256,13 +245,6 @@ func UpdatePassword(ctx ctxservice.RequestContext) {
 
 	if userToUpdate.Username != ctx.Requester.Username && !ctx.Requester.IsOwner() {
 		ctx.Status(http.StatusForbidden)
-
-		return
-	}
-
-	updateParams, err := netwrk.ReadRequestBody[wlstructs.PasswordUpdateParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
 
 		return
 	}

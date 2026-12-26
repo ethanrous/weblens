@@ -20,7 +20,6 @@ import (
 	share_model "github.com/ethanrous/weblens/models/share"
 	tag_model "github.com/ethanrous/weblens/models/tag"
 	"github.com/ethanrous/weblens/models/task"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/option"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/websocket"
@@ -339,14 +338,10 @@ func GetFolderHistory(ctx context_service.RequestContext) {
 //	@Param		request	body		wlstructs.CreateFolderBody	true	"New folder body"
 //	@Param		shareID	query		string						false	"Share ID"
 //	@Success	200		{object}	wlstructs.FileInfo			"File Info"
+//	@Failure	400
 //	@Failure	409		{object}	wlstructs.WeblensErrorInfo	"The name is already taken"
 //	@Router		/folder [post]
-func CreateFolder(ctx context_service.RequestContext) {
-	body, err := netwrk.ReadRequestBody[wlstructs.CreateFolderBody](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func CreateFolder(ctx context_service.RequestContext, body wlstructs.CreateFolderBody) {
 	if body.NewFolderName == "" {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("Missing body parameter 'newFolderName'"))
 
@@ -657,12 +652,7 @@ func GetSharedFiles(ctx context_service.RequestContext) {
 //	@Failure		404
 //	@Failure		500
 //	@Router			/takeout [post]
-func CreateTakeout(ctx context_service.RequestContext) {
-	takeoutRequest, err := netwrk.ReadRequestBody[wlstructs.FilesListParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func CreateTakeout(ctx context_service.RequestContext, takeoutRequest wlstructs.FilesListParams) {
 	if len(takeoutRequest.FileIDs) == 0 {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("Cannot takeout 0 files"))
 
@@ -877,14 +867,7 @@ func AutocompletePath(ctx context_service.RequestContext) {
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files/restore [post]
-func RestoreFiles(ctx context_service.RequestContext) {
-	body, err := netwrk.ReadRequestBody[wlstructs.RestoreFilesParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.New("Failed to read request body"))
-
-		return
-	}
-
+func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFilesParams) {
 	if body.Timestamp == 0 {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("Missing body parameter 'timestamp'"))
 
@@ -900,7 +883,7 @@ func RestoreFiles(ctx context_service.RequestContext) {
 	restoreTime := time.UnixMilli(body.Timestamp)
 
 	for _, fileID := range body.FileIDs {
-		if _, err = auth.CanUserAccessPastFileByID(ctx, fileID, restoreTime); err != nil {
+		if _, err := auth.CanUserAccessPastFileByID(ctx, fileID, restoreTime); err != nil {
 			ctx.Error(http.StatusInternalServerError, err)
 
 			return
@@ -909,7 +892,10 @@ func RestoreFiles(ctx context_service.RequestContext) {
 
 	// Resolve destination parent folder. If newParentID is provided and the folder
 	// still exists, use it; otherwise fall back to the user's home directory.
-	var newParent *file_model.WeblensFileImpl
+	var (
+		newParent *file_model.WeblensFileImpl
+		err       error
+	)
 
 	if body.NewParentID != "" {
 		newParent, err = auth.RequireFileAccessOne(ctx, body.NewParentID, share_model.SharePermissionEdit)
@@ -955,12 +941,13 @@ func RestoreFiles(ctx context_service.RequestContext) {
 //	@Param		shareID	query	string						false	"Share ID"
 //	@Param		request	body	wlstructs.UpdateFileParams	true	"Update file request body"
 //	@Success	200
+//	@Failure	400
 //	@Failure	403
 //	@Failure	404
 //	@Failure	409	{object}	wlstructs.WeblensErrorInfo	"The name is already taken"
 //	@Failure	500
 //	@Router		/files/{fileID} [patch]
-func UpdateFile(ctx context_service.RequestContext) {
+func UpdateFile(ctx context_service.RequestContext, updateInfo wlstructs.UpdateFileParams) {
 	file := ctx.File
 
 	if file_model.IsFileInTrash(file) {
@@ -969,14 +956,7 @@ func UpdateFile(ctx context_service.RequestContext) {
 		return
 	}
 
-	updateInfo, err := netwrk.ReadRequestBody[wlstructs.UpdateFileParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.New("Failed to read request body"))
-
-		return
-	}
-
-	err = ctx.FileService.RenameFile(ctx, file, updateInfo.NewName)
+	err := ctx.FileService.RenameFile(ctx, file, updateInfo.NewName)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -1003,12 +983,7 @@ func UpdateFile(ctx context_service.RequestContext) {
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files [patch]
-func MoveFiles(ctx context_service.RequestContext) {
-	filesData, err := netwrk.ReadRequestBody[wlstructs.MoveFilesParams](ctx.Req)
-	if err != nil {
-		return
-	}
-
+func MoveFiles(ctx context_service.RequestContext, filesData wlstructs.MoveFilesParams) {
 	newParent, err := auth.RequireFileAccessOne(ctx, filesData.NewParentID, share_model.SharePermissionEdit)
 	if err != nil {
 		return
@@ -1083,19 +1058,13 @@ func MoveFiles(ctx context_service.RequestContext) {
 //	@Param		ignoreTrash		query	boolean						false	"Delete files even if they are not in the trash"
 //	@Param		preserveFolder	query	boolean						false	"Preserve parent folder if it is empty after deletion"
 //	@Success	200
+//	@Failure	400
 //	@Failure	401
 //	@Failure	403
 //	@Failure	404
 //	@Failure	500
 //	@Router		/files [delete]
-func DeleteFiles(ctx context_service.RequestContext) {
-	params, err := netwrk.ReadRequestBody[wlstructs.FilesListParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
+func DeleteFiles(ctx context_service.RequestContext, params wlstructs.FilesListParams) {
 	if len(params.FileIDs) == 0 {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("No file ids provided"))
 
@@ -1164,18 +1133,12 @@ const uploadIdleTimeout = time.Minute
 //	@Param		request	body		wlstructs.NewUploadParams	true	"New upload request body"
 //	@Param		shareID	query		string						false	"Share ID"
 //	@Success	201		{object}	wlstructs.NewUploadInfo		"Upload Info"
+//	@Failure	400
 //	@Failure	401
 //	@Failure	404
 //	@Failure	500
 //	@Router		/upload [post]
-func NewUploadTask(ctx context_service.RequestContext) {
-	upInfo, err := netwrk.ReadRequestBody[wlstructs.NewUploadParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
+func NewUploadTask(ctx context_service.RequestContext, upInfo wlstructs.NewUploadParams) {
 	if _, err := auth.RequireFileAccessOne(ctx, upInfo.RootFolderID, share_model.SharePermissionEdit); err != nil {
 		return
 	}
@@ -1239,16 +1202,9 @@ func requireUpload(ctx context_service.RequestContext) (*task.Task, error) {
 //	@Failure	409
 //	@Failure	500
 //	@Router		/upload/{uploadID} [post]
-func NewFileUpload(ctx context_service.RequestContext) {
+func NewFileUpload(ctx context_service.RequestContext, params wlstructs.NewFilesParams) {
 	uTask, err := requireUpload(ctx)
 	if err != nil {
-		return
-	}
-
-	params, err := netwrk.ReadRequestBody[wlstructs.NewFilesParams](ctx.Req)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
 		return
 	}
 
