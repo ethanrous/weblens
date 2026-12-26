@@ -90,8 +90,8 @@ full_tag="ghcr.io/ethanrous/weblens:${docker_tag}"
 echo "Using tag: $full_tag"
 
 base_version=$(git rev-parse --short HEAD)
-dirty_version=$(git diff | shasum -a 256)
-WEBLENS_BUILD_VERSION="${base_version}-devel-${dirty_version:0:7}"
+dirty_version=$(git diff HEAD | shasum -a 256)
+WEBLENS_BUILD_VERSION=${WEBLENS_BUILD_VERSION:-"${base_version}-devel-${dirty_version:0:7}"}
 export WEBLENS_BUILD_VERSION
 
 echo "Weblens build version: $WEBLENS_BUILD_VERSION"
