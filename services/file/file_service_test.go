@@ -14,9 +14,11 @@ import (
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
+	share_model "github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/task"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -1966,12 +1968,17 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
 		require.NoError(t, err)
 
+		trash, err := userHome.GetChild(file_model.UserTrashDirName)
+		require.NoError(t, err)
+
 		for name, test := range map[string]struct {
 			past    [][]byte
 			deleted bool
+			trashed bool
 			want    string
 		}{
 			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, want: "original"},
+			"trashed.txt":       {past: [][]byte{[]byte("original")}, trashed: true, want: "original"},
 			"deleted-empty.txt": {deleted: true, want: ""},
 			"filled-empty.txt":  {want: "new content"},
 		} {
@@ -1988,12 +1995,20 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 			fileID := file.ID()
 			restoreTime := time.Now()
 
+			share, err := share_model.NewFileShare(ctx, fileID, &usermodel.User{Username: "testuser"}, nil, false, false, false)
+			require.NoError(t, err)
+			require.NoError(t, share_model.SaveFileShare(ctx, share))
+
 			time.Sleep(10 * time.Millisecond)
 
-			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
 			if test.deleted {
 				require.NoError(t, fs.DeleteFiles(ctx, file))
+			} else if test.trashed {
+				require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, trash))
+			}
 
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
+			if test.deleted || test.trashed {
 				_ = createTestFile(t, ctx, fs, userHome, name, []byte("new content"))
 			} else {
 				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content"), 0o600))
@@ -2009,6 +2024,16 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 			content, err := os.ReadFile(restored.GetPortablePath().ToAbsolute())
 			require.NoError(t, err)
 			assert.Equal(t, test.want, string(content))
+
+			// The share moves to the restored file, unless the original is still in use
+			sharedFile := restored
+			if !test.deleted && !test.trashed {
+				sharedFile = file
+			}
+
+			share, err = share_model.GetShareByID(ctx, share.ShareID)
+			require.NoError(t, err)
+			assert.Equal(t, sharedFile.ID(), share.FileID)
 		}
 
 		// The history shows a restored empty file, which can be restored again

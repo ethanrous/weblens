@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
+	share_model "github.com/ethanrous/weblens/models/share"
 	takeout_model "github.com/ethanrous/weblens/models/takeout"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -368,6 +370,8 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 
 	// Actions created during a transaction automatically get an event ID and timestamp, so we don't need to set those manually here
 	err := db.WithTransaction(ctx, func(ctx context.Context) error {
+		restoredIDs := make(map[string]string)
+
 		for len(queue) > 0 {
 			current := queue[0]
 			queue = queue[1:]
@@ -384,6 +388,7 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 
 			actions = append(actions, restoreAction)
 			restoredFiles = append(restoredFiles, restoredFile)
+			restoredIDs[current.fileID] = restoredFile.ID()
 
 			// Enqueue children for restoration
 			for _, child := range pastFile.GetChildren() {
@@ -396,7 +401,7 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 			return wlerrors.Wrap(err, "failed to save restore actions")
 		}
 
-		return nil
+		return fs.moveShares(ctx, restoredIDs)
 	})
 	if err != nil {
 		return err
@@ -1097,6 +1102,30 @@ func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service
 }
 
 // restoreFile recreates a past file or folder in parent under a free name. Content is hard-linked from the RESTORE tree (or live USERS tree).
+// moveShares moves the shares of past files to their restored files. A past file that is still in use outside of the trash keeps its share.
+func (fs *ServiceImpl) moveShares(ctx context.Context, restoredIDs map[string]string) error {
+	shares, err := share_model.GetSharesOfFiles(ctx, slices.Collect(maps.Keys(restoredIDs)))
+	if err != nil {
+		return err
+	}
+
+	for _, share := range shares {
+		original, err := fs.GetFileByID(ctx, share.FileID)
+		if err == nil && original.ID() == share.FileID && !file_model.IsFileInTrash(original) {
+			continue
+		} else if err != nil && !wlerrors.Is(err, file_model.ErrFileNotFound) {
+			return err
+		}
+
+		err = share.SetFile(ctx, restoredIDs[share.FileID])
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl) (restored *file_model.WeblensFileImpl, action history.FileAction, err error) {
 	create := mkdir
 
