@@ -389,6 +389,13 @@ func dispatchEmbedTask(ctx context_service.AppContext, file *file_model.WeblensF
 }
 
 func reportSubscanStatus(tsk *task.Task) {
+	// Clients were told that the scan was canceled, so they expect no more progress.
+	if scan := tsk.GetTaskPool().CreatedInTask(); scan != nil {
+		if _, status := scan.Status(); status == task.TaskCanceled {
+			return
+		}
+	}
+
 	event := websocket.FileScanStartedEvent
 
 	if complete, exitStat := tsk.Status(); complete {
