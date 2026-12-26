@@ -19,12 +19,12 @@ func touch(filepath wlfs.Filepath, ifExists int) (f *file_model.WeblensFileImpl,
 	if os.IsExist(err) {
 		return nil, wlerrors.Wrap(file_model.ErrFileAlreadyExists, filepath.String())
 	} else if err != nil {
-		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
+		return nil, file_model.PortableError(err, filepath)
 	}
 
 	err = osf.Close()
 	if err != nil {
-		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
+		return nil, file_model.PortableError(err, filepath)
 	}
 
 	f = file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
@@ -39,7 +39,7 @@ func mkdir(filepath wlfs.Filepath) (f *file_model.WeblensFileImpl, err error) {
 			return nil, wlerrors.Wrap(file_model.ErrDirectoryAlreadyExists, filepath.String())
 		}
 
-		return nil, wlerrors.Wrap(errors.Unwrap(err), filepath.String())
+		return nil, file_model.PortableError(err, filepath)
 	}
 
 	f = file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
@@ -54,7 +54,7 @@ func exists(filepath wlfs.Filepath) bool {
 	}
 
 	if err != nil {
-		panic(err)
+		panic(file_model.PortableError(err, filepath))
 	}
 
 	return true
@@ -78,14 +78,25 @@ func rename(oldPath, newPath wlfs.Filepath) error {
 	return wlerrors.Wrapf(errors.Unwrap(os.Rename(oldPath.ToAbsolute(), newPath.ToAbsolute())), "rename %s to %s", oldPath, newPath)
 }
 
+// remove removes a file, or a folder with everything in it.
 func remove(filepath wlfs.Filepath) error {
-	return wlerrors.Wrap(errors.Unwrap(os.RemoveAll(filepath.ToAbsolute())), filepath.String())
+	return file_model.PortableError(os.RemoveAll(filepath.ToAbsolute()), filepath)
+}
+
+// link makes dest another name for the file at source.
+func link(source, dest wlfs.Filepath) error {
+	return wlerrors.Wrapf(errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute())), "link %s to %s", source, dest)
+}
+
+// removeSingle removes a file or an empty folder, if there is one. A folder that is not empty stays.
+func removeSingle(filepath wlfs.Filepath) error {
+	return file_model.PortableError(wlerrors.Ignore(os.Remove(filepath.ToAbsolute()), os.ErrNotExist, os.ErrExist), filepath)
 }
 
 func getChildFilepaths(filepath wlfs.Filepath) ([]wlfs.Filepath, error) {
 	childs, err := os.ReadDir(filepath.ToAbsolute())
 	if err != nil {
-		return nil, err
+		return nil, file_model.PortableError(err, filepath)
 	}
 
 	childPaths := make([]wlfs.Filepath, 0, len(childs))

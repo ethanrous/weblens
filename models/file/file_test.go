@@ -163,23 +163,23 @@ func TestWeblensFile_ContentOperations(t *testing.T) {
 		assert.Equal(t, []byte("test"), buf)
 	})
 
-	t.Run("AppendContent", func(t *testing.T) {
-		path := file_system.BuildFilePath(TestRoot, "append.txt")
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path: path,
-		})
+	t.Run("Errors have the portable path", func(t *testing.T) {
+		folder := file.NewWeblensFile(file.NewFileOptions{Path: file_system.BuildFilePath(TestRoot, "missing/")})
+		f := file.NewWeblensFile(file.NewFileOptions{Path: folder.GetPortablePath().Child("file.txt", false)})
+		require.NoError(t, f.SetParent(folder))
+		require.NoError(t, folder.AddChild(f))
 
-		initial := []byte("initial ")
-		_, err := f.Write(initial)
-		require.NoError(t, err)
+		_, readErr := f.Readable()
+		_, readAllErr := f.ReadAll()
+		_, writerErr := f.Writer()
+		_, writeErr := f.Write([]byte("content"))
+		_, statErr := f.LoadStat()
 
-		appendData := []byte("appended")
-		err = f.Append(appendData)
-		assert.NoError(t, err)
-
-		content, err := f.ReadAll()
-		assert.NoError(t, err)
-		assert.Equal(t, []byte("initial appended"), content)
+		for i, err := range []error{readErr, readAllErr, writerErr, writeErr, statErr, f.WriteAt([]byte("content"), 0), f.CreateSelf(), folder.RenameChild(f, "new.txt")} {
+			require.ErrorIs(t, err, os.ErrNotExist, i)
+			assert.ErrorContains(t, err, f.GetPortablePath().String(), i)
+			assert.NotContains(t, err.Error(), f.GetPortablePath().ToAbsolute(), i)
+		}
 	})
 
 	t.Run("LargeFileOperations", func(t *testing.T) {
@@ -255,7 +255,7 @@ func TestWeblensFile_ConcurrentOperations(t *testing.T) {
 
 				data := fmt.Appendf(nil, "writer_%d", id)
 
-				err := f.Append(data)
+				err := f.WriteAt(data, 0)
 				assert.NoError(t, err)
 				time.Sleep(10 * time.Millisecond)
 			}(i)
@@ -1024,60 +1024,6 @@ func TestWeblensFile_HierarchyExtended(t *testing.T) {
 
 func TestWeblensFile_Lifecycle(t *testing.T) {
 	testSetup(t)
-
-	t.Run("Remove deletes file", func(t *testing.T) {
-		path := file_system.BuildFilePath(TestRoot, "remove_file.txt")
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      path,
-			CreateNow: true,
-		})
-
-		_, err := f.Write([]byte("content"))
-		require.NoError(t, err)
-		assert.True(t, f.Exists())
-
-		err = f.Remove()
-		assert.NoError(t, err)
-		assert.False(t, f.Exists())
-	})
-
-	t.Run("Remove deletes directory", func(t *testing.T) {
-		path := file_system.BuildFilePath(TestRoot, "remove_dir/")
-		f := file.NewWeblensFile(file.NewFileOptions{
-			Path:      path,
-			CreateNow: true,
-		})
-
-		assert.True(t, f.Exists())
-
-		err := f.Remove()
-		assert.NoError(t, err)
-		assert.False(t, f.Exists())
-	})
-
-	t.Run("Remove deletes directory with contents", func(t *testing.T) {
-		parentPath := file_system.BuildFilePath(TestRoot, "remove_dir_contents/")
-		parent := file.NewWeblensFile(file.NewFileOptions{
-			Path:      parentPath,
-			CreateNow: true,
-		})
-
-		childPath := file_system.BuildFilePath(TestRoot, "remove_dir_contents/child.txt")
-		child := file.NewWeblensFile(file.NewFileOptions{
-			Path:      childPath,
-			CreateNow: true,
-		})
-		_, err := child.Write([]byte("child content"))
-		require.NoError(t, err)
-
-		assert.True(t, parent.Exists())
-		assert.True(t, child.Exists())
-
-		err = parent.Remove()
-		assert.NoError(t, err)
-		assert.False(t, parent.Exists())
-		assert.False(t, child.Exists())
-	})
 
 	t.Run("SetModifiedTime updates modification time", func(t *testing.T) {
 		f := file.NewWeblensFile(file.NewFileOptions{

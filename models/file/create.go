@@ -124,7 +124,7 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 
 	_, err = io.Copy(newHash, fp)
 	if err != nil {
-		return "", wlerrors.WithStack(err)
+		return "", PortableError(err, f.GetPortablePath())
 	}
 
 	contentID := HashToContentID(newHash)

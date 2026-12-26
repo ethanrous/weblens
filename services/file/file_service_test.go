@@ -2006,3 +2006,50 @@ func TestFileService_RestoreFiles_Integration(t *testing.T) {
 		assert.NoError(t, fs.RestoreFiles(ctx, []string{pastEmpty.ID()}, userHome, time.Now()))
 	})
 }
+
+func TestFileSystemErrors(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, wlfs.RegisterAbsolutePrefix(file_model.UsersTreeKey, root))
+
+	missing := file_model.UsersRootPath.Child("missing", true)
+	path := missing.Child("file", false)
+
+	locked := file_model.UsersRootPath.Child("locked", true)
+
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "locked", "folder"), 0o700))
+	require.NoError(t, os.Chmod(filepath.Join(root, "locked"), 0o500))
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "locked"), 0o700) })
+
+	_, touchErr := touch(path, os.O_EXCL)
+	_, mkdirErr := mkdir(missing.Child("folder", true))
+	_, childrenErr := getChildFilepaths(missing)
+
+	for name, tt := range map[string]struct {
+		err    error
+		path   wlfs.Filepath
+		target error
+	}{
+		"touch":        {touchErr, path, os.ErrNotExist},
+		"mkdir":        {mkdirErr, missing.Child("folder", true), os.ErrNotExist},
+		"children":     {childrenErr, missing, os.ErrNotExist},
+		"rename":       {rename(path, locked), locked, os.ErrNotExist},
+		"link":         {link(path, locked), path, os.ErrNotExist},
+		"remove":       {remove(locked.Child("folder", true)), locked.Child("folder", true), os.ErrPermission},
+		"removeSingle": {removeSingle(locked.Child("folder", true)), locked.Child("folder", true), os.ErrPermission},
+	} {
+		require.ErrorIs(t, tt.err, tt.target, name)
+		assert.ErrorContains(t, tt.err, tt.path.String(), name)
+		assert.NotContains(t, tt.err.Error(), root, name)
+	}
+
+	// A path below a file is neither there nor missing
+	belowFile := file_model.UsersRootPath.Child("a file", true).Child("below", false)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a file"), nil, 0o600))
+	assert.PanicsWithError(t, "stat "+belowFile.String()+": not a directory", func() { exists(belowFile) })
+
+	// There is nothing to remove, or the folder is not empty
+	assert.NoError(t, removeSingle(path))
+	assert.NoError(t, removeSingle(locked))
+	assert.DirExists(t, locked.ToAbsolute())
+}

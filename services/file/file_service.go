@@ -1032,9 +1032,9 @@ func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.Weblens
 
 	// Children come after their parent, so a folder is empty by its turn, unless it holds entries that are not in the tree.
 	for _, f := range slices.Backward(files) {
-		err = os.Remove(f.GetPortablePath().ToAbsolute())
-		if wlerrors.Ignore(err, os.ErrNotExist, os.ErrExist) != nil {
-			return wlerrors.WithStack(err)
+		err = removeSingle(f.GetPortablePath())
+		if err != nil {
+			return err
 		}
 	}
 
@@ -1105,10 +1105,10 @@ func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_m
 		}
 
 		create = func(destPath file_system.Filepath) (*file_model.WeblensFileImpl, error) {
-			if sourcePath == "" {
+			if sourcePath.IsZero() {
 				_, err = touch(destPath, os.O_EXCL)
 			} else {
-				err = wlerrors.Wrapf(os.Link(sourcePath, destPath.ToAbsolute()), "failed to hard-link restore content from [%s] to [%s]", sourcePath, destPath.ToAbsolute())
+				err = link(sourcePath, destPath)
 			}
 
 			if err != nil {
@@ -1153,20 +1153,20 @@ func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_m
 
 // findRestoreSource locates the content for a file being restored,
 // checking the RESTORE tree first, then falling back to the live USERS tree.
-func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID string) (string, error) {
+func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID string) (file_system.Filepath, error) {
 	restorePath := file_system.BuildFilePath(file_model.RestoreTreeKey, contentID)
 	if contentID != "" && exists(restorePath) {
-		return restorePath.ToAbsolute(), nil
+		return restorePath, nil
 	}
 
 	// Fall back to the live file if it still exists
 	liveFile, err := fs.GetFileByID(ctx, fileID)
 	if err == nil && liveFile != nil {
-		livePath := liveFile.GetPortablePath().ToAbsolute()
-		if info, statErr := os.Stat(livePath); statErr == nil && (contentID != "" || liveFile.ID() == fileID && info.Size() != 0) {
+		livePath := liveFile.GetPortablePath()
+		if info, statErr := os.Stat(livePath.ToAbsolute()); statErr == nil && (contentID != "" || liveFile.ID() == fileID && info.Size() != 0) {
 			return livePath, nil
 		}
 	}
 
-	return "", wlerrors.Errorf("content [%s] not found in restore tree or live tree for file [%s]", contentID, fileID)
+	return file_system.Filepath{}, wlerrors.Errorf("content [%s] not found in restore tree or live tree for file [%s]", contentID, fileID)
 }

@@ -64,7 +64,7 @@ func PlaceBackup(ctx context.Context, f history.FileState) (bool, error) {
 	case f.ContentID == "":
 		_, err = touch(f.Path, os.O_EXCL)
 	default:
-		err = wlerrors.WithStack(os.Link(content.ToAbsolute(), f.Path.ToAbsolute()))
+		err = link(content, f.Path)
 	}
 
 	return err == nil, err
@@ -132,51 +132,52 @@ func downloadToRestore(ctx context.Context, f history.FileState, download Downlo
 		current = nil
 	}
 
-	partial, err := os.Create(restorePath(f.Path, uuid.NewString()).ToAbsolute())
+	partial, err := touch(restorePath(f.Path, uuid.NewString()), os.O_EXCL)
 	if err != nil {
-		return f, wlerrors.WithStack(err)
+		return f, err
 	}
 
-	defer os.Remove(partial.Name()) //nolint:errcheck
-	defer partial.Close()           //nolint:errcheck
+	defer removeSingle(partial.GetPortablePath()) //nolint:errcheck
+
+	dest, err := partial.Writer()
+	if err != nil {
+		return f, err
+	}
+
+	defer dest.Close() //nolint:errcheck
 
 	contentHash := sha256.New()
 
-	version, err := download(f.FileID, current, io.MultiWriter(partial, contentHash))
+	version, err := download(f.FileID, current, io.MultiWriter(dest, contentHash))
 	if wlerrors.Is(err, file_model.ErrFileNotModified) {
 		f.Size = current.Size()
 		f.ContentID, err = file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: f.Path}))
 
 		return f, err
 	} else if err != nil {
-		return f, err
+		return f, file_model.PortableError(err, partial.GetPortablePath())
 	}
 
-	f.Size, err = partial.Seek(0, io.SeekCurrent)
+	err = dest.Close()
 	if err != nil {
-		return f, wlerrors.WithStack(err)
+		return f, file_model.PortableError(err, partial.GetPortablePath())
 	}
 
-	err = partial.Close()
-	if err != nil {
-		return f, wlerrors.WithStack(err)
-	}
+	f.Size = partial.Size()
 
 	contentID := file_model.HashToContentID(contentHash)
 	if contentID != f.ContentID {
 		wlog.FromContext(ctx).Warn().Msgf("The content of [%s] on the core does not match its history, backing up what the core has", f.Path)
 
-		err = os.Chtimes(partial.Name(), version, version)
+		err = os.Chtimes(partial.GetPortablePath().ToAbsolute(), version, version)
 		if err != nil {
-			return f, wlerrors.WithStack(err)
+			return f, file_model.PortableError(err, partial.GetPortablePath())
 		}
 
 		f.ContentID = contentID
 	}
 
-	err = os.Rename(partial.Name(), restorePath(f.Path, contentID).ToAbsolute())
-
-	return f, wlerrors.WithStack(err)
+	return f, rename(partial.GetPortablePath(), restorePath(f.Path, contentID))
 }
 
 // RemoveFromBackup removes a file or an empty folder from the backup, and keeps the content of the file in the restore folder. A folder that is not empty stays.
@@ -186,16 +187,14 @@ func RemoveFromBackup(ctx context.Context, past history.PastPath) error {
 		return err
 	}
 
-	err = os.Remove(past.Path.AsFile().ToAbsolute())
-
-	return wlerrors.WithStack(wlerrors.Ignore(err, os.ErrNotExist, os.ErrExist, syscall.ENOTDIR))
+	return wlerrors.Ignore(removeSingle(past.Path.AsFile()), syscall.ENOTDIR)
 }
 
 // keepContent makes sure that the restore folder has the content of the file at a path. The content IDs are the ones that the file is expected to have.
 func keepContent(ctx context.Context, past history.PastPath) error {
 	info, err := os.Lstat(past.Path.AsFile().ToAbsolute())
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return wlerrors.WithStack(wlerrors.Ignore(err, os.ErrNotExist, syscall.ENOTDIR))
+		return file_model.PortableError(wlerrors.Ignore(err, os.ErrNotExist, syscall.ENOTDIR), past.Path)
 	}
 
 	if slices.ContainsFunc(past.ContentIDs, func(contentID string) bool { return isSameFile(past.Path, restorePath(past.Path, contentID)) }) {
@@ -217,17 +216,17 @@ func keepContent(ctx context.Context, past history.PastPath) error {
 
 // replaceWithLink makes dest a link to the file at source, in one step.
 func replaceWithLink(source, dest file_system.Filepath) error {
-	link := file_model.RestoreDirPath.Child(uuid.NewString(), false)
+	tmpLink := file_model.RestoreDirPath.Child(uuid.NewString(), false)
 
-	err := os.Link(source.AsFile().ToAbsolute(), link.ToAbsolute())
+	err := link(source.AsFile(), tmpLink)
 	if err != nil {
-		return wlerrors.WithStack(err)
+		return err
 	}
 
 	// A rename onto another link to the same file succeeds, but leaves both
-	defer os.Remove(link.ToAbsolute()) //nolint:errcheck
+	defer removeSingle(tmpLink) //nolint:errcheck
 
-	return rename(link, dest)
+	return rename(tmpLink, dest)
 }
 
 // restorePath returns the place of a content in the restore folder of the core that a backup path belongs to.
