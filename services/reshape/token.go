@@ -6,6 +6,7 @@ import (
 	"time"
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -28,7 +29,10 @@ func TokenToTokenInfo(_ context.Context, t *auth_model.Token) wlstructs.TokenInf
 
 // TokenInfoToToken converts a TokenInfo from the API to an auth Token.
 func TokenInfoToToken(_ context.Context, t wlstructs.TokenInfo) (*auth_model.Token, error) {
-	id, _ := primitive.ObjectIDFromHex(t.ID)
+	id, err := primitive.ObjectIDFromHex(t.ID)
+	if err != nil {
+		return nil, wlerrors.WithStack(err)
+	}
 
 	tokenSlice, err := base64.StdEncoding.DecodeString(t.Token)
 	if err != nil {

@@ -70,6 +70,9 @@ type Instance struct {
 	// The time of the latest backup, in milliseconds since epoch
 	LastBackup int64 `bson:"lastBackup"`
 
+	// Where the next backup of the documents of a core continues, only the core can read it
+	BackupPosition string `bson:"backupPosition"`
+
 	// The private ID of the tower only in the local database
 	DbID primitive.ObjectID `bson:"_id"`
 
@@ -238,6 +241,18 @@ func SetLastBackup(ctx context.Context, towerID string, lastBackup time.Time, ba
 	}
 
 	return nil
+}
+
+// SetBackupPosition saves where the next backup of a core continues.
+func SetBackupPosition(ctx context.Context, towerID, position string) error {
+	col, err := db.GetCollection[Instance](ctx, TowerCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = col.UpdateOne(ctx, bson.M{"towerID": towerID}, bson.M{"$set": bson.M{"backupPosition": position}})
+
+	return db.WrapError(err, "failed to save the backup position of tower [%s]", towerID)
 }
 
 // InitializeLocal saves the role and name of an uninitialized tower. Of several concurrent calls, only one succeeds.

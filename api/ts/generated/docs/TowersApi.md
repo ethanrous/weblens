@@ -8,6 +8,8 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**deleteRemote**](#deleteremote) | **DELETE** /tower/{serverID} | Delete a remote|
 |[**enableTraceLogging**](#enabletracelogging) | **POST** /tower/trace | Enable trace logging|
 |[**flushCache**](#flushcache) | **DELETE** /tower/cache | Flush Cache|
+|[**getBackupChanges**](#getbackupchanges) | **GET** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs|
+|[**getBackupDocuments**](#getbackupdocuments) | **POST** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys|
 |[**getBackupInfo**](#getbackupinfo) | **GET** /tower/backup | Get information about a file|
 |[**getPagedHistoryActions**](#getpagedhistoryactions) | **GET** /tower/history | Get a page of file actions|
 |[**getRemotes**](#getremotes) | **GET** /tower | Get all remotes|
@@ -67,6 +69,7 @@ No authorization required
 |-------------|-------------|------------------|
 |**201** | New Server Info |  -  |
 |**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -205,6 +208,115 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | Cache flushed successfully |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **getBackupChanges**
+> BackupChanges getBackupChanges()
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+let collections: Array<string>; //Collections that the backup server knows (default to undefined)
+let position: string; //Position from the last backup (optional) (default to undefined)
+
+const { status, data } = await apiInstance.getBackupChanges(
+    collections,
+    position
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **collections** | **Array&lt;string&gt;** | Collections that the backup server knows | defaults to undefined|
+| **position** | [**string**] | Position from the last backup | (optional) defaults to undefined|
+
+
+### Return type
+
+**BackupChanges**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | Changes since the position, or all documents if it is not usable |  -  |
+|**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **getBackupDocuments**
+> BackupDocuments getBackupDocuments(request)
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+let request: { [key: string]: Array<string>; }; //IDs of the documents by collection
+
+const { status, data } = await apiInstance.getBackupDocuments(
+    request
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **request** | **{ [key: string]: Array<string>; }**| IDs of the documents by collection | |
+
+
+### Return type
+
+**BackupDocuments**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | Those documents that still exist |  -  |
+|**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
+|**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

@@ -8,6 +8,8 @@ Method | HTTP request | Description
 [**DeleteRemote**](TowersAPI.md#DeleteRemote) | **Delete** /tower/{serverID} | Delete a remote
 [**EnableTraceLogging**](TowersAPI.md#EnableTraceLogging) | **Post** /tower/trace | Enable trace logging
 [**FlushCache**](TowersAPI.md#FlushCache) | **Delete** /tower/cache | Flush Cache
+[**GetBackupChanges**](TowersAPI.md#GetBackupChanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
+[**GetBackupDocuments**](TowersAPI.md#GetBackupDocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
 [**GetBackupInfo**](TowersAPI.md#GetBackupInfo) | **Get** /tower/backup | Get information about a file
 [**GetPagedHistoryActions**](TowersAPI.md#GetPagedHistoryActions) | **Get** /tower/history | Get a page of file actions
 [**GetRemotes**](TowersAPI.md#GetRemotes) | **Get** /tower | Get all remotes
@@ -251,6 +253,136 @@ Other parameters are passed through a pointer to a apiFlushCacheRequest struct v
 ### Return type
 
 [**WLResponseInfo**](WLResponseInfo.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## GetBackupChanges
+
+> BackupChanges GetBackupChanges(ctx).Collections(collections).Position(position).Execute()
+
+Get the IDs of the documents that a backup of this server needs
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	collections := []string{"Inner_example"} // []string | Collections that the backup server knows
+	position := "position_example" // string | Position from the last backup (optional)
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	resp, r, err := apiClient.TowersAPI.GetBackupChanges(context.Background()).Collections(collections).Position(position).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetBackupChanges``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+	// response from `GetBackupChanges`: BackupChanges
+	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetBackupChanges`: %v\n", resp)
+}
+```
+
+### Path Parameters
+
+
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiGetBackupChangesRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **collections** | **[]string** | Collections that the backup server knows | 
+ **position** | **string** | Position from the last backup | 
+
+### Return type
+
+[**BackupChanges**](BackupChanges.md)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## GetBackupDocuments
+
+> BackupDocuments GetBackupDocuments(ctx).Request(request).Execute()
+
+Get documents of this server for a backup, including password hashes and API keys
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	request := map[string][]string{"key": []string{"Inner_example"}} // map[string][]string | IDs of the documents by collection
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	resp, r, err := apiClient.TowersAPI.GetBackupDocuments(context.Background()).Request(request).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetBackupDocuments``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+	// response from `GetBackupDocuments`: BackupDocuments
+	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetBackupDocuments`: %v\n", resp)
+}
+```
+
+### Path Parameters
+
+
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiGetBackupDocumentsRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **request** | **map[string][]string** | IDs of the documents by collection | 
+
+### Return type
+
+[**BackupDocuments**](BackupDocuments.md)
 
 ### Authorization
 

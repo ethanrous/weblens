@@ -10,7 +10,7 @@ Method | HTTP request | Description
 [**CreateUser**](UsersAPI.md#CreateUser) | **Post** /users | Create a new user
 [**DeleteUser**](UsersAPI.md#DeleteUser) | **Delete** /users/{username} | Delete a user
 [**GetUser**](UsersAPI.md#GetUser) | **Get** /users/me | Gets the user based on the auth token
-[**GetUsers**](UsersAPI.md#GetUsers) | **Get** /users | Get all users, including (possibly) sensitive information like password hashes
+[**GetUsers**](UsersAPI.md#GetUsers) | **Get** /users | Get all users
 [**LoginUser**](UsersAPI.md#LoginUser) | **Post** /users/auth | Login User
 [**LogoutUser**](UsersAPI.md#LogoutUser) | **Post** /users/logout | Logout User
 [**SearchUsers**](UsersAPI.md#SearchUsers) | **Get** /users/search | Search for users by username
@@ -412,9 +412,9 @@ No authorization required
 
 ## GetUsers
 
-> []UserInfoArchive GetUsers(ctx).Execute()
+> []UserInfo GetUsers(ctx).Execute()
 
-Get all users, including (possibly) sensitive information like password hashes
+Get all users
 
 ### Example
 
@@ -437,7 +437,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error when calling `UsersAPI.GetUsers``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
 	}
-	// response from `GetUsers`: []UserInfoArchive
+	// response from `GetUsers`: []UserInfo
 	fmt.Fprintf(os.Stdout, "Response from `UsersAPI.GetUsers`: %v\n", resp)
 }
 ```
@@ -453,7 +453,7 @@ Other parameters are passed through a pointer to a apiGetUsersRequest struct via
 
 ### Return type
 
-[**[]UserInfoArchive**](UserInfoArchive.md)
+[**[]UserInfo**](UserInfo.md)
 
 ### Authorization
 

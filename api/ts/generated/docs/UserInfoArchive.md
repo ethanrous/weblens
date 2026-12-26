@@ -6,8 +6,10 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **activated** | **boolean** |  | [default to undefined]
+**createdBy** | **string** |  | [optional] [default to undefined]
 **fullName** | **string** |  | [default to undefined]
 **homeID** | **string** |  | [default to undefined]
+**id** | **string** |  | [optional] [default to undefined]
 **isOnline** | **boolean** |  | [optional] [default to undefined]
 **password** | **string** |  | [optional] [default to undefined]
 **permissionLevel** | **number** |  | [default to undefined]
@@ -23,8 +25,10 @@ import { UserInfoArchive } from './api';
 
 const instance: UserInfoArchive = {
     activated,
+    createdBy,
     fullName,
     homeID,
+    id,
     isOnline,
     password,
     permissionLevel,

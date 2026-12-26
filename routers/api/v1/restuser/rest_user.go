@@ -165,10 +165,10 @@ func Logout(ctx ctxservice.RequestContext) {
 //
 //	@Security	SessionAuth[admin]
 //
-//	@Summary	Get all users, including (possibly) sensitive information like password hashes
+//	@Summary	Get all users
 //	@Tags		Users
 //	@Produce	json
-//	@Success	200	{array}	wlstructs.UserInfoArchive	"List of users"
+//	@Success	200	{array}	wlstructs.UserInfo	"List of users"
 //	@Failure	401
 //	@Router		/users [get]
 func GetAll(ctx ctxservice.RequestContext) {

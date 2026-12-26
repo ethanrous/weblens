@@ -10,7 +10,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**createUser**](#createuser) | **POST** /users | Create a new user|
 |[**deleteUser**](#deleteuser) | **DELETE** /users/{username} | Delete a user|
 |[**getUser**](#getuser) | **GET** /users/me | Gets the user based on the auth token|
-|[**getUsers**](#getusers) | **GET** /users | Get all users, including (possibly) sensitive information like password hashes|
+|[**getUsers**](#getusers) | **GET** /users | Get all users|
 |[**loginUser**](#loginuser) | **POST** /users/auth | Login User|
 |[**logoutUser**](#logoutuser) | **POST** /users/logout | Logout User|
 |[**searchUsers**](#searchusers) | **GET** /users/search | Search for users by username|
@@ -336,7 +336,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **getUsers**
-> Array<UserInfoArchive> getUsers()
+> Array<UserInfo> getUsers()
 
 
 ### Example
@@ -359,7 +359,7 @@ This endpoint does not have any parameters.
 
 ### Return type
 
-**Array<UserInfoArchive>**
+**Array<UserInfo>**
 
 ### Authorization
 

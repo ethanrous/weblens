@@ -91,7 +91,7 @@ func TestUser_Creation(t *testing.T) {
 				DisplayName: testDisplayName,
 			}
 
-			err := usermodel.ValidateUser(ctx, usr)
+			err := usermodel.SaveUser(ctx, usr)
 			assert.Error(t, err, "Should fail for username: %s", username)
 		}
 	})

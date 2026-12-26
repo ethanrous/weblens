@@ -2,12 +2,16 @@ package e2e_test
 
 import (
 	"bytes"
+	"encoding/base64"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
+	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
@@ -22,6 +26,9 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
@@ -155,6 +162,145 @@ func TestBackupFiles(t *testing.T) {
 			assert.Equal(t, coreAction.Doer, backupAction.Doer)
 		}
 	}
+}
+
+// requireSameDocuments compares the documents of the core with those that the backup server has of it.
+func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResult, collection string) {
+	t.Helper()
+
+	var (
+		documents []T
+		rows      []db.BackupRow[T]
+	)
+
+	readAll(t, coreSetup, collection, &documents)
+	readAll(t, backupSetup, db.BackupCollectionKey(collection), &rows)
+
+	require.Equal(t, documents, wlslices.Map(rows, func(r db.BackupRow[T]) T { return r.Row }))
+}
+
+func readAll[T any](t *testing.T, setup setupResult, collection string, documents *[]T) {
+	col, err := db.GetCollection[T](setup.ctx, collection)
+	require.NoError(t, err)
+
+	cursor, err := col.Find(setup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
+	require.NoError(t, err)
+	require.NoError(t, cursor.All(setup.ctx, documents))
+}
+
+func TestBackupUsersAndKeys(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+
+	backupAndCompare := func() {
+		t.Helper()
+
+		launchBackupAndWait(t, backupSetup)
+		requireSameDocuments[usermodel.User](t, coreSetup, backupSetup, usermodel.UserCollectionKey)
+		requireSameDocuments[auth.Token](t, coreSetup, backupSetup, auth.TokenCollectionKey)
+	}
+
+	user := &usermodel.User{Username: "coreadmin", Password: "FirstPass1", DisplayName: "Core Admin", Activated: true, UserPerms: usermodel.UserPermissionAdmin}
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, user))
+
+	deletedUser := &usermodel.User{Username: "deleteduser", Password: "FirstPass1"}
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, deletedUser))
+
+	deletedKey, err := auth.GenerateNewToken(coreSetup.ctx, "deleted", user.Username, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+
+	// This account of the backup server has the same name as the user of the core
+	account := &usermodel.User{Username: user.Username, Password: "LocalPass3", Activated: true, UserPerms: usermodel.UserPermissionBasic}
+	require.NoError(t, usermodel.SaveUser(backupSetup.ctx, account))
+
+	accounts, err := usermodel.GetAllUsers(backupSetup.ctx)
+	require.NoError(t, err)
+
+	// These do not fit into one request
+	manyKeys := make([]any, 1500)
+	for i := range manyKeys {
+		manyKeys[i] = auth.Token{ID: primitive.NewObjectID(), Owner: user.Username, CreatedTime: time.UnixMilli(1), LastUsed: time.UnixMilli(1)}
+	}
+
+	coreKeys, err := db.GetCollection[auth.Token](coreSetup.ctx, auth.TokenCollectionKey)
+	require.NoError(t, err)
+	_, err = coreKeys.InsertMany(coreSetup.ctx, manyKeys)
+	require.NoError(t, err)
+
+	backupAndCompare()
+
+	// A backup asks only for changed documents, so these rows do not come back
+	backupUsers, err := db.GetCollection[db.BackupRow[usermodel.User]](backupSetup.ctx, db.BackupCollectionKey(usermodel.UserCollectionKey))
+	require.NoError(t, err)
+	_, err = backupUsers.DeleteMany(backupSetup.ctx, bson.M{})
+	require.NoError(t, err)
+
+	launchBackupAndWait(t, backupSetup)
+
+	count, err := backupUsers.CountDocuments(backupSetup.ctx, bson.M{})
+	require.NoError(t, err)
+	require.Zero(t, count)
+
+	// Without a position it asks for all documents, and finds out what the core deleted
+	require.NoError(t, auth.DeleteToken(coreSetup.ctx, deletedKey.ID))
+	require.NoError(t, tower.SetBackupPosition(backupSetup.ctx, coreSetup.ctx.LocalTowerID, ""))
+	backupAndCompare()
+
+	require.NoError(t, user.UpdatePassword(coreSetup.ctx, "SecondPass2"))
+	require.NoError(t, deletedUser.Delete(coreSetup.ctx))
+
+	key, err := auth.GenerateNewToken(coreSetup.ctx, "key", user.Username, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+
+	// A backup that cannot store the keys is interrupted, and the next one completes it
+	setKeyValidator := func(validator bson.M) {
+		command := bson.D{{Key: "collMod", Value: db.BackupCollectionKey(auth.TokenCollectionKey)}, {Key: "validator", Value: validator}}
+		require.NoError(t, backupSetup.ctx.DB.RunCommand(backupSetup.ctx, command).Err())
+	}
+
+	setKeyValidator(bson.M{"row": nil})
+	require.Error(t, launchBackup(t, backupSetup).ReadError())
+	setKeyValidator(bson.M{})
+	backupAndCompare()
+
+	// The users of the core have no accounts on the backup server
+	accountsAfter, err := usermodel.GetAllUsers(backupSetup.ctx)
+	require.NoError(t, err)
+	assert.Equal(t, accounts, accountsAfter)
+
+	signIn(t, backupSetup.cnf, account.Username, "LocalPass3")
+
+	_, resp, err := getAPIClientFromConfig(backupSetup.cnf, "").UsersAPI.LoginUser(t.Context()).LoginParams(openapi.LoginBody{Username: user.Username, Password: "SecondPass2"}).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	keyString := base64.StdEncoding.EncodeToString(key.Token[:])
+
+	_, _, err = getAPIClientFromConfig(backupSetup.cnf, keyString).UsersAPI.GetUser(t.Context()).Execute()
+	require.Error(t, err)
+
+	// The core gives its data only to its owner
+	admin := getAPIClientFromConfig(coreSetup.cnf, keyString).TowersAPI
+
+	_, resp, err = admin.GetBackupChanges(t.Context()).Collections([]string{usermodel.UserCollectionKey}).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	_, resp, err = admin.GetBackupDocuments(t.Context()).Request(map[string][]string{usermodel.UserCollectionKey: {user.ID.Hex()}}).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	// It refuses collections that it does not back up, also with a position from before the backup server knew them
+	core := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI
+
+	changes, _, err := core.GetBackupChanges(t.Context()).Collections([]string{usermodel.UserCollectionKey}).Execute()
+	require.NoError(t, err)
+
+	_, resp, err = core.GetBackupChanges(t.Context()).Position(changes.GetPosition()).Collections([]string{usermodel.UserCollectionKey, "sessions"}).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
+	// So the setup of a backup refuses the key of anybody else
+	require.Error(t, tower_service.AttachToCore(backupSetup.ctx, tower.Instance{Address: coreSetup.address, OutgoingKey: keyString}))
 }
 
 func TestBackupFilesInDirectories(t *testing.T) {
@@ -417,23 +563,7 @@ func TestBackupFilesDeleted(t *testing.T) {
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
-
-	requireOneOwner := func(username string) {
-		users, err := usermodel.GetAllUsers(backupSetup.ctx)
-		require.NoError(t, err)
-
-		owners := wlslices.Filter(users, (*usermodel.User).IsOwner)
-		require.Len(t, owners, 1)
-		assert.Equal(t, username, owners[0].Username)
-	}
-
-	// The backup copies the users of the core, but not the role of its owner
-	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{
-		Username: "coreowner", Password: "TestPass123", DisplayName: "Core Owner", UserPerms: usermodel.UserPermissionOwner,
-	}))
-	launchBackupAndWait(t, backupSetup)
-	requireOneOwner("admin")
+	_, backupSetup := newCoreAndBackup(t)
 
 	// A restarted server finds its role in the database, not in the config
 	cnf := backupSetup.cnf
@@ -451,5 +581,11 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 		Password: "adminadmin1",
 	}).Execute()
 	require.NoError(t, err)
-	requireOneOwner("newowner")
+
+	users, err := usermodel.GetAllUsers(restarted.ctx)
+	require.NoError(t, err)
+
+	owners := wlslices.Filter(users, (*usermodel.User).IsOwner)
+	require.Len(t, owners, 1)
+	assert.Equal(t, "newowner", owners[0].Username)
 }

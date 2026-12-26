@@ -7,6 +7,8 @@ configuration.ts
 docs/APIKeyParams.md
 docs/APIKeysApi.md
 docs/AddUserParams.md
+docs/BackupChanges.md
+docs/BackupDocuments.md
 docs/BackupInfo.md
 docs/Bundle.md
 docs/CreateFolderBody.md

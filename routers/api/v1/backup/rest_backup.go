@@ -9,7 +9,65 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/jobs"
+	tower_service "github.com/ethanrous/weblens/services/tower"
 )
+
+// GetChanges godoc
+//
+//	@ID			GetBackupChanges
+//
+//	@Summary	Get the IDs of the documents that a backup of this server needs
+//	@Tags		Towers
+//	@Produce	json
+//
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
+//
+//	@Param		collections	query		[]string				true	"Collections that the backup server knows"
+//	@Param		position	query		string					false	"Position from the last backup"
+//	@Success	200			{object}	wlstructs.BackupChanges	"Changes since the position, or all documents if it is not usable"
+//	@Failure	400
+//	@Failure	401
+//	@Failure	500
+//	@Router		/tower/backup/changes [get]
+func GetChanges(ctx ctxservice.RequestContext) {
+	changes, err := tower_service.GetBackupChanges(ctx, ctx.Query("position"), ctx.QueryArray("collections"))
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	ctx.JSON(http.StatusOK, changes)
+}
+
+// GetDocuments godoc
+//
+//	@ID			GetBackupDocuments
+//
+//	@Summary	Get documents of this server for a backup, including password hashes and API keys
+//	@Tags		Towers
+//	@Produce	json
+//
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
+//
+//	@Param		request	body		map[string][]string			true	"IDs of the documents by collection"
+//	@Success	200		{object}	wlstructs.BackupDocuments	"Those documents that still exist"
+//	@Failure	400
+//	@Failure	401
+//	@Failure	500
+//	@Router		/tower/backup/documents [post]
+func GetDocuments(ctx ctxservice.RequestContext, ids map[string][]string) {
+	documents, err := tower_service.GetBackupDocuments(ctx, ids)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	ctx.JSON(http.StatusOK, documents)
+}
 
 // LaunchBackup godoc
 //

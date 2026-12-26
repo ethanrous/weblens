@@ -63,25 +63,6 @@ func GenerateNewToken(ctx context.Context, nickname, owner, createdBy string) (*
 	return token, nil
 }
 
-// SaveToken persists an authentication token to the database.
-func SaveToken(ctx context.Context, token *Token) error {
-	if token.Token == [32]byte{} {
-		return wlerrors.New("token is empty")
-	}
-
-	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	_, err = col.InsertOne(ctx, token)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
 // GetTokensByUser retrieves all tokens owned by a specific user that were created by the local tower.
 func GetTokensByUser(ctx context.Context, username string) ([]*Token, error) {
 	col, err := db.GetCollection[*Token](ctx, TokenCollectionKey)

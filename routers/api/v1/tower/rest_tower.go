@@ -95,12 +95,13 @@ func GetRemotes(ctx context_service.RequestContext) {
 //	@Summary	Create a new remote
 //	@Tags		Towers
 //
-//	@Security	SessionAuth[admin]
-//	@Security	ApiKeyAuth[admin]
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
 //
 //	@Param		request	body		wlstructs.NewServerParams	true	"New Server Params"
 //	@Success	201		{object}	wlstructs.TowerInfo			"New Server Info"
 //	@Failure		400
+//	@Failure		401
 //	@Router		/tower/remote [post]
 func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServerParams) {
 	newRole := tower_model.Role(params.Role)

@@ -214,6 +214,15 @@ func (c *ContextualizedCollection[T]) ReplaceOne(_ context.Context, filter, repl
 	return c.collection.ReplaceOne(c.ctx, filter, replacement, opts...)
 }
 
+// BulkWrite runs several writes in order and invalidates the cache.
+func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mongo.WriteModel, opts ...*options.BulkWriteOptions) (*mongo.BulkWriteResult, error) {
+	wlog.FromContext(c.ctx).Trace().Msgf("BulkWrite on collection [%s] with %d writes", c.collection.Name(), len(writes))
+
+	defer c.clearCache()
+
+	return c.collection.BulkWrite(c.ctx, writes, opts...)
+}
+
 // FindOne finds a single document matching the filter with cache support.
 func (c *ContextualizedCollection[T]) FindOne(_ context.Context, filter any, opts ...*options.FindOneOptions) Decoder[T] {
 	key := c.cacheKey(filter)

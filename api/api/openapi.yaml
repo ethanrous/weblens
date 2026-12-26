@@ -1906,6 +1906,90 @@ paths:
       summary: Get information about a file
       tags:
       - Towers
+  /tower/backup/changes:
+    get:
+      operationId: GetBackupChanges
+      parameters:
+      - description: Collections that the backup server knows
+        explode: false
+        in: query
+        name: collections
+        required: true
+        schema:
+          items:
+            type: string
+          type: array
+        style: form
+      - description: Position from the last backup
+        in: query
+        name: position
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupChanges"
+          description: "Changes since the position, or all documents if it is not\
+            \ usable"
+        "400":
+          content: {}
+          description: Bad Request
+        "401":
+          content: {}
+          description: Unauthorized
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: Get the IDs of the documents that a backup of this server needs
+      tags:
+      - Towers
+  /tower/backup/documents:
+    post:
+      operationId: GetBackupDocuments
+      requestBody:
+        content:
+          '*/*':
+            schema:
+              additionalProperties:
+                items:
+                  type: string
+                type: array
+              type: object
+        description: IDs of the documents by collection
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupDocuments"
+          description: Those documents that still exist
+        "400":
+          content: {}
+          description: Bad Request
+        "401":
+          content: {}
+          description: Unauthorized
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: "Get documents of this server for a backup, including password hashes\
+        \ and API keys"
+      tags:
+      - Towers
+      x-codegen-request-body-name: request
   /tower/cache:
     delete:
       operationId: FlushCache
@@ -2019,11 +2103,14 @@ paths:
         "400":
           content: {}
           description: Bad Request
+        "401":
+          content: {}
+          description: Unauthorized
       security:
       - SessionAuth:
-        - admin
+        - owner
       - ApiKeyAuth:
-        - admin
+        - owner
       summary: Create a new remote
       tags:
       - Towers
@@ -2337,7 +2424,7 @@ paths:
             application/json:
               schema:
                 items:
-                  $ref: "#/components/schemas/UserInfoArchive"
+                  $ref: "#/components/schemas/UserInfo"
                 type: array
           description: List of users
         "401":
@@ -2346,8 +2433,7 @@ paths:
       security:
       - SessionAuth:
         - admin
-      summary: "Get all users, including (possibly) sensitive information like password\
-        \ hashes"
+      summary: Get all users
       tags:
       - Users
     post:
@@ -2749,6 +2835,68 @@ components:
       required:
       - username
       type: object
+    BackupChanges:
+      example:
+        ids:
+          key:
+          - ids
+          - ids
+        isFull: true
+        position: position
+      properties:
+        ids:
+          additionalProperties:
+            items:
+              type: string
+            type: array
+          description: IDs are the IDs of the documents by collection. A deleted document
+            is listed too.
+          type: object
+        isFull:
+          description: "IsFull is true if IDs has all documents of the core, and not\
+            \ only the changed ones."
+          type: boolean
+        position:
+          description: Position is where the next backup continues. Only the core
+            can read it.
+          type: string
+      type: object
+    BackupDocuments:
+      example:
+        tokens:
+          key:
+            lastUsed: 6
+            owner: owner
+            createdBy: createdBy
+            nickname: nickname
+            remoteUsing: remoteUsing
+            createdTime: 0
+            id: id
+            token: token
+        users:
+          key:
+            password: password
+            permissionLevel: 6
+            createdBy: createdBy
+            fullName: fullName
+            isOnline: true
+            id: id
+            trashID: trashID
+            homeID: homeID
+            activated: true
+            token: token
+            updatedAt: 1
+            username: username
+      properties:
+        tokens:
+          additionalProperties:
+            $ref: "#/components/schemas/TokenInfo"
+          type: object
+        users:
+          additionalProperties:
+            $ref: "#/components/schemas/UserInfoArchive"
+          type: object
+      type: object
     BackupInfo:
       example:
         actionCount: 0
@@ -2824,8 +2972,10 @@ components:
         users:
         - password: password
           permissionLevel: 6
+          createdBy: createdBy
           fullName: fullName
           isOnline: true
+          id: id
           trashID: trashID
           homeID: homeID
           activated: true
@@ -2834,8 +2984,10 @@ components:
           username: username
         - password: password
           permissionLevel: 6
+          createdBy: createdBy
           fullName: fullName
           isOnline: true
+          id: id
           trashID: trashID
           homeID: homeID
           activated: true
@@ -4092,8 +4244,10 @@ components:
       example:
         password: password
         permissionLevel: 6
+        createdBy: createdBy
         fullName: fullName
         isOnline: true
+        id: id
         trashID: trashID
         homeID: homeID
         activated: true
@@ -4103,9 +4257,13 @@ components:
       properties:
         activated:
           type: boolean
+        createdBy:
+          type: string
         fullName:
           type: string
         homeID:
+          type: string
+        id:
           type: string
         isOnline:
           type: boolean

@@ -22,8 +22,10 @@ var _ MappedNullable = &UserInfoArchive{}
 // UserInfoArchive struct for UserInfoArchive
 type UserInfoArchive struct {
 	Activated bool `json:"activated"`
+	CreatedBy *string `json:"createdBy,omitempty"`
 	FullName string `json:"fullName"`
 	HomeID string `json:"homeID"`
+	Id *string `json:"id,omitempty"`
 	IsOnline *bool `json:"isOnline,omitempty"`
 	Password *string `json:"password,omitempty"`
 	PermissionLevel int32 `json:"permissionLevel"`
@@ -83,6 +85,38 @@ func (o *UserInfoArchive) SetActivated(v bool) {
 	o.Activated = v
 }
 
+// GetCreatedBy returns the CreatedBy field value if set, zero value otherwise.
+func (o *UserInfoArchive) GetCreatedBy() string {
+	if o == nil || IsNil(o.CreatedBy) {
+		var ret string
+		return ret
+	}
+	return *o.CreatedBy
+}
+
+// GetCreatedByOk returns a tuple with the CreatedBy field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *UserInfoArchive) GetCreatedByOk() (*string, bool) {
+	if o == nil || IsNil(o.CreatedBy) {
+		return nil, false
+	}
+	return o.CreatedBy, true
+}
+
+// HasCreatedBy returns a boolean if a field has been set.
+func (o *UserInfoArchive) HasCreatedBy() bool {
+	if o != nil && !IsNil(o.CreatedBy) {
+		return true
+	}
+
+	return false
+}
+
+// SetCreatedBy gets a reference to the given string and assigns it to the CreatedBy field.
+func (o *UserInfoArchive) SetCreatedBy(v string) {
+	o.CreatedBy = &v
+}
+
 // GetFullName returns the FullName field value
 func (o *UserInfoArchive) GetFullName() string {
 	if o == nil {
@@ -129,6 +163,38 @@ func (o *UserInfoArchive) GetHomeIDOk() (*string, bool) {
 // SetHomeID sets field value
 func (o *UserInfoArchive) SetHomeID(v string) {
 	o.HomeID = v
+}
+
+// GetId returns the Id field value if set, zero value otherwise.
+func (o *UserInfoArchive) GetId() string {
+	if o == nil || IsNil(o.Id) {
+		var ret string
+		return ret
+	}
+	return *o.Id
+}
+
+// GetIdOk returns a tuple with the Id field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *UserInfoArchive) GetIdOk() (*string, bool) {
+	if o == nil || IsNil(o.Id) {
+		return nil, false
+	}
+	return o.Id, true
+}
+
+// HasId returns a boolean if a field has been set.
+func (o *UserInfoArchive) HasId() bool {
+	if o != nil && !IsNil(o.Id) {
+		return true
+	}
+
+	return false
+}
+
+// SetId gets a reference to the given string and assigns it to the Id field.
+func (o *UserInfoArchive) SetId(v string) {
+	o.Id = &v
 }
 
 // GetIsOnline returns the IsOnline field value if set, zero value otherwise.
@@ -334,8 +400,14 @@ func (o UserInfoArchive) MarshalJSON() ([]byte, error) {
 func (o UserInfoArchive) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	toSerialize["activated"] = o.Activated
+	if !IsNil(o.CreatedBy) {
+		toSerialize["createdBy"] = o.CreatedBy
+	}
 	toSerialize["fullName"] = o.FullName
 	toSerialize["homeID"] = o.HomeID
+	if !IsNil(o.Id) {
+		toSerialize["id"] = o.Id
+	}
 	if !IsNil(o.IsOnline) {
 		toSerialize["isOnline"] = o.IsOnline
 	}

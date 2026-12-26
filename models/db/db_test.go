@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -552,4 +553,126 @@ func TestWrapError_DoesNotMisclassifyWrappedCanceledError(t *testing.T) {
 	// merely the fact that the source error happens to be a *wlcontext.CanceledError.
 	assert.Contains(t, err.Error(), "unknown database error")
 	assert.Contains(t, err.Error(), "unrelated failure")
+}
+
+func TestSaveBackup(t *testing.T) {
+	ctx := db.SetupTestDB(t, db.BackupCollectionKey(testCollectionKey))
+
+	save := func(towerID string, value int, ids []string, deleted ...string) {
+		rows := map[string]*TestDocument{}
+		for _, id := range ids {
+			rows[id] = &TestDocument{Value: value}
+		}
+
+		require.NoError(t, db.SaveBackup(ctx, testCollectionKey, towerID, append(ids, deleted...), rows))
+	}
+
+	requireRows := func(towerID string, want map[string]int) {
+		t.Helper()
+
+		ids, err := db.GetBackupIDs(ctx, testCollectionKey, towerID)
+		require.NoError(t, err)
+
+		values := map[string]int{}
+
+		for _, id := range ids {
+			row, err := db.GetByIDs[db.BackupRow[TestDocument]](ctx, db.BackupCollectionKey(testCollectionKey), []string{towerID + "/" + id})
+			require.NoError(t, err)
+
+			values[id] = row[towerID+"/"+id].Row.Value
+		}
+
+		require.Equal(t, want, values)
+	}
+
+	// Two cores can have documents with the same ID
+	save("core-a", 1, []string{"unchanged", "changed", "deleted"})
+	save("core-b", 1, []string{"unchanged", "changed", "deleted"})
+
+	save("core-a", 2, []string{"changed", "added"}, "deleted", "unknown")
+	requireRows("core-a", map[string]int{"unchanged": 1, "changed": 2, "added": 2})
+	requireRows("core-b", map[string]int{"unchanged": 1, "changed": 1, "deleted": 1})
+}
+
+func TestGetChangedIDs(t *testing.T) {
+	// The collections of Weblens have an ObjectID or a string as ID
+	type document struct {
+		ID    any `bson:"_id"`
+		Value int `bson:"value"`
+	}
+
+	const otherCollectionKey = "otherCollection"
+
+	ctx := db.SetupTestDB(t, testCollectionKey)
+	db.SetupTestDB(t, otherCollectionKey)
+
+	col, err := db.GetCollection[document](ctx, testCollectionKey)
+	require.NoError(t, err)
+
+	otherCol, err := db.GetCollection[document](ctx, otherCollectionKey)
+	require.NoError(t, err)
+
+	insert := func(col *db.ContextualizedCollection[document], id any) {
+		_, err := col.InsertOne(ctx, document{ID: id})
+		require.NoError(t, err)
+	}
+
+	objectID, stringID := primitive.NewObjectID(), "ff"
+	insert(col, objectID)
+	insert(col, "deleted")
+
+	position := ""
+
+	requireChanges := func(wantFull bool, want map[string][]string, collections ...string) {
+		t.Helper()
+
+		ids, next, isFull, err := db.GetChangedIDs(ctx, position, collections)
+		require.NoError(t, err)
+		assert.Equal(t, wantFull, isFull)
+		require.Len(t, ids, len(want))
+
+		for collection, wantIDs := range want {
+			assert.ElementsMatch(t, wantIDs, ids[collection])
+		}
+
+		position = next
+	}
+
+	// Without a position, the list has the documents from before
+	requireChanges(true, map[string][]string{testCollectionKey: {objectID.Hex(), "deleted"}}, testCollectionKey)
+	requireChanges(false, nil, testCollectionKey)
+
+	insert(col, stringID)
+	insert(otherCol, "other")
+
+	for value := 1; value <= 2; value++ {
+		_, err = col.UpdateOne(ctx, bson.M{"_id": objectID}, bson.M{"$set": bson.M{"value": value}})
+		require.NoError(t, err)
+	}
+
+	_, err = col.DeleteOne(ctx, bson.M{"_id": "deleted"})
+	require.NoError(t, err)
+
+	requireChanges(false, map[string][]string{testCollectionKey: {objectID.Hex(), stringID, "deleted"}}, testCollectionKey)
+	requireChanges(false, nil, testCollectionKey)
+
+	documents, err := db.GetByIDs[document](ctx, testCollectionKey, []string{objectID.Hex(), stringID, "deleted"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]*document{objectID.Hex(): {ID: objectID, Value: 2}, stringID: {ID: stringID}}, documents)
+
+	// The documents of an added collection were never listed
+	both := []string{testCollectionKey, otherCollectionKey}
+	all := map[string][]string{testCollectionKey: {objectID.Hex(), stringID}, otherCollectionKey: {"other"}}
+	requireChanges(true, all, both...)
+	requireChanges(false, nil, both...)
+
+	// MongoDB refuses this position, like one that its log no longer has
+	position = regexp.MustCompile(`"_data":"\w+"`).ReplaceAllString(position, `"_data":""`)
+
+	requireChanges(true, all, both...)
+
+	// There is no change event for each document of a dropped collection
+	require.NoError(t, col.Drop(ctx))
+	requireChanges(true, map[string][]string{testCollectionKey: nil, otherCollectionKey: {"other"}}, both...)
+	requireChanges(false, nil, both...)
 }
