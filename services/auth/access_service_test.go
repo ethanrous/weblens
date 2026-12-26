@@ -133,12 +133,13 @@ func TestCanUserAccessFile_PublicUser_PrivateShare(t *testing.T) {
 		GenerateID: true,
 	})
 
-	// Create a private share for this file
+	// Permissions of the public user only count while the share is public
 	share := &share_model.FileShare{
-		ShareID: primitive.NewObjectID(),
-		FileID:  file.ID(),
-		Public:  false,
-		Enabled: true,
+		ShareID:     primitive.NewObjectID(),
+		FileID:      file.ID(),
+		Public:      false,
+		Enabled:     true,
+		Permissions: map[string]*share_model.Permissions{user_model.PublicUserName: share_model.NewPermissions()},
 	}
 
 	// Public user should not be able to access private share
