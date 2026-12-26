@@ -66,6 +66,5 @@ export enum WsSubscriptionType {
     Folder = 'folderSubscribe',
     System = 'systemSubscribe',
     Task = 'taskSubscribe',
-    TaskType = 'taskTypeSubscribe',
     User = 'userSubscribe',
 }

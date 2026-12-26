@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,15 +24,12 @@ type ID = string
 
 // WsClient represents a websocket client connection.
 type WsClient struct {
-	conn          *websocket.Conn
-	user          *user_model.User
-	tower         *tower_model.Instance
-	connID        ID
-	subscriptions []websocket_mod.Subscription
-	updateMu      sync.RWMutex
+	conn   *websocket.Conn
+	user   *user_model.User
+	tower  *tower_model.Instance
+	connID ID
 	// Send holds this for a whole write, which can take until writeTimeout.
 	writeMu sync.Mutex
-	subsMu  sync.Mutex
 	Active  atomic.Bool
 
 	// Login is empty if this server opened the connection.
@@ -68,10 +64,8 @@ func NewClient(ctx context.Context, conn *websocket.Conn, socketUser SocketUser)
 	clientID := uuid.New().String()
 
 	newClient := &WsClient{
-		connID:   ID(clientID),
-		conn:     conn,
-		updateMu: sync.RWMutex{},
-		subsMu:   sync.Mutex{},
+		connID: ID(clientID),
+		conn:   conn,
 	}
 	newClient.Active.Store(true)
 	conn.SetReadLimit(maxMessageSize)
@@ -140,48 +134,9 @@ func (wsc *WsClient) Error(err error) {
 	}
 }
 
-// GetSubscriptions returns an iterator over the client's current subscriptions.
-func (wsc *WsClient) GetSubscriptions() []websocket_mod.Subscription {
-	wsc.updateMu.RLock()
-	defer wsc.updateMu.RUnlock()
-
-	return slices.Clone(wsc.subscriptions)
-}
-
-// AddSubscription adds a new subscription to the client.
-func (wsc *WsClient) AddSubscription(sub websocket_mod.Subscription) {
-	wsc.updateMu.Lock()
-	defer wsc.updateMu.Unlock()
-
-	wsc.subscriptions = append(wsc.subscriptions, sub)
-}
-
-// RemoveSubscription removes a subscription from the client by key.
-func (wsc *WsClient) RemoveSubscription(key string) {
-	wsc.updateMu.Lock()
-	defer wsc.updateMu.Unlock()
-
-	subIndex := slices.IndexFunc(wsc.subscriptions, func(s websocket_mod.Subscription) bool { return s.SubscriptionID == key })
-	if subIndex == -1 {
-		return
-	}
-
-	wsc.subscriptions = slices.Delete(wsc.subscriptions, subIndex, subIndex+1)
-}
-
 // Raw sends a raw message to the client without additional formatting.
 func (wsc *WsClient) Raw(msg any) error {
 	return wsc.conn.WriteJSON(msg)
-}
-
-// SubLock acquires the subscription mutex lock.
-func (wsc *WsClient) SubLock() {
-	wsc.subsMu.Lock()
-}
-
-// SubUnlock releases the subscription mutex lock.
-func (wsc *WsClient) SubUnlock() {
-	wsc.subsMu.Unlock()
 }
 
 // Send sends a websocket message to the client.

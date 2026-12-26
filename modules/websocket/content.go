@@ -1,10 +1,6 @@
 // Package websocket provides WebSocket communication functionality for real-time client-server messaging.
 package websocket
 
-import (
-	"time"
-)
-
 // WsData represents a map of key-value pairs for WebSocket message content.
 type WsData map[string]any
 
@@ -38,14 +34,12 @@ type WsR interface {
 
 // Subscription represents a client's subscription to WebSocket events.
 type Subscription struct {
-	When           time.Time
 	Type           SubscriptionType
 	SubscriptionID string
 }
 
 // SubscriptionInfo represents detailed information about a client's subscription including share context.
 type SubscriptionInfo struct {
-	When           time.Time
 	Type           SubscriptionType
 	SubscriptionID string
 	ShareID        string

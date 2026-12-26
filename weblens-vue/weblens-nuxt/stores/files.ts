@@ -555,9 +555,9 @@ const useFilesStore = defineStore('files', () => {
         triggerRef(files)
     }
 
-    // The "Shared" page is not a folder, so it gets no websocket events for its files.
-    async function refreshSharedPage() {
-        if (locationStore.inShareRoot) {
+    // The "Shared" page and the tag pages are not folders, so they get no websocket events for their files.
+    async function refreshPageWithoutFolder() {
+        if (!locationStore.activeFolderID) {
             await refreshFiles()
         }
     }
@@ -673,7 +673,7 @@ const useFilesStore = defineStore('files', () => {
         addFile,
         setMovedFile,
         removeFiles,
-        refreshSharedPage,
+        refreshPageWithoutFolder,
         getFileByID,
         getShareID,
         getFileByContentID,

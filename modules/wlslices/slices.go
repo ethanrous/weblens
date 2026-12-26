@@ -3,7 +3,6 @@ package wlslices
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 )
 
@@ -14,16 +13,6 @@ func Yoink[T any](s []T, i int) ([]T, T) {
 	n := append(s[:i], s[i+1:]...)
 
 	return n, t
-}
-
-// OnlyUnique returns a slice containing only the unique elements from s.
-func OnlyUnique[T comparable](s []T) (rs []T) {
-	tmpMap := make(map[T]struct{}, len(s))
-	for _, t := range s {
-		tmpMap[t] = struct{}{}
-	}
-
-	return slices.Collect(maps.Keys(tmpMap))
 }
 
 // AddToSet adds elements to a set (slice with unique values) if they don't already exist.

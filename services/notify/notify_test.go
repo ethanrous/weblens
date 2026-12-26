@@ -160,7 +160,7 @@ func TestClientSubscribe(t *testing.T) {
 
 		fileID := randomString(8)
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID}, time.Now())
+		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -214,7 +214,7 @@ func TestClientSubscribe(t *testing.T) {
 
 		fileID := randomString(8)
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID}, time.Now())
+		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -236,7 +236,7 @@ func TestClientSubscribe(t *testing.T) {
 		fileID := randomString(8)
 
 		// Subscribe client1 to the file
-		err = m.SubscribeToFile(t.Context(), client1, &mockIDer{id: fileID}, time.Now())
+		err = m.SubscribeToFile(t.Context(), client1, &mockIDer{id: fileID})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -268,24 +268,22 @@ func TestClientUnsubscribe(t *testing.T) {
 
 		fileID1 := randomString(8)
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID1}, time.Now())
-		if err != nil {
-			t.Fatalf("unexpected error subscribing to file: %v", err)
+		// The second time only renews the subscription
+		for range 2 {
+			err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID1})
+			if err != nil {
+				t.Fatalf("unexpected error subscribing to file: %v", err)
+			}
 		}
 
 		fileID2 := randomString(8)
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID2}, time.Now())
+		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID2})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
 
-		assert.Equal(t, len(c.GetSubscriptions()), 2)
-
-		err = m.Unsubscribe(appCtx, c, fileID1, time.Now())
-		if err != nil {
-			t.Fatalf("unexpected error unsubscribing from file: %v", err)
-		}
+		assert.True(t, m.Unsubscribe(c, websocket_mod.FolderSubscribe, fileID1, time.Now()))
 
 		// Verify unsubscribed from fileID1
 		clients := m.GetSubscribers(appCtx, websocket_mod.FolderSubscribe, fileID1)
@@ -311,12 +309,12 @@ func TestClientUnsubscribe(t *testing.T) {
 		fileID1 := randomString(8)
 		f1 := &mockIDer{id: fileID1}
 
-		err = m.SubscribeToFile(t.Context(), client1, f1, time.Now())
+		err = m.SubscribeToFile(t.Context(), client1, f1)
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
 
-		err = m.SubscribeToFile(t.Context(), client2, f1, time.Now())
+		err = m.SubscribeToFile(t.Context(), client2, f1)
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -324,12 +322,12 @@ func TestClientUnsubscribe(t *testing.T) {
 		fileID2 := randomString(8)
 		f2 := &mockIDer{id: fileID2}
 
-		err = m.SubscribeToFile(t.Context(), client1, f2, time.Now())
+		err = m.SubscribeToFile(t.Context(), client1, f2)
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
 
-		err = m.SubscribeToFile(t.Context(), client2, f2, time.Now())
+		err = m.SubscribeToFile(t.Context(), client2, f2)
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -343,10 +341,7 @@ func TestClientUnsubscribe(t *testing.T) {
 		assert.Len(t, clients, 2)
 
 		// Ubsubscribe all subscribers from fileID1
-		err = m.UnsubscribeAllByID(appCtx, fileID1, websocket_mod.FolderSubscribe)
-		if err != nil {
-			t.Fatalf("unexpected error unsubscribing all from file: %v", err)
-		}
+		m.UnsubscribeAllByID(fileID1, websocket_mod.FolderSubscribe)
 
 		// Verify unsubscribed from fileID1
 		clients = m.GetSubscribers(appCtx, websocket_mod.FolderSubscribe, fileID1)
@@ -393,7 +388,7 @@ func TestClientDisconnect(t *testing.T) {
 
 		fileID := "file-123"
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID}, time.Now())
+		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -415,7 +410,7 @@ func TestClientDisconnect(t *testing.T) {
 
 		fileID := randomString(8)
 
-		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID}, time.Now())
+		err = m.SubscribeToFile(t.Context(), c, &mockIDer{id: fileID})
 		if err != nil {
 			t.Fatalf("unexpected error subscribing to file: %v", err)
 		}
@@ -563,7 +558,6 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 						appCtx,
 						clients[clientIdx],
 						&mockIDer{id: fileID},
-						time.Now(),
 					); err != nil {
 						t.Errorf("failed to subscribe client %d to %s: %v", clientIdx, fileID, err)
 					}
@@ -613,7 +607,7 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 					default:
 					}
 
-					_ = m.SubscribeToFile(appCtx, clients[clientIdx], &mockIDer{id: fid}, time.Now())
+					_ = m.SubscribeToFile(appCtx, clients[clientIdx], &mockIDer{id: fid})
 				}(i, fileID)
 
 				go func(clientIdx int, fid string) {
@@ -625,7 +619,7 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 					default:
 					}
 
-					_ = m.Unsubscribe(appCtx, clients[clientIdx], fid, time.Now())
+					m.Unsubscribe(clients[clientIdx], websocket_mod.FolderSubscribe, fid, time.Now())
 				}(i, fileID)
 			}
 		}
@@ -661,7 +655,7 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 			go func(cl *client.WsClient) {
 				defer subWg.Done()
 
-				_ = m.SubscribeToFile(appCtx, cl, &mockIDer{id: fileID}, time.Now())
+				_ = m.SubscribeToFile(appCtx, cl, &mockIDer{id: fileID})
 			}(c)
 		}
 
@@ -711,7 +705,7 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 			go func(cl *client.WsClient) {
 				defer subWg.Done()
 
-				_ = m.SubscribeToFile(appCtx, cl, &mockIDer{id: fileID}, time.Now())
+				_ = m.SubscribeToFile(appCtx, cl, &mockIDer{id: fileID})
 			}(c)
 		}
 
@@ -732,7 +726,7 @@ func TestClientManager_ConcurrentSubscriptions(t *testing.T) {
 					_ = m.GetSubscribers(appCtx, websocket_mod.FolderSubscribe, fileID)
 				}
 
-				_ = m.Unsubscribe(appCtx, cl, fileID, time.Now())
+				m.Unsubscribe(cl, websocket_mod.FolderSubscribe, fileID, time.Now())
 			}(clients[i])
 		}
 

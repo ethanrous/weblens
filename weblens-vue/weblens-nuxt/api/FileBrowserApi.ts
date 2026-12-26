@@ -44,10 +44,6 @@ export function UnsubFromFolder(subID: string) {
 
     useReconnectListener().removeSub(subID)
 
-    if (useWebsocketStore().status !== 'OPEN') {
-        return
-    }
-
     useWebsocketStore().send({
         action: WsAction.Unsubscribe,
         subscribeKey: subID,
@@ -195,4 +191,6 @@ export async function moveFiles(target: WeblensFile) {
         },
         shareID,
     )
+
+    await filesStore.refreshPageWithoutFolder()
 }

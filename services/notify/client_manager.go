@@ -22,9 +22,6 @@ import (
 
 const notificationChanCapacity = 1000
 
-// ErrSubscriptionNotFound is returned when attempting to unsubscribe from a subscription that does not exist.
-var ErrSubscriptionNotFound = wlerrors.New("subscription not found")
-
 // ClientManager manages websocket client connections and their subscriptions to various resources.
 type ClientManager struct {
 	webClientMap    map[string]*websocket_model.WsClient
@@ -38,23 +35,9 @@ type ClientManager struct {
 	cores   map[string]*websocket_model.WsClient
 	coresMu sync.RWMutex
 
-	// Key: subscription identifier, value: clientConn instance
-	// Use map to take advantage of O(1) lookup time when finding or removing clients
-	// by subscription identifier
-	// {
-	// 	"fileID": [
-	// 		*client1,
-	// 		*client2,
-	//     ]
-	// }
-	folderSubs map[string][]*websocket_model.WsClient
-	folderMu   sync.Mutex
-
-	taskSubs map[string][]*websocket_model.WsClient
-	taskMu   sync.Mutex
-
-	taskTypeSubs map[string][]*websocket_model.WsClient
-	taskTypeMu   sync.Mutex
+	// subs holds when each client subscribed to a file or a task
+	subs   map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time
+	subsMu sync.Mutex
 
 	notificationChan chan websocket_mod.WsResponseInfo
 
@@ -69,9 +52,7 @@ func NewClientManager(ctx context.Context) *ClientManager {
 		cores:                 map[string]*websocket_model.WsClient{},
 		remoteUpdateNotifyMap: map[string]chan struct{}{},
 
-		folderSubs:   map[string][]*websocket_model.WsClient{},
-		taskSubs:     map[string][]*websocket_model.WsClient{},
-		taskTypeSubs: map[string][]*websocket_model.WsClient{},
+		subs: map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time{},
 
 		notificationChan: make(chan websocket_mod.WsResponseInfo, notificationChanCapacity),
 
@@ -127,19 +108,13 @@ func (cm *ClientManager) ClientDisconnect(ctx context.Context, c *websocket_mode
 	// This comes first, because it ends a stalled write, which can block the queue of notifications.
 	closeErr := c.Disconnect()
 
-	c.SubLock()
-	subs := c.GetSubscriptions()
-	c.SubUnlock()
+	cm.subsMu.Lock()
+	maps.DeleteFunc(cm.subs, func(_ websocket_mod.Subscription, clients map[*websocket_model.WsClient]time.Time) bool {
+		delete(clients, c)
 
-	for _, s := range subs {
-		err := cm.removeSubscription(ctx, s, c, true)
-
-		// Client is leaving anyway, no point returning an error from here
-		// just log it
-		if err != nil {
-			wlog.FromContext(ctx).Error().Stack().Err(err).Msg("")
-		}
-	}
+		return len(clients) == 0
+	})
+	cm.subsMu.Unlock()
 
 	err := cm.removeClient(ctx, c)
 	if err != nil {
@@ -292,17 +267,11 @@ func (cm *ClientManager) GetConnectedAdmins() []*websocket_model.WsClient {
 // GetSubscribers returns a copy of the list of clients subscribed to the specified subscription type and key.
 func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.SubscriptionType, key string) (clients []*websocket_model.WsClient) {
 	switch st {
-	case websocket_mod.FolderSubscribe:
+	case websocket_mod.FolderSubscribe, websocket_mod.TaskSubscribe:
 		{
-			cm.folderMu.Lock()
-			clients = slices.Clone(cm.folderSubs[key])
-			cm.folderMu.Unlock()
-		}
-	case websocket_mod.TaskSubscribe:
-		{
-			cm.taskMu.Lock()
-			clients = slices.Clone(cm.taskSubs[key])
-			cm.taskMu.Unlock()
+			cm.subsMu.Lock()
+			clients = slices.Collect(maps.Keys(cm.subs[websocket_mod.Subscription{Type: st, SubscriptionID: key}]))
+			cm.subsMu.Unlock()
 		}
 	case websocket_mod.UserSubscribe:
 		{
@@ -316,12 +285,6 @@ func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.Su
 				},
 			)
 		}
-	case websocket_mod.TaskTypeSubscribe:
-		{
-			cm.taskTypeMu.Lock()
-			clients = slices.Clone(cm.taskTypeSubs[key])
-			cm.taskTypeMu.Unlock()
-		}
 	default:
 		err := wlerrors.Errorf("Unknown subscriber type: [%s]", st)
 		wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to get subscribers for key [%s]", key)
@@ -331,7 +294,7 @@ func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.Su
 }
 
 // SubscribeToFile subscribes a client to receive notifications for changes to a specific file.
-func (cm *ClientManager) SubscribeToFile(ctx context.Context, c *client_model.WsClient, file IDer, subTime time.Time) error {
+func (cm *ClientManager) SubscribeToFile(ctx context.Context, c *client_model.WsClient, file IDer) error {
 	if file == nil {
 		return wlerrors.New("file is nil")
 	}
@@ -340,14 +303,14 @@ func (cm *ClientManager) SubscribeToFile(ctx context.Context, c *client_model.Ws
 		return wlerrors.New("client is nil")
 	}
 
-	sub := websocket_mod.Subscription{Type: websocket_mod.FolderSubscribe, SubscriptionID: file.ID(), When: subTime}
+	sub := websocket_mod.Subscription{Type: websocket_mod.FolderSubscribe, SubscriptionID: file.ID()}
 	cm.addSubscription(ctx, sub, c)
 
 	return nil
 }
 
 // SubscribeToTask subscribes a client to receive notifications for a specific task.
-func (cm *ClientManager) SubscribeToTask(ctx context.Context, c *client_model.WsClient, task IDer, subTime time.Time) error {
+func (cm *ClientManager) SubscribeToTask(ctx context.Context, c *client_model.WsClient, task IDer) error {
 	if task == nil {
 		return wlerrors.New("task is nil")
 	}
@@ -356,7 +319,7 @@ func (cm *ClientManager) SubscribeToTask(ctx context.Context, c *client_model.Ws
 		return wlerrors.New("client is nil")
 	}
 
-	sub := websocket_mod.Subscription{Type: websocket_mod.TaskSubscribe, SubscriptionID: task.ID(), When: subTime}
+	sub := websocket_mod.Subscription{Type: websocket_mod.TaskSubscribe, SubscriptionID: task.ID()}
 
 	cm.addSubscription(ctx, sub, c)
 
@@ -370,45 +333,29 @@ func (cm *ClientManager) SubscribeToTask(ctx context.Context, c *client_model.Ws
 	return nil
 }
 
-// Unsubscribe removes a client's subscription to the specified key if the subscription exists and was created before the unsubscribe time.
-func (cm *ClientManager) Unsubscribe(ctx context.Context, client *websocket_model.WsClient, key string, unSubTime time.Time) error {
-	client.SubLock()
-	defer client.SubUnlock()
+// Unsubscribe ends a client's subscription if it started before the given time, and returns whether it did.
+func (cm *ClientManager) Unsubscribe(client *websocket_model.WsClient, st websocket_mod.SubscriptionType, key string, before time.Time) bool {
+	cm.subsMu.Lock()
+	defer cm.subsMu.Unlock()
 
-	var targetSub websocket_mod.Subscription
+	clients := cm.subs[websocket_mod.Subscription{Type: st, SubscriptionID: key}]
 
-	for _, sub := range client.GetSubscriptions() {
-		if sub.SubscriptionID != key {
-			continue
-		}
-
-		if !sub.When.Before(unSubTime) {
-			wlog.FromContext(ctx).Debug().Func(func(e *zerolog.Event) { e.Msgf("Ignoring unsubscribe request that happened before subscribe request") })
-
-			continue
-		}
-
-		targetSub = sub
-
-		break
+	when, ok := clients[client]
+	if !ok || !when.Before(before) {
+		return false
 	}
 
-	if targetSub == (websocket_mod.Subscription{}) {
-		return wlerrors.WithStack(ErrSubscriptionNotFound)
-	}
+	delete(clients, client)
 
-	client.RemoveSubscription(key)
-
-	return cm.removeSubscription(ctx, targetSub, client, false)
+	return true
 }
 
 // FolderSubToTask subscribes all clients watching a folder to a task associated with that folder.
 func (cm *ClientManager) FolderSubToTask(ctx context.Context, folderID string, task IDer) {
 	subs := cm.GetSubscribers(ctx, websocket_mod.FolderSubscribe, folderID)
 
-	subTime := time.Now()
 	for _, s := range subs {
-		err := cm.SubscribeToTask(ctx, s, task, subTime)
+		err := cm.SubscribeToTask(ctx, s, task)
 		if err != nil {
 			wlog.FromContext(ctx).Error().Stack().Err(err).Msg("")
 		}
@@ -416,34 +363,24 @@ func (cm *ClientManager) FolderSubToTask(ctx context.Context, folderID string, t
 }
 
 // UnsubscribeAllByID unsubscribes all clients from a subscription, by its ID. Useful to unsub all from a task when it completes or is canceled, for example.
-func (cm *ClientManager) UnsubscribeAllByID(ctx context.Context, subID string, subscriptionType websocket_mod.SubscriptionType) error {
-	subs := cm.GetSubscribers(ctx, subscriptionType, subID)
+func (cm *ClientManager) UnsubscribeAllByID(subID string, subscriptionType websocket_mod.SubscriptionType) {
+	cm.subsMu.Lock()
+	defer cm.subsMu.Unlock()
 
-	for _, s := range subs {
-		err := cm.Unsubscribe(ctx, s, subID, time.Now())
-		if err != nil && !wlerrors.Is(err, ErrSubscriptionNotFound) {
-			return err
-		} else if err != nil {
-			wlog.FromContext(ctx).Warn().Msgf("Subscription [%s] not found in UnsubscribeAllByID", subID)
-
-			continue
-		}
-	}
-
-	return nil
+	delete(cm.subs, websocket_mod.Subscription{Type: subscriptionType, SubscriptionID: subID})
 }
 
 // EndTask tells the followers of an ended task how it ended, and ends their subscriptions. Newer subscriptions belong to the next task with the same ID.
 func (cm *ClientManager) EndTask(ctx context.Context, t *task.Task) {
 	for _, c := range cm.GetSubscribers(ctx, websocket_mod.TaskSubscribe, t.ID()) {
-		err := cm.Unsubscribe(ctx, c, t.ID(), t.GetFinishTime())
-		if err == nil {
-			// The queue of Notify can be held up by one slow client.
-			err = c.Send(NewTaskExitNotification(t))
+		if !cm.Unsubscribe(c, websocket_mod.TaskSubscribe, t.ID(), t.GetFinishTime()) {
+			continue
 		}
 
-		if err != nil && !wlerrors.Is(err, ErrSubscriptionNotFound) {
-			wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to end a subscription to task [%s]", t.ID())
+		// The queue of Notify can be held up by one slow client.
+		err := c.Send(NewTaskExitNotification(t))
+		if err != nil {
+			wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to send the end of task [%s]", t.ID())
 		}
 	}
 }
@@ -464,17 +401,6 @@ func (cm *ClientManager) Send(ctx context.Context, msg websocket_mod.WsResponseI
 		clients = cm.GetAllClients()
 	} else {
 		clients = cm.GetSubscribers(ctx, msg.BroadcastType, msg.SubscribeKey)
-		clients = slices_mod.OnlyUnique(clients)
-
-		if msg.BroadcastType == websocket_mod.TaskSubscribe {
-			clients = append(
-				clients, cm.GetSubscribers(
-					ctx,
-					websocket_mod.TaskTypeSubscribe,
-					msg.TaskType,
-				)...,
-			)
-		}
 	}
 
 	if len(clients) != 0 {
@@ -533,87 +459,24 @@ func (cm *ClientManager) PushTowerUpdate(tower tower_model.Instance) bool {
 	}
 }
 
-func (cm *ClientManager) addSubscription(ctx context.Context, subInfo websocket_mod.Subscription, client *websocket_model.WsClient) {
-	client.SubLock()
-	defer client.SubUnlock()
+// addSubscription subscribes a client, or renews the time of its subscription.
+func (cm *ClientManager) addSubscription(ctx context.Context, sub websocket_mod.Subscription, client *websocket_model.WsClient) {
+	cm.subsMu.Lock()
+	defer cm.subsMu.Unlock()
 
 	if !client.Active.Load() {
-		wlog.FromContext(ctx).Debug().Msgf("Skipping subscription [%s] for inactive client [%s]", subInfo.SubscriptionID, client.GetClientID())
+		wlog.FromContext(ctx).Debug().Msgf("Skipping subscription [%s] for inactive client [%s]", sub.SubscriptionID, client.GetClientID())
 
 		return
 	}
 
-	switch subInfo.Type {
-	case websocket_mod.FolderSubscribe:
-		{
-			cm.folderMu.Lock()
-			addSub(cm.folderSubs, subInfo, client)
-			cm.folderMu.Unlock()
-
-			wlog.FromContext(ctx).Trace().Msgf("Added folder subscription [%s] for client [%s]", subInfo.SubscriptionID, client.GetClientID())
-		}
-	case websocket_mod.TaskSubscribe:
-		{
-			cm.taskMu.Lock()
-			addSub(cm.taskSubs, subInfo, client)
-			cm.taskMu.Unlock()
-
-			wlog.FromContext(ctx).Trace().Msgf("Added task subscription [%s] for client [%s]", subInfo.SubscriptionID, client.GetClientID())
-		}
-	case websocket_mod.TaskTypeSubscribe:
-		{
-			cm.taskTypeMu.Lock()
-			addSub(cm.taskTypeSubs, subInfo, client)
-			cm.taskTypeMu.Unlock()
-
-			wlog.FromContext(ctx).Trace().Msgf("Added task type subscription [%s] for client [%s]", subInfo.SubscriptionID, client.GetClientID())
-		}
-	default:
-		{
-			wlog.FromContext(ctx).Error().Msgf("Unknown subType: %s", subInfo.Type)
-
-			return
-		}
+	if cm.subs[sub] == nil {
+		cm.subs[sub] = map[*websocket_model.WsClient]time.Time{}
 	}
 
-	client.AddSubscription(subInfo)
-}
+	cm.subs[sub][client] = time.Now()
 
-func (cm *ClientManager) removeSubscription(
-	ctx context.Context, subInfo websocket_mod.Subscription, client *websocket_model.WsClient, removeAll bool,
-) error {
-	var err error
-
-	switch subInfo.Type {
-	case websocket_mod.FolderSubscribe:
-		{
-			cm.folderMu.Lock()
-			err = removeSubs(cm.folderSubs, subInfo, client, removeAll)
-			cm.folderMu.Unlock()
-
-			wlog.FromContext(ctx).Trace().Msgf("Removed file subscription [%s] for client [%s]", subInfo.SubscriptionID, client.GetClientID())
-		}
-	case websocket_mod.TaskSubscribe:
-		{
-			cm.taskMu.Lock()
-			err = removeSubs(cm.taskSubs, subInfo, client, removeAll)
-			cm.taskMu.Unlock()
-
-			wlog.FromContext(ctx).Trace().Msgf("Removed task subscription [%s] for client [%s]", subInfo.SubscriptionID, client.GetClientID())
-		}
-	case websocket_mod.TaskTypeSubscribe:
-		{
-			cm.taskTypeMu.Lock()
-			err = removeSubs(cm.taskTypeSubs, subInfo, client, removeAll)
-			cm.taskTypeMu.Unlock()
-		}
-	default:
-		{
-			return wlerrors.Errorf("Trying to remove unknown subscription type [%s]", subInfo.Type)
-		}
-	}
-
-	return err
+	wlog.FromContext(ctx).Trace().Msgf("Added %s [%s] for client [%s]", sub.Type, sub.SubscriptionID, client.GetClientID())
 }
 
 func (cm *ClientManager) disconnectLogins(ctx context.Context, match func(client_model.Login) bool) {
@@ -687,40 +550,6 @@ func (cm *ClientManager) notificationWorker(ctx context.Context) {
 			}
 		}
 	}
-}
-
-func addSub(subMap map[string][]*websocket_model.WsClient, subInfo websocket_mod.Subscription, client *websocket_model.WsClient) {
-	subs, ok := subMap[subInfo.SubscriptionID]
-
-	if !ok {
-		subs = []*websocket_model.WsClient{}
-	}
-
-	subMap[subInfo.SubscriptionID] = append(subs, client)
-}
-
-func removeSubs(
-	subMap map[string][]*websocket_model.WsClient, subInfo websocket_mod.Subscription, client *websocket_model.WsClient, removeAll bool,
-) error {
-	subs, ok := subMap[subInfo.SubscriptionID]
-	if !ok {
-		return wlerrors.Errorf("Tried to unsubscribe from non-existent key [%s]", subInfo.SubscriptionID)
-	}
-
-	if removeAll {
-		subs = slices_mod.Filter(subs, func(c *websocket_model.WsClient) bool { return c.GetClientID() != client.GetClientID() })
-	} else {
-		index := slices.IndexFunc(
-			subs, func(c *websocket_model.WsClient) bool { return c.GetClientID() == client.GetClientID() },
-		)
-		if index != -1 {
-			subs = slices.Delete(subs, index, index+1)
-		}
-	}
-
-	subMap[subInfo.SubscriptionID] = subs
-
-	return nil
 }
 
 func wsRecover(ctx context.Context) {

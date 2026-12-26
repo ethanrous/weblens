@@ -3,7 +3,6 @@ package backup
 
 import (
 	"net/http"
-	"time"
 
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/websocket"
@@ -87,7 +86,7 @@ func LaunchBackup(ctx ctxservice.RequestContext) {
 		}
 
 		// Subscribe the client who made the request to the backup task for real-time updates
-		err = ctx.ClientService.SubscribeToTask(ctx, ctx.Client(), t, time.Now())
+		err = ctx.ClientService.SubscribeToTask(ctx, ctx.Client(), t)
 		if err != nil {
 			// Log the error but do not fail the request, as the backup task has been created successfully
 			ctx.Log().Warn().Err(err).Msg("Failed to subscribe client to backup task")

@@ -1,8 +1,6 @@
 package reshape
 
 import (
-	"time"
-
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 )
 
@@ -21,7 +19,6 @@ func getSafeString(content websocket_mod.WsData, key string) (val string) {
 // GetSubscribeInfo extracts subscription information from a websocket response message.
 func GetSubscribeInfo(msg websocket_mod.WsResponseInfo) websocket_mod.SubscriptionInfo {
 	return websocket_mod.SubscriptionInfo{
-		When:           time.UnixMilli(msg.SentTime),
 		Type:           msg.BroadcastType,
 		SubscriptionID: msg.SubscribeKey,
 		ShareID:        getSafeString(msg.Content, "shareID"),
