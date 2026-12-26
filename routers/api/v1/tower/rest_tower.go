@@ -100,7 +100,6 @@ func GetRemotes(ctx context_service.RequestContext) {
 //
 //	@Param		request	body		wlstructs.NewServerParams	true	"New Server Params"
 //	@Success	201		{object}	wlstructs.TowerInfo			"New Server Info"
-//	@Success	400
 //	@Failure		400
 //	@Router		/tower/remote [post]
 func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServerParams) {
