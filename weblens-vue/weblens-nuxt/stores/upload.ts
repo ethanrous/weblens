@@ -1,6 +1,8 @@
+import type { AxiosError } from 'axios'
 import { defineStore } from 'pinia'
 import TaskQueue from '~/types/promiseQueue'
 import { recomputeSoFar, type FileUploadMetadata, type UploadInfo, addRate } from '~/types/uploadTypes'
+import { WLError } from '~/types/wlError'
 
 const MAX_UPLOAD_CHUNK_SIZE_BYTES: number = 25600000
 const MAX_CONCURRENT_UPLOAD_COUNT = 2
@@ -58,7 +60,7 @@ export const useUploadStore = defineStore('upload', () => {
             }
 
             upload.files[file.fileID] = file
-            upload.totalSize += file.file!.size!
+            upload.totalSize += file.file.size
         })
 
         uploads.value.set(uploadID, upload)
@@ -102,11 +104,13 @@ export const useUploadStore = defineStore('upload', () => {
         }
     }
 
-    function failUpload(uploadID: string, error: Error) {
+    function failUpload(uploadID: string, error: unknown) {
         console.error('Failing upload', uploadID, 'because', error)
         const upload = uploads.value.get(uploadID)
         if (upload) {
-            uploads.value.set(uploadID, { ...upload, status: 'failed', error })
+            // The first error is the reason, later ones only follow from it.
+            const reason = upload.error ?? Error(new WLError(error as AxiosError).message ?? String(error))
+            uploads.value.set(uploadID, { ...upload, status: 'failed', error: reason })
             triggerRef(uploads) // Trigger reactivity
         } else {
             console.warn(`Upload with ID ${uploadID} not found for failure update`)

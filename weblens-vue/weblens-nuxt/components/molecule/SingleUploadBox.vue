@@ -32,9 +32,10 @@
         </span>
         <span
             v-else-if="status === 'failed'"
-            :class="{ 'text-danger w-full': true }"
+            :class="{ 'text-danger w-full truncate': true }"
+            :title="upload.error?.message"
         >
-            Failed
+            {{ upload.error?.message ?? 'Failed' }}
         </span>
         <span
             v-else-if="status === 'completed'"
