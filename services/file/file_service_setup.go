@@ -270,7 +270,7 @@ func addMissingChildren(ctx context_service.AppContext, dir *file_model.WeblensF
 
 		return nil
 	} else if err != nil {
-		return dir.WithPortablePath(err)
+		return err
 	}
 
 	doFileCreation, _ := ctx.Value(doFileCreationContextKey{}).(bool)

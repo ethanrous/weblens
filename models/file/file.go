@@ -302,16 +302,6 @@ func (f *WeblensFileImpl) WithLock(fn func() error) error {
 	return fn()
 }
 
-// WithPortablePath puts the portable path of the file in place of the absolute one in an error of the os package.
-func (f *WeblensFileImpl) WithPortablePath(err error) error {
-	var pathErr *fs.PathError
-	if wlerrors.As(err, &pathErr) {
-		pathErr.Path = f.portablePath.String()
-	}
-
-	return wlerrors.WithStack(err)
-}
-
 func (f *WeblensFileImpl) Read(p []byte) (n int, err error) {
 	if f.memOnly {
 		copied, err := io.Copy(bytes.NewBuffer(f.buffer), bytes.NewReader(p))
@@ -397,19 +387,9 @@ func (f *WeblensFileImpl) ReadAll() ([]byte, error) {
 		return f.buffer, nil
 	}
 
-	osFile, err := f.open(os.O_RDONLY)
-	if err != nil {
-		return nil, err
-	}
+	data, err := os.ReadFile(f.portablePath.ToAbsolute())
 
-	defer osFile.Close() //nolint:errcheck
-
-	data, err := io.ReadAll(osFile)
-	if err != nil {
-		return nil, f.WithPortablePath(err)
-	}
-
-	return data, nil
+	return data, PortableError(err, f.GetPortablePath())
 }
 
 func (f *WeblensFileImpl) Write(data []byte) (int, error) {
@@ -429,7 +409,7 @@ func (f *WeblensFileImpl) Write(data []byte) (int, error) {
 		f.setModifyDate(time.Now())
 	}
 
-	return len(data), f.WithPortablePath(err)
+	return len(data), PortableError(err, f.GetPortablePath())
 }
 
 // WriteAt writes data to the file at the specified offset.
@@ -465,7 +445,7 @@ func (f *WeblensFileImpl) WriteAt(data []byte, seekLoc int64) error {
 		f.setModifyDate(time.Now())
 	}
 
-	return f.WithPortablePath(err)
+	return PortableError(err, f.GetPortablePath())
 }
 
 // GetChild returns the child file with the specified name.
@@ -582,7 +562,7 @@ func (f *WeblensFileImpl) RenameChild(child *WeblensFileImpl, newName string) er
 
 	current, err := os.Lstat(oldPath.ToAbsolute())
 	if err != nil {
-		return child.WithPortablePath(err)
+		return PortableError(err, oldPath)
 	}
 
 	// On a case-insensitive filesystem, a new name that differs only in case leads to the child itself.
@@ -658,7 +638,7 @@ func (f *WeblensFileImpl) CreateSelf() error {
 			return wlerrors.Errorf("failed to create file %s: %w", f.portablePath.String(), ErrFileAlreadyExists)
 		}
 
-		return f.WithPortablePath(err)
+		return PortableError(err, f.GetPortablePath())
 	}
 
 	return nil
@@ -871,7 +851,7 @@ func (f *WeblensFileImpl) LoadStat() (newSize int64, err error) {
 
 	stat, err := os.Stat(f.GetPortablePath().ToAbsolute())
 	if err != nil {
-		return -1, f.WithPortablePath(err)
+		return -1, PortableError(err, f.GetPortablePath())
 	}
 
 	f.setModifyDate(stat.ModTime())
@@ -932,7 +912,7 @@ func (f *WeblensFileImpl) SetPathRecursive(path file_system.Filepath) {
 func (f *WeblensFileImpl) open(flag int) (*os.File, error) {
 	osFile, err := os.OpenFile(f.portablePath.ToAbsolute(), flag, os.ModePerm)
 
-	return osFile, f.WithPortablePath(err)
+	return osFile, PortableError(err, f.GetPortablePath())
 }
 
 func (f *WeblensFileImpl) dirComputeSize() int64 {

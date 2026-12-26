@@ -3,7 +3,6 @@ package media
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -83,7 +82,7 @@ func (vs *VideoStreamer) GetChunk(chunkName string) (*os.File, error) {
 
 	chunk, err := os.Open(chunkPath.ToAbsolute())
 
-	return chunk, wlerrors.Wrap(errors.Unwrap(err), chunkPath.String())
+	return chunk, file_model.PortableError(err, chunkPath)
 }
 
 // GetChunkModified returns the last modified time of a video chunk.
@@ -96,7 +95,7 @@ func (vs *VideoStreamer) GetChunkModified(chunkName string) (time.Time, error) {
 			return time.Time{}, ErrChunkNotFound
 		}
 
-		return time.Time{}, wlerrors.Wrap(errors.Unwrap(err), chunkPath.String())
+		return time.Time{}, file_model.PortableError(err, chunkPath)
 	}
 
 	return stat.ModTime(), nil
@@ -127,12 +126,12 @@ func (vs *VideoStreamer) GetListFile() ([]byte, time.Time, error) {
 
 	listFile, err := os.ReadFile(listPath.ToAbsolute())
 	if err != nil {
-		return nil, time.Time{}, wlerrors.Wrap(errors.Unwrap(err), listPath.String())
+		return nil, time.Time{}, file_model.PortableError(err, listPath)
 	}
 
 	stat, err := os.Stat(listPath.ToAbsolute())
 	if err != nil {
-		return nil, time.Time{}, wlerrors.Wrap(errors.Unwrap(err), listPath.String())
+		return nil, time.Time{}, file_model.PortableError(err, listPath)
 	}
 
 	// Cache the list file only if transcoding is finished and no errors
@@ -162,7 +161,9 @@ func (vs *VideoStreamer) probeSourceBitrate(f *file_model.WeblensFileImpl) (vide
 
 	probeJSON, err := ffmpeg.Probe(f.GetPortablePath().ToAbsolute())
 	if err != nil {
-		return 0, 0, err
+		vs.log.Error().Err(err).Msgf("Failed to probe %s", f.GetPortablePath())
+
+		return 0, 0, wlerrors.Errorf("cannot read video [%s]", f.GetPortablePath())
 	}
 
 	probeResult := map[string]any{}
@@ -243,7 +244,7 @@ func (vs *VideoStreamer) transcodeChunks(f *file_model.WeblensFileImpl, speed st
 	err := os.Mkdir(vs.streamDirPath.ToAbsolute(), os.ModePerm)
 	if err != nil && !os.IsExist(err) {
 		vs.updateMu.Lock()
-		vs.err = wlerrors.Wrap(errors.Unwrap(err), vs.streamDirPath.String())
+		vs.err = file_model.PortableError(err, vs.streamDirPath)
 		vs.updateMu.Unlock()
 
 		return

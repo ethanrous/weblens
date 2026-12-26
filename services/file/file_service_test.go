@@ -2022,6 +2022,7 @@ func TestFileSystemErrors(t *testing.T) {
 
 	_, touchErr := touch(path, os.O_EXCL)
 	_, mkdirErr := mkdir(missing.Child("folder", true))
+	_, childrenErr := getChildFilepaths(missing)
 
 	for name, tt := range map[string]struct {
 		err    error
@@ -2030,6 +2031,7 @@ func TestFileSystemErrors(t *testing.T) {
 	}{
 		"touch":        {touchErr, path, os.ErrNotExist},
 		"mkdir":        {mkdirErr, missing.Child("folder", true), os.ErrNotExist},
+		"children":     {childrenErr, missing, os.ErrNotExist},
 		"rename":       {rename(path, locked), locked, os.ErrNotExist},
 		"link":         {link(path, locked), path, os.ErrNotExist},
 		"remove":       {remove(locked.Child("folder", true)), locked.Child("folder", true), os.ErrPermission},
@@ -2039,6 +2041,12 @@ func TestFileSystemErrors(t *testing.T) {
 		assert.ErrorContains(t, tt.err, tt.path.String(), name)
 		assert.NotContains(t, tt.err.Error(), root, name)
 	}
+
+	// A path below a file is neither there nor missing
+	belowFile := file_model.UsersRootPath.Child("a file", true).Child("below", false)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a file"), nil, 0o600))
+	assert.PanicsWithError(t, "stat "+belowFile.String()+": not a directory", func() { exists(belowFile) })
 
 	// There is nothing to remove, or the folder is not empty
 	assert.NoError(t, removeSingle(path))

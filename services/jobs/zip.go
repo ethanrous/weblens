@@ -62,7 +62,7 @@ func CreateZip(tsk *task.Task) {
 
 					stat, err := os.Stat(fAbs)
 					if err != nil {
-						tsk.ReqNoErr(f.WithPortablePath(err))
+						tsk.ReqNoErr(file_model.PortableError(err, f.GetPortablePath()))
 					}
 
 					filesInfoMap[fAbs] = stat

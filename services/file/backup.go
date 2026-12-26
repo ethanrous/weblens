@@ -155,12 +155,12 @@ func downloadToRestore(ctx context.Context, f history.FileState, download Downlo
 
 		return f, err
 	} else if err != nil {
-		return f, partial.WithPortablePath(err)
+		return f, file_model.PortableError(err, partial.GetPortablePath())
 	}
 
 	err = dest.Close()
 	if err != nil {
-		return f, partial.WithPortablePath(err)
+		return f, file_model.PortableError(err, partial.GetPortablePath())
 	}
 
 	f.Size = partial.Size()
@@ -171,7 +171,7 @@ func downloadToRestore(ctx context.Context, f history.FileState, download Downlo
 
 		err = os.Chtimes(partial.GetPortablePath().ToAbsolute(), version, version)
 		if err != nil {
-			return f, partial.WithPortablePath(err)
+			return f, file_model.PortableError(err, partial.GetPortablePath())
 		}
 
 		f.ContentID = contentID
@@ -194,7 +194,7 @@ func RemoveFromBackup(ctx context.Context, past history.PastPath) error {
 func keepContent(ctx context.Context, past history.PastPath) error {
 	info, err := os.Lstat(past.Path.AsFile().ToAbsolute())
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return wlerrors.Wrap(errors.Unwrap(wlerrors.Ignore(err, os.ErrNotExist, syscall.ENOTDIR)), past.Path.String())
+		return file_model.PortableError(wlerrors.Ignore(err, os.ErrNotExist, syscall.ENOTDIR), past.Path)
 	}
 
 	if slices.ContainsFunc(past.ContentIDs, func(contentID string) bool { return isSameFile(past.Path, restorePath(past.Path, contentID)) }) {
