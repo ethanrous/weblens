@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	cover_model "github.com/ethanrous/weblens/models/cover"
+	file_model "github.com/ethanrous/weblens/models/file"
 	media_model "github.com/ethanrous/weblens/models/media"
 	share_model "github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -86,6 +87,10 @@ func getIndexFields(ctx ctxservice.RequestContext, proxyAddress string) (fields 
 			if err != nil {
 				log.Error().Stack().Err(err).Msg("")
 
+				return fields
+			}
+
+			if file_model.IsFileInTrash(f) {
 				return fields
 			}
 

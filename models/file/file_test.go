@@ -424,7 +424,7 @@ func TestWeblensFile_Identity(t *testing.T) {
 		isInTrash := file.IsFileInTrash(trashF)
 		assert.True(t, isInTrash)
 
-		nonTrashPath := file_system.BuildFilePath(file.UsersTreeKey, "someuser2", "anyotherpath", "file.txt")
+		nonTrashPath := file_system.BuildFilePath(file.UsersTreeKey, "someuser2", "anyotherpath", "notes on "+file.UserTrashDirName)
 		nonTrashF := file.NewWeblensFile(file.NewFileOptions{
 			Path: nonTrashPath,
 		})

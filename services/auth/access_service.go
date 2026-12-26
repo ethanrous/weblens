@@ -37,7 +37,7 @@ var ErrFileAccessNotPermitted = wlerrors.Statusf(http.StatusForbidden, "file acc
 var ErrShareDoesNotPermitFile = wlerrors.Statusf(http.StatusForbidden, "share does not permit access to this file")
 
 func doesSharePermitFile(_ context.Context, file *file_model.WeblensFileImpl, share *share_model.FileShare) bool {
-	if share == nil || !share.Enabled || file.IsPastFile() {
+	if share == nil || !share.Enabled || file.IsPastFile() || file_model.IsFileInTrash(file) {
 		return false
 	}
 

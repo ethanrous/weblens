@@ -3,6 +3,7 @@ package file
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ethanrous/weblens/models/usermodel"
@@ -91,7 +92,7 @@ func GetFileOwnerNameFromPath(_ context.Context, portable wlfs.Filepath) (string
 
 // IsFileInTrash checks whether a file is located in the user trash directory.
 func IsFileInTrash(f *WeblensFileImpl) bool {
-	return strings.Contains(f.GetPortablePath().RelativePath(), UserTrashDirName)
+	return slices.Contains(strings.Split(f.GetPortablePath().RelativePath(), "/"), UserTrashDirName)
 }
 
 // PortableError puts the portable path in place of the absolute one in an *os.PathError.

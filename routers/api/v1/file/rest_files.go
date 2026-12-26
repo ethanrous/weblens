@@ -995,15 +995,6 @@ func MoveFiles(ctx context_service.RequestContext, filesData wlstructs.MoveFiles
 		return
 	}
 
-	if file_model.IsFileInTrash(newParent) {
-		if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, newParent, ctx.Share, share_model.SharePermissionDelete); err != nil {
-			// If the user does not have permission to delete, return forbidden
-			ctx.Error(http.StatusForbidden, err)
-
-			return
-		}
-	}
-
 	if len(filesData.Files) == 0 {
 		ctx.Error(http.StatusBadRequest, wlerrors.New("No file ids provided"))
 
