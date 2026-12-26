@@ -339,6 +339,7 @@ func GetFolderHistory(ctx context_service.RequestContext) {
 //	@Param		request	body		wlstructs.CreateFolderBody	true	"New folder body"
 //	@Param		shareID	query		string						false	"Share ID"
 //	@Success	200		{object}	wlstructs.FileInfo			"File Info"
+//	@Failure	409		{object}	wlstructs.WeblensErrorInfo	"The name is already taken"
 //	@Router		/folder [post]
 func CreateFolder(ctx context_service.RequestContext) {
 	body, err := netwrk.ReadRequestBody[wlstructs.CreateFolderBody](ctx.Req)
@@ -956,6 +957,7 @@ func RestoreFiles(ctx context_service.RequestContext) {
 //	@Success	200
 //	@Failure	403
 //	@Failure	404
+//	@Failure	409	{object}	wlstructs.WeblensErrorInfo	"The name is already taken"
 //	@Failure	500
 //	@Router		/files/{fileID} [patch]
 func UpdateFile(ctx context_service.RequestContext) {
@@ -1291,13 +1293,6 @@ func NewFileUpload(ctx context_service.RequestContext) {
 
 	for i, newFInfo := range params.NewFiles {
 		parent := parents[i]
-
-		child, _ := parent.GetChild(newFInfo.NewFileName)
-		if child != nil {
-			ctx.Error(http.StatusConflict, wlerrors.New("File with the same name already exists in folder"))
-
-			return
-		}
 
 		err = uTask.Manipulate(
 			func(meta task.Metadata) error {

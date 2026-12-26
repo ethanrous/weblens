@@ -347,6 +347,12 @@ paths:
         "404":
           content: {}
           description: Not Found
+        "409":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: The name is already taken
         "500":
           content: {}
           description: Internal Server Error
@@ -563,6 +569,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/FileInfo"
           description: File Info
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: The name is already taken
       security:
       - SessionAuth: []
       summary: Create a new folder

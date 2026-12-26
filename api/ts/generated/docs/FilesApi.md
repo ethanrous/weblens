@@ -924,7 +924,7 @@ No authorization required
 ### HTTP request headers
 
  - **Content-Type**: application/json
- - **Accept**: Not defined
+ - **Accept**: */*
 
 
 ### HTTP response details
@@ -933,6 +933,7 @@ No authorization required
 |**200** | OK |  -  |
 |**403** | Forbidden |  -  |
 |**404** | Not Found |  -  |
+|**409** | The name is already taken |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

@@ -467,6 +467,12 @@ const docTemplate = `{
                     "404": {
                         "description": "Not Found"
                     },
+                    "409": {
+                        "description": "The name is already taken",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error"
                     }
@@ -783,6 +789,12 @@ const docTemplate = `{
                         "description": "File Info",
                         "schema": {
                             "$ref": "#/definitions/FileInfo"
+                        }
+                    },
+                    "409": {
+                        "description": "The name is already taken",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
                         }
                     }
                 }

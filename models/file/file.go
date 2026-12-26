@@ -77,10 +77,10 @@ var ErrNoParent = wlerrors.New("file has no parent")
 var ErrNotChild = wlerrors.New("file is not a child of given directory")
 
 // ErrDirectoryAlreadyExists is returned when attempting to create a directory that already exists.
-var ErrDirectoryAlreadyExists = wlerrors.New("directory already exists")
+var ErrDirectoryAlreadyExists = wlerrors.Statusf(http.StatusConflict, "directory already exists")
 
 // ErrFileAlreadyExists is returned when attempting to create a file that already exists.
-var ErrFileAlreadyExists = wlerrors.New("file already exists")
+var ErrFileAlreadyExists = wlerrors.Statusf(http.StatusConflict, "file already exists")
 
 // ErrFileHistoryMissing is returned when file history is missing for a requested operation, but the file exists on the filesystem.
 // Notably this should only be used in the case that history will not be created automatically.
