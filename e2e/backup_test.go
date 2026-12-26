@@ -175,6 +175,7 @@ func TestBackupFilesInDirectories(t *testing.T) {
 	require.NoError(t, err)
 
 	// The history of another tower is not part of the backup
+	require.NoError(t, tower.SaveTower(coreSetup.ctx, &tower.Instance{TowerID: "other-tower", Name: "other", Role: tower.RoleBackup}))
 	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
 		ActionType: history.FileCreate,
 		Filepath:   folder.GetPortablePath().Child("test-file", false),
