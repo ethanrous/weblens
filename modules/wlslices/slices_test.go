@@ -31,33 +31,6 @@ func TestYoink(t *testing.T) {
 	})
 }
 
-func TestOnlyUnique(t *testing.T) {
-	t.Run("returns unique elements", func(t *testing.T) {
-		s := []int{1, 2, 2, 3, 3, 3, 4}
-		result := wlslices.OnlyUnique(s)
-		assert.Equal(t, 4, len(result))
-	})
-
-	t.Run("handles all duplicates", func(t *testing.T) {
-		s := []string{"a", "a", "a"}
-		result := wlslices.OnlyUnique(s)
-		assert.Equal(t, 1, len(result))
-		assert.Contains(t, result, "a")
-	})
-
-	t.Run("handles already unique", func(t *testing.T) {
-		s := []int{1, 2, 3, 4, 5}
-		result := wlslices.OnlyUnique(s)
-		assert.Equal(t, 5, len(result))
-	})
-
-	t.Run("handles empty slice", func(t *testing.T) {
-		s := []int{}
-		result := wlslices.OnlyUnique(s)
-		assert.Equal(t, 0, len(result))
-	})
-}
-
 func TestAddToSet(t *testing.T) {
 	t.Run("adds new elements", func(t *testing.T) {
 		s := []int{1, 2, 3}

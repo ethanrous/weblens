@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	client_model "github.com/ethanrous/weblens/models/client"
@@ -140,14 +139,10 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 			break
 		}
 
-		go func() {
-			defer wsRecover(ctx, c)
-
-			err := wsWebClientSwitchboard(ctx, buf, c)
-			if err != nil {
-				c.Error(err)
-			}
-		}()
+		err = wsWebClientSwitchboard(ctx, buf, c)
+		if err != nil {
+			c.Error(err)
+		}
 	}
 }
 
@@ -190,7 +185,7 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 				return err
 			}
 
-			err = ctx.ClientService.SubscribeToFile(ctx, c, file, time.UnixMilli(msg.SentTime))
+			err = ctx.ClientService.SubscribeToFile(ctx, c, file)
 			if err != nil {
 				return wlerrors.WithStack(err)
 			}
@@ -213,22 +208,17 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 
 		ctx.Log().Debug().Msgf("Subscribing to task [%s]", key)
 
-		err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.Now())
+		err = ctx.ClientService.SubscribeToTask(ctx, c, t)
 		if err != nil {
 			return wlerrors.Errorf("could not subscribe to task T[%s]: %w", key, err)
 		}
 
 		// A task that already ended sends no more events.
 		if _, status := t.Status(); status != task_model.TaskNoStatus {
-			err = c.Send(notify.NewTaskExitNotification(t))
-			if err != nil {
-				return err
-			}
+			ctx.ClientService.Unsubscribe(c, websocket_mod.TaskSubscribe, key, time.Now())
 
-			return wlerrors.Ignore(ctx.ClientService.Unsubscribe(ctx, c, key, time.Now()), notify.ErrSubscriptionNotFound)
+			return c.Send(notify.NewTaskExitNotification(t))
 		}
-	case websocket_mod.TaskTypeSubscribe:
-		ctx.Log().Error().Msgf("Task type subscription not implemented: %s", subscription.SubscriptionID)
 	default:
 		return wlerrors.Errorf("unknown subscription type: %s", msg.BroadcastType)
 	}
@@ -292,7 +282,7 @@ func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.W
 		return err
 	}
 
-	err = ctx.ClientService.SubscribeToTask(ctx, c, t, time.Now())
+	err = ctx.ClientService.SubscribeToTask(ctx, c, t)
 	if err != nil {
 		return err
 	}
@@ -303,6 +293,8 @@ func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.W
 }
 
 func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c *client_model.WsClient) error {
+	defer wsRecover(ctx, c)
+
 	var msg websocket_mod.WsResponseInfo
 
 	err := json.Unmarshal(msgBuf, &msg)
@@ -332,20 +324,8 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 		}
 
 	case websocket_mod.ActionUnsubscribe:
-		subscription := reshape.GetSubscribeInfo(msg)
-
-		if strings.HasPrefix(subscription.SubscriptionID, "TID#") {
-			subscription.SubscriptionID = subscription.SubscriptionID[4:]
-		} else if strings.HasPrefix(subscription.SubscriptionID, "TT#") {
-			subscription.SubscriptionID = subscription.SubscriptionID[3:]
-		}
-
-		err = ctx.ClientService.Unsubscribe(ctx, c, subscription.SubscriptionID, time.UnixMilli(msg.SentTime))
-		if err != nil && !wlerrors.Is(err, notify.ErrSubscriptionNotFound) {
-			c.Error(err)
-		} else if err != nil {
-			c.Log().Warn().Msgf("Subscription [%s] not found in websocket unsub", subscription.SubscriptionID)
-		}
+		// Browsers only unsubscribe from folders
+		ctx.ClientService.Unsubscribe(c, websocket_mod.FolderSubscribe, msg.SubscribeKey, time.Now())
 
 	case websocket_mod.ScanDirectory:
 		{

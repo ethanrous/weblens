@@ -411,7 +411,14 @@ func TestGetRunningTasks(t *testing.T) {
 		require.NoError(t, err)
 
 		zipTask := ctx.TaskService.GetTask(takeout.GetTaskID())
+
+		// The messages of a client are handled in order
+		for _, action := range []websocket_mod.WsAction{websocket_mod.ActionSubscribe, websocket_mod.ActionUnsubscribe} {
+			require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{Action: action, BroadcastType: websocket_mod.FolderSubscribe, SubscribeKey: homeID}))
+		}
+
 		follow(zipTask, nil)
+		assert.Empty(t, ctx.ClientService.GetSubscribers(ctx, websocket_mod.FolderSubscribe, homeID))
 		requireCancel(t, conn, zipTask)
 		requireFollowers(zipTask, 0)
 	})

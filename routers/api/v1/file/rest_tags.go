@@ -409,6 +409,10 @@ func GetFilesByTag(ctx context_service.RequestContext) {
 			return
 		}
 
+		if file_model.IsFileInTrash(file) {
+			continue
+		}
+
 		// Verify the requester can access this file
 		if _, err = auth.CanUserAccessFile(ctx, ctx.Requester, file, ctx.Share, share_model.SharePermissionView); err != nil {
 			continue

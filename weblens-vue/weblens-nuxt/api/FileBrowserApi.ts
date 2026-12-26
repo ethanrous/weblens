@@ -195,4 +195,6 @@ export async function moveFiles(target: WeblensFile) {
         },
         shareID,
     )
+
+    await filesStore.refreshPageWithoutFolder()
 }

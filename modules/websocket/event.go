@@ -35,9 +35,8 @@ const (
 
 	SystemSubscribe SubscriptionType = "systemSubscribe"
 
-	FolderSubscribe   SubscriptionType = "folderSubscribe"
-	TaskSubscribe     SubscriptionType = "taskSubscribe"
-	TaskTypeSubscribe SubscriptionType = "taskTypeSubscribe"
+	FolderSubscribe SubscriptionType = "folderSubscribe"
+	TaskSubscribe   SubscriptionType = "taskSubscribe"
 )
 
 // SystemSubscriberKey is the key used for system-wide WebSocket subscriptions.

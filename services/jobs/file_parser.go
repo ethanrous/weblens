@@ -76,10 +76,7 @@ func IndexDirectory(t *task.Task) {
 		// before we close unsubscribe from the task
 		ctx.ClientService.Flush(t.Ctx)
 
-		err := ctx.ClientService.UnsubscribeAllByID(t.Ctx, tsk.ID(), websocket.TaskSubscribe)
-		if err != nil {
-			tsk.Log().Error().Err(err).Msg("Failed to unsubscribe from task")
-		}
+		ctx.ClientService.UnsubscribeAllByID(tsk.ID(), websocket.TaskSubscribe)
 	})
 
 	t.Log().Debug().Func(func(e *zerolog.Event) {

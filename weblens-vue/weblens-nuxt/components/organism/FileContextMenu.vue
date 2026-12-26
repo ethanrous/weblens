@@ -141,7 +141,7 @@ async function handleNameFile(newName: string) {
 
     menuStore.setMenuMode()
     menuStore.setMenuOpen(false)
-    await filesStore.refreshSharedPage()
+    await filesStore.refreshPageWithoutFolder()
 }
 
 onMounted(() => {

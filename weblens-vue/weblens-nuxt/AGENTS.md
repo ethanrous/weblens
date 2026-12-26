@@ -14,7 +14,7 @@ The web client: a Vue 3 single page app on Nuxt 3 without SSR. Pinia stores in `
 - Many stores hold their data in a `shallowRef`. After a change inside of it, call `triggerRef` or assign a new value.
 - Websocket events are in `types/websocket.ts` and handled in `api/websocketHandlers.ts`. Both sides have to match, see `routers/api/v1/websocket/AGENTS.md`.
 - Subscribe with `SubToFolder` and `SubToTask`. They also subscribe again after the connection was lost.
-- The "Shared" page is not a folder and gets no events. Call `refreshSharedPage` after a change.
+- The "Shared" page and the tag pages are not folders and get no events. Call `refreshPageWithoutFolder` after a change.
 - Use `PortablePath` for paths, and `WLError` to get the message of the server from a failed request.
 - `mediaTypes` in `types/weblensMedia.ts` repeats the displayable types of `models/media/media_type.go`. Change both.
 - Build with `pnpm generate`. It compresses the scripts and styles in place, and the server sends every `.js` and `.css` as gzip. The `{{.Title}}` placeholders in `nuxt.config.ts` are filled by the server (`routers/web`).

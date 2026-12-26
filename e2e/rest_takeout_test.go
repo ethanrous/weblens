@@ -140,7 +140,7 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	awaitEnd(websocket_mod.TaskFailedEvent)
 
 	client := coreSetup.ctx.ClientService.GetClientByUsername("zipper")
-	require.NoError(t, coreSetup.ctx.ClientService.SubscribeToTask(coreSetup.ctx, client, coreSetup.ctx.TaskService.GetTask(taskID), time.Now()))
+	require.NoError(t, coreSetup.ctx.ClientService.SubscribeToTask(coreSetup.ctx, client, coreSetup.ctx.TaskService.GetTask(taskID)))
 	assert.Equal(t, taskID, runTakeout(task.TaskError))
 	awaitEnd(websocket_mod.TaskFailedEvent)
 

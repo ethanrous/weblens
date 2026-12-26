@@ -203,7 +203,7 @@ async function handleRemoveCover() {
             filesStore.getShareID(props.targetFile.id),
         )
         menuStore.setMenuOpen(false)
-        await filesStore.refreshSharedPage()
+        await filesStore.refreshPageWithoutFolder()
     } catch (error) {
         console.error('Error removing cover:', error)
     } finally {
@@ -382,11 +382,7 @@ async function handleDeleteFile(): Promise<void> {
         )
     }
 
-    // The "Shared" page gets no websocket event that removes the files.
-    if (locationStore.inShareRoot) {
-        filesStore.removeFiles(...fileIDs)
-    }
-
     menuStore.setMenuOpen(false)
+    await filesStore.refreshPageWithoutFolder()
 }
 </script>
