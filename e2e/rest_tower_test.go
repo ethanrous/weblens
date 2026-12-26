@@ -393,6 +393,10 @@ func TestGetRunningTasks(t *testing.T) {
 			return len(ctx.ClientService.GetSubscribers(ctx, websocket_mod.TaskSubscribe, sharedTask.ID())) == 1
 		}, 5*time.Second, 10*time.Millisecond)
 
+		// The next tasks need a free worker
+		adminTask.Cancel()
+		sharedTask.Cancel()
+
 		homeID, homeTask := scanHome(scannerClient)
 		requireCancel(t, conn, homeTask)
 
