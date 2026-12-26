@@ -117,19 +117,6 @@ func (s *stack) StackTrace() StackTrace {
 	return f
 }
 
-func (s *stack) shift() *stack {
-	if len(*s) == 0 {
-		return nil
-	}
-
-	frame := (*s)[0]
-	*s = (*s)[1:]
-
-	var st stack = []uintptr{frame}
-
-	return &st
-}
-
 func callers() *stack {
 	const depth = 32
 
@@ -285,7 +272,10 @@ func Wrap(err error, message string) error {
 	}
 }
 
-func wrapf(err error, format string, args ...any) error {
+// Wrapf returns an error annotating err with a stack trace
+// at the point Wrapf is called, and the format specifier.
+// If err is nil, Wrapf returns nil.
+func Wrapf(err error, format string, args ...any) error {
 	if err == nil {
 		return nil
 	}
@@ -295,21 +285,11 @@ func wrapf(err error, format string, args ...any) error {
 		msg:   fmt.Sprintf(format, args...),
 	}
 
-	calls := callers()
-	calls.shift() // remove wrapf caller from stack trace
-
 	return &withStack{
 		err,
-		calls,
+		callers(),
 		false,
 	}
-}
-
-// Wrapf returns an error annotating err with a stack trace
-// at the point Wrapf is called, and the format specifier.
-// If err is nil, Wrapf returns nil.
-func Wrapf(err error, format string, args ...any) error {
-	return wrapf(err, format, args...)
 }
 
 type withMessage struct {
