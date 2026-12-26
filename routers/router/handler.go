@@ -2,11 +2,8 @@
 package router
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
-	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
@@ -24,26 +21,6 @@ type Handler interface {
 // ServeHTTP implements the Handler interface by invoking the function.
 func (f HandlerFunc) ServeHTTP(ctx context_service.RequestContext) {
 	f(ctx)
-}
-
-// WithBody returns a handler that parses the JSON body of a request for h. If it cannot, it answers with a 400 and does not call h.
-func WithBody[T any](h func(ctx context_service.RequestContext, body T)) func(context_service.RequestContext) {
-	return func(ctx context_service.RequestContext) {
-		var body T
-
-		bodyBytes, err := io.ReadAll(ctx.Req.Body)
-		if err == nil {
-			err = json.Unmarshal(bodyBytes, &body)
-		}
-
-		if err != nil {
-			ctx.Error(http.StatusBadRequest, wlerrors.Wrap(err, "could not read the request body"))
-
-			return
-		}
-
-		h(ctx, body)
-	}
 }
 
 func getFromHTTP(w http.ResponseWriter, r *http.Request) context_service.RequestContext {

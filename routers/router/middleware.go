@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -352,6 +353,26 @@ func LimitBody(next Handler) Handler {
 
 		next.ServeHTTP(ctx)
 	})
+}
+
+// WithBody returns a handler that parses the JSON body of a request for h. If it cannot, it answers with a 400 and does not call h.
+func WithBody[T any](h func(ctx context_service.RequestContext, body T)) func(context_service.RequestContext) {
+	return func(ctx context_service.RequestContext) {
+		var body T
+
+		bodyBytes, err := io.ReadAll(ctx.Req.Body)
+		if err == nil {
+			err = json.Unmarshal(bodyBytes, &body)
+		}
+
+		if err != nil {
+			ctx.Error(http.StatusBadRequest, wlerrors.Wrap(err, "could not read the request body"))
+
+			return
+		}
+
+		h(ctx, body)
+	}
 }
 
 // CORSMiddleware returns a middleware that sets CORS headers for cross-origin requests.

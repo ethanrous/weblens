@@ -10,6 +10,7 @@ The REST API. `api.go` has the route table, each subdirectory has the handlers o
 - Without a login `ctx.Requester` is the `PUBLIC` user, and it is nil while the server is not set up. Check `ctx.IsLoggedIn`.
 - The share of a request comes from the query parameter `shareID` and is in `ctx.Share`. A route that works in a share needs that parameter in its Swagger annotation.
 - `ctx.Error(status, err)` uses the status of `err` if it has one, and the given status otherwise. Return after it. See `modules/wlerrors/AGENTS.md` for the text that the client gets.
+- A handler with a JSON body takes it as its second argument, and `api.go` registers it with `router.WithBody`. A body that cannot be parsed gets a 400 there, before the handler runs.
 - `ctx.Path` returns an empty string for a parameter that is not a valid file name.
 - `ctx.QueryInt` refuses values above 32 bits. Read times in milliseconds with `ctxservice.TimestampFromCtx` or `strconv.ParseInt`.
 - Response types are in `modules/wlstructs`, and `services/reshape` makes them from the models.
