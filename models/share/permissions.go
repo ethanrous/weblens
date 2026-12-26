@@ -27,7 +27,7 @@ const (
 type Permissions struct {
 	CanViewMedia bool `bson:"canViewMedia"` // Indicates if the user can view media content of the share
 	CanView      bool `bson:"canView"`      // Indicates if the user can view files in the share
-	CanEdit      bool `bson:"canEdit"`
+	CanEdit      bool `bson:"canEdit"`      // Includes download, see HasPermission
 	CanDownload  bool `bson:"canDownload"`
 	CanDelete    bool `bson:"canDelete"`
 }
@@ -100,7 +100,7 @@ func (p *Permissions) RemovePermission(permission Permission) {
 	p.AddPermission(permission, false)
 }
 
-// HasPermission checks if a specific permission is granted. Edit includes download.
+// HasPermission checks if a specific permission is granted.
 func (p *Permissions) HasPermission(permission Permission) bool {
 	switch permission {
 	case SharePermissionViewMedia:
