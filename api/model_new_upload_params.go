@@ -19,7 +19,7 @@ var _ MappedNullable = &NewUploadParams{}
 
 // NewUploadParams struct for NewUploadParams
 type NewUploadParams struct {
-	ChunkSize *int32 `json:"chunkSize,omitempty"`
+	ChunkSize *int64 `json:"chunkSize,omitempty"`
 	RootFolderID *string `json:"rootFolderID,omitempty"`
 }
 
@@ -41,9 +41,9 @@ func NewNewUploadParamsWithDefaults() *NewUploadParams {
 }
 
 // GetChunkSize returns the ChunkSize field value if set, zero value otherwise.
-func (o *NewUploadParams) GetChunkSize() int32 {
+func (o *NewUploadParams) GetChunkSize() int64 {
 	if o == nil || IsNil(o.ChunkSize) {
-		var ret int32
+		var ret int64
 		return ret
 	}
 	return *o.ChunkSize
@@ -51,7 +51,7 @@ func (o *NewUploadParams) GetChunkSize() int32 {
 
 // GetChunkSizeOk returns a tuple with the ChunkSize field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *NewUploadParams) GetChunkSizeOk() (*int32, bool) {
+func (o *NewUploadParams) GetChunkSizeOk() (*int64, bool) {
 	if o == nil || IsNil(o.ChunkSize) {
 		return nil, false
 	}
@@ -67,8 +67,8 @@ func (o *NewUploadParams) HasChunkSize() bool {
 	return false
 }
 
-// SetChunkSize gets a reference to the given int32 and assigns it to the ChunkSize field.
-func (o *NewUploadParams) SetChunkSize(v int32) {
+// SetChunkSize gets a reference to the given int64 and assigns it to the ChunkSize field.
+func (o *NewUploadParams) SetChunkSize(v int64) {
 	o.ChunkSize = &v
 }
 

@@ -4185,7 +4185,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "fileSize": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64"
                 },
                 "isDir": {
                     "type": "boolean"
@@ -4241,7 +4242,8 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "chunkSize": {
-                    "type": "integer"
+                    "type": "integer",
+                    "format": "int64"
                 },
                 "rootFolderID": {
                     "type": "string"

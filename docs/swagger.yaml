@@ -328,6 +328,7 @@ definitions:
   NewFileParams:
     properties:
       fileSize:
+        format: int64
         type: integer
       isDir:
         type: boolean
@@ -364,6 +365,7 @@ definitions:
   NewUploadParams:
     properties:
       chunkSize:
+        format: int64
         type: integer
       rootFolderID:
         type: string

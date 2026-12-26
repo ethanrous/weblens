@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**FileSize** | Pointer to **int32** |  | [optional] 
+**FileSize** | Pointer to **int64** |  | [optional] 
 **IsDir** | Pointer to **bool** |  | [optional] 
 **NewFileName** | Pointer to **string** |  | [optional] 
 **ParentFolderID** | Pointer to **string** |  | [optional] 
@@ -30,20 +30,20 @@ but it doesn't guarantee that properties required by API are set
 
 ### GetFileSize
 
-`func (o *NewFileParams) GetFileSize() int32`
+`func (o *NewFileParams) GetFileSize() int64`
 
 GetFileSize returns the FileSize field if non-nil, zero value otherwise.
 
 ### GetFileSizeOk
 
-`func (o *NewFileParams) GetFileSizeOk() (*int32, bool)`
+`func (o *NewFileParams) GetFileSizeOk() (*int64, bool)`
 
 GetFileSizeOk returns a tuple with the FileSize field if it's non-nil, zero value otherwise
 and a boolean to check if the value has been set.
 
 ### SetFileSize
 
-`func (o *NewFileParams) SetFileSize(v int32)`
+`func (o *NewFileParams) SetFileSize(v int64)`
 
 SetFileSize sets FileSize field to given value.
 

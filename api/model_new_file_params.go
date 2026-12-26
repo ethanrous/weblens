@@ -19,7 +19,7 @@ var _ MappedNullable = &NewFileParams{}
 
 // NewFileParams struct for NewFileParams
 type NewFileParams struct {
-	FileSize *int32 `json:"fileSize,omitempty"`
+	FileSize *int64 `json:"fileSize,omitempty"`
 	IsDir *bool `json:"isDir,omitempty"`
 	NewFileName *string `json:"newFileName,omitempty"`
 	ParentFolderID *string `json:"parentFolderID,omitempty"`
@@ -43,9 +43,9 @@ func NewNewFileParamsWithDefaults() *NewFileParams {
 }
 
 // GetFileSize returns the FileSize field value if set, zero value otherwise.
-func (o *NewFileParams) GetFileSize() int32 {
+func (o *NewFileParams) GetFileSize() int64 {
 	if o == nil || IsNil(o.FileSize) {
-		var ret int32
+		var ret int64
 		return ret
 	}
 	return *o.FileSize
@@ -53,7 +53,7 @@ func (o *NewFileParams) GetFileSize() int32 {
 
 // GetFileSizeOk returns a tuple with the FileSize field value if set, nil otherwise
 // and a boolean to check if the value has been set.
-func (o *NewFileParams) GetFileSizeOk() (*int32, bool) {
+func (o *NewFileParams) GetFileSizeOk() (*int64, bool) {
 	if o == nil || IsNil(o.FileSize) {
 		return nil, false
 	}
@@ -69,8 +69,8 @@ func (o *NewFileParams) HasFileSize() bool {
 	return false
 }
 
-// SetFileSize gets a reference to the given int32 and assigns it to the FileSize field.
-func (o *NewFileParams) SetFileSize(v int32) {
+// SetFileSize gets a reference to the given int64 and assigns it to the FileSize field.
+func (o *NewFileParams) SetFileSize(v int64) {
 	o.FileSize = &v
 }
 
