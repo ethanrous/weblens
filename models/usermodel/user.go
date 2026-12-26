@@ -63,16 +63,6 @@ func (u *User) GetUsername() string {
 	return u.Username
 }
 
-// GetDisplayName returns the user's display name (full name).
-func (u *User) GetDisplayName() string {
-	return u.DisplayName
-}
-
-// SetDisplayName updates the user's display name.
-func (u *User) SetDisplayName(fullName string) {
-	u.DisplayName = fullName
-}
-
 // IsPublic returns true if the user has public (unauthenticated) permissions.
 func (u *User) IsPublic() bool {
 	return u.UserPerms == UserPermissionPublic

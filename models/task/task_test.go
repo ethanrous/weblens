@@ -637,27 +637,6 @@ func TestPool_LockUnlock(t *testing.T) {
 	})
 }
 
-func TestPool_AddCleanup(t *testing.T) {
-	t.Run("registers cleanup function", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(1)
-		wp.Run(task.NewTestContext())
-
-		pool, err := wp.NewTaskPool(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		called := false
-
-		pool.AddCleanup(func(_ *task.Pool) {
-			called = true
-		})
-
-		// Cleanup is not called immediately
-		assert.False(t, called)
-	})
-}
-
 func TestPool_HandleTaskExit(t *testing.T) {
 	t.Run("returns true for non-replacement thread", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
@@ -886,15 +865,6 @@ func TestWorkerPool_GetTasksByJobName(t *testing.T) {
 	})
 }
 
-func TestWorkerPool_GetTaskPoolByJobName(t *testing.T) {
-	t.Run("returns nil for non-existent job", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(1)
-
-		pool := wp.GetTaskPoolByJobName("non-existent-job")
-		assert.Nil(t, pool)
-	})
-}
-
 func TestWorkerPool_ConcurrentAccess(t *testing.T) {
 	t.Run("handles concurrent pool creation", func(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
@@ -1115,49 +1085,6 @@ func TestTask_SetChildTaskPool(t *testing.T) {
 }
 
 // ==================== Task Callback Tests ====================
-
-func TestTask_SetPostAction(t *testing.T) {
-	t.Run("runs after successful completion", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		postActionRan := make(chan bool, 1)
-
-		wp.RegisterJob("post-action-job", func(tsk *task.Task) {
-			tsk.SetResult(task.Result{"key": "value"})
-			tsk.Success()
-		})
-
-		meta := task.NewTestMetadata("post-action-job")
-		tsk, err := wp.DispatchJob(context.Background(), "post-action-job", meta, nil)
-		assert.NoError(t, err)
-
-		tsk.SetPostAction(func(_ task.Result) {
-			postActionRan <- true
-		})
-
-		tsk.Wait()
-
-		select {
-		case ran := <-postActionRan:
-			assert.True(t, ran)
-		case <-time.After(2 * time.Second):
-			t.Error("post action should have run")
-		}
-	})
-
-	t.Run("runs immediately if task already completed successfully", func(t *testing.T) {
-		tsk := task.NewTestTask("task-1", "TestJob", 0, task.TaskSuccess, task.Result{"key": "value"}, time.Now())
-
-		postActionRan := false
-
-		tsk.SetPostAction(func(_ task.Result) {
-			postActionRan = true
-		})
-
-		assert.True(t, postActionRan)
-	})
-}
 
 func TestTask_SetCleanup(t *testing.T) {
 	t.Run("runs cleanup after task completes successfully", func(t *testing.T) {
@@ -1488,30 +1415,6 @@ func TestPool_SignalAllQueued(t *testing.T) {
 	}
 }
 
-func TestPool_RemoveTask(t *testing.T) {
-	t.Run("removes task from pool", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		pool, err := wp.NewTaskPool(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		wp.RegisterJob("remove-task-job", func(tsk *task.Task) {
-			tsk.Success()
-		})
-
-		meta := task.NewTestMetadata("remove-task-job")
-		tsk, err := wp.DispatchJob(context.Background(), "remove-task-job", meta, pool)
-		assert.NoError(t, err)
-
-		tsk.Wait()
-
-		pool.RemoveTask(tsk.ID())
-	})
-}
-
 func TestWorkerPool_RetainsFinishedTask(t *testing.T) {
 	wp := task.NewTestWorkerPool(2)
 	wp.Run(task.NewTestContext())
@@ -1519,7 +1422,7 @@ func TestWorkerPool_RetainsFinishedTask(t *testing.T) {
 	settled := make(chan struct{})
 
 	wp.RegisterJob("retain-finished-job", func(tsk *task.Task) {
-		tsk.SetPostAction(func(task.Result) { close(settled) })
+		tsk.SetCleanup(func(*task.Task) { close(settled) })
 		tsk.Success()
 	})
 
@@ -1528,7 +1431,7 @@ func TestWorkerPool_RetainsFinishedTask(t *testing.T) {
 	require.NoError(t, err)
 
 	tsk.Wait()
-	<-settled // wait for the post-action so the pool's task map has settled
+	<-settled // wait for the cleanup so the pool's task map has settled
 
 	assert.Same(t, tsk, wp.GetTask(tsk.ID()), "a finished non-persistent task should remain queryable in the worker pool")
 }
@@ -1814,40 +1717,6 @@ func TestWorkerPool_NewTaskPool_WithCreatedBy(t *testing.T) {
 
 		assert.NotNil(t, childPool)
 		assert.NotNil(t, childPool.CreatedInTask())
-	})
-}
-
-func TestWorkerPool_GetTaskPoolByJobName_WithMatch(t *testing.T) {
-	t.Run("returns pool created by matching job", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(2)
-		wp.Run(task.NewTestContext())
-
-		started := make(chan struct{})
-		canFinish := make(chan struct{})
-
-		wp.RegisterJob("pool-creator-job", func(tsk *task.Task) {
-			_, err := wp.NewTaskPool(tsk)
-			if err != nil {
-				tsk.Fail(err)
-
-				return
-			}
-
-			close(started)
-			<-canFinish
-			tsk.Success()
-		})
-
-		meta := task.NewTestMetadata("pool-creator-job")
-		_, err := wp.DispatchJob(context.Background(), "pool-creator-job", meta, nil)
-		assert.NoError(t, err)
-
-		<-started
-
-		pool := wp.GetTaskPoolByJobName("pool-creator-job")
-		assert.NotNil(t, pool)
-
-		close(canFinish)
 	})
 }
 

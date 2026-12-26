@@ -26,11 +26,6 @@ func (s Set[T]) Add(items ...T) {
 	}
 }
 
-// Remove removes an item from the Set.
-func (s Set[T]) Remove(item T) {
-	delete(s, item)
-}
-
 // Has returns true if the Set contains the specified item.
 func (s Set[T]) Has(item T) bool {
 	_, exists := s[item]

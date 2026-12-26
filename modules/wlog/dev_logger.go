@@ -51,30 +51,13 @@ func formatStack(traceback []any) string {
 
 	for _, block := range traceback {
 		blockMap, ok := block.(map[string]any)
-
-		var line string
-
-		var function string
-
-		var source string
-
-		var okSource bool
-
-		if ok {
-			function, _ = blockMap["func"].(string)
-			line, _ = blockMap["line"].(string)
-
-			source, okSource = blockMap["source"].(string)
-		} else {
-			blockMap, ok := block.(map[string]string)
-			if !ok {
-				continue
-			}
-
-			function = blockMap["func"]
-			line = blockMap["line"]
-			source, okSource = blockMap["source"]
+		if !ok {
+			continue
 		}
+
+		function, _ := blockMap["func"].(string)
+		line, _ := blockMap["line"].(string)
+		source, okSource := blockMap["source"].(string)
 
 		if strings.HasSuffix(function, "ServeHTTP") {
 			break

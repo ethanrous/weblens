@@ -77,7 +77,7 @@ func TestNewClient(t *testing.T) {
 		c := client.NewClient(context.Background(), conn, user)
 
 		assert.NotNil(t, c)
-		assert.True(t, c.IsOpen())
+		assert.True(t, c.Active.Load())
 		assert.NotEmpty(t, c.GetClientID())
 		assert.Equal(t, user, c.GetUser())
 		assert.Nil(t, c.GetInstance())
@@ -92,32 +92,12 @@ func TestNewClient(t *testing.T) {
 		c := client.NewClient(context.Background(), conn, tower)
 
 		assert.NotNil(t, c)
-		assert.True(t, c.IsOpen())
+		assert.True(t, c.Active.Load())
 		assert.NotEmpty(t, c.GetClientID())
 		assert.Equal(t, tower, c.GetInstance())
 		assert.Nil(t, c.GetUser())
 
 		_ = c.Disconnect()
-	})
-}
-
-func TestGetShortID(t *testing.T) {
-	t.Parallel()
-
-	t.Run("returns last 8 characters of UUID", func(t *testing.T) {
-		conn, _ := createMockConnection()
-		user := &user_model.User{Username: "testuser"}
-
-		c := client.NewClient(context.Background(), conn, user)
-		defer c.Disconnect() //nolint:errcheck
-
-		fullID := c.GetClientID()
-		shortID := c.GetShortID()
-
-		// UUID format is xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (36 chars)
-		// ShortID returns the last 8 characters (starting at index 28)
-		assert.Len(t, shortID, 8)
-		assert.Equal(t, fullID[28:], shortID)
 	})
 }
 
@@ -229,12 +209,12 @@ func TestDisconnect(t *testing.T) {
 		user := &user_model.User{Username: "testuser"}
 
 		c := client.NewClient(context.Background(), conn, user)
-		assert.True(t, c.IsOpen())
+		assert.True(t, c.Active.Load())
 
 		err := c.Disconnect()
 		require.NoError(t, err)
 
-		assert.False(t, c.IsOpen())
+		assert.False(t, c.Active.Load())
 	})
 
 	t.Run("disconnect is idempotent", func(t *testing.T) {
@@ -249,7 +229,7 @@ func TestDisconnect(t *testing.T) {
 		// Second disconnect should not error
 		err = c.Disconnect()
 		assert.NoError(t, err)
-		assert.False(t, c.IsOpen())
+		assert.False(t, c.Active.Load())
 	})
 }
 

@@ -171,40 +171,6 @@ func TestGetToken(t *testing.T) {
 	})
 }
 
-func TestGetAllTokensByTowerID(t *testing.T) {
-	ctx := db.SetupTestDB(t, auth.TokenCollectionKey)
-
-	t.Run("found", func(t *testing.T) {
-		towerID := "mockTowerID"
-		// Create a mock token
-		token := &auth.Token{
-			ID:          primitive.NewObjectID(),
-			Token:       makeSampleToken(),
-			CreatedTime: time.Now(),
-			LastUsed:    time.Now(),
-			Nickname:    "nickname",
-			Owner:       "owner",
-			CreatedBy:   towerID,
-		}
-		err := auth.SaveToken(ctx, token)
-		assert.NoError(t, err)
-
-		tokens, err := auth.GetAllTokensByTowerID(ctx, towerID)
-
-		assert.NoError(t, err)
-		assert.NotNil(t, tokens)
-		assert.Len(t, tokens, 1)
-	})
-
-	t.Run("not found", func(t *testing.T) {
-		ctx = context.WithValue(ctx, "towerID", "towerID") //nolint:revive
-		tokens, err := auth.GetAllTokensByTowerID(ctx, "nonexistent")
-
-		assert.NoError(t, err)
-		assert.Empty(t, tokens)
-	})
-}
-
 func TestDeleteToken(t *testing.T) {
 	ctx := db.SetupTestDB(t, auth.TokenCollectionKey)
 

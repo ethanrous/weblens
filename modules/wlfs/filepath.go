@@ -36,24 +36,6 @@ func BuildFilePath(rootAlias string, relPath ...string) Filepath {
 	}
 }
 
-// NewFilePath creates a Filepath from a root alias and absolute filesystem path.
-func NewFilePath(rootAlias, absolutePath string) (Filepath, error) {
-	root, err := getAbsolutePrefix(rootAlias)
-	if err != nil {
-		return Filepath{}, err
-	}
-
-	path := strings.TrimPrefix(absolutePath, root)
-	if len(path) != 0 && path[0] == '/' {
-		path = path[1:]
-	}
-
-	return Filepath{
-		RootAlias: rootAlias,
-		RelPath:   path,
-	}, nil
-}
-
 // ParsePortable parses a portable path string (format "alias:path") into a Filepath.
 func ParsePortable(portablePath string) (Filepath, error) {
 	before, after, ok := strings.Cut(portablePath, ":")
@@ -70,27 +52,9 @@ func ParsePortable(portablePath string) (Filepath, error) {
 	}, nil
 }
 
-// IsZeroFilepath returns true if the Filepath has no root alias or relative path.
-func IsZeroFilepath(wf Filepath) bool {
-	return wf.RootAlias == "" && wf.RelPath == ""
-}
-
 // IsZero returns true if the Filepath has no root alias or relative path.
 func (wf Filepath) IsZero() bool {
 	return wf.RootAlias == "" && wf.RelPath == ""
-}
-
-// Depth returns the number of path segments in the Filepath.
-func (wf Filepath) Depth() int {
-	if wf.IsZero() {
-		return 0
-	}
-
-	if wf.IsRoot() {
-		return 1
-	}
-
-	return strings.Count(wf.RelPath, "/") + 1
 }
 
 // IsRoot returns true if the filepath represents *a* root of the Weblens filesystem.
@@ -101,13 +65,6 @@ func (wf Filepath) IsRoot() bool {
 // RootName returns the root alias of the Filepath.
 func (wf Filepath) RootName() string {
 	return wf.RootAlias
-}
-
-// OverwriteRoot returns a new Filepath with the root alias replaced.
-func (wf Filepath) OverwriteRoot(newRoot string) Filepath {
-	wf.RootAlias = newRoot
-
-	return wf
 }
 
 // RelativePath returns the relative path portion of the Filepath.
@@ -226,23 +183,6 @@ func (wf Filepath) MarshalJSON() ([]byte, error) {
 	bs, err := json.Marshal(portable)
 
 	return bs, err
-}
-
-// UnmarshalJSON implements the json.Unmarshaler interface.
-func (wf *Filepath) UnmarshalJSON(b []byte) error {
-	path := ""
-	if err := json.Unmarshal(b, &path); err != nil {
-		return err
-	}
-
-	portable, err := ParsePortable(path)
-	if err != nil {
-		return err
-	}
-
-	*wf = portable
-
-	return nil
 }
 
 // MarshalBSONValue implements the bson.ValueMarshaler interface.

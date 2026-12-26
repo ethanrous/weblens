@@ -25,13 +25,6 @@ type WsResponseInfo struct {
 // 	SentAt  int64  `json:"sentAt"`
 // }
 
-// WsR Request interface
-type WsR interface {
-	GetKey() string
-	Action() WsAction
-	GetShareID() string
-}
-
 // Subscription represents a client's subscription to WebSocket events.
 type Subscription struct {
 	Type           SubscriptionType

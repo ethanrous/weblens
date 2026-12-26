@@ -140,26 +140,6 @@ func GetToken(ctx context.Context, tokenBytes [32]byte) (Token, error) {
 	return token, nil
 }
 
-// GetAllTokensByTowerID retrieves all tokens that were created by a specific tower.
-func GetAllTokensByTowerID(ctx context.Context, towerID string) (tokens []*Token, err error) {
-	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
-	if err != nil {
-		return
-	}
-
-	res, err := col.Find(ctx, bson.M{"createdBy": towerID})
-	if err != nil {
-		return
-	}
-
-	err = res.All(ctx, &tokens)
-	if err != nil {
-		return
-	}
-
-	return
-}
-
 // DeleteTokensByOwner removes every token of the given user.
 func DeleteTokensByOwner(ctx context.Context, owner string) error {
 	col, err := db.GetCollection[any](ctx, TokenCollectionKey)

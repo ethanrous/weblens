@@ -6,15 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ethanrous/weblens/modules/tests"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestBuildFilePath(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name     string
 		root     string
@@ -56,51 +53,7 @@ func TestBuildFilePath(t *testing.T) {
 	}
 }
 
-func TestNewFilePath(t *testing.T) {
-	tests.Setup(t)
-
-	// Setup test directory structure
-	tmpDir := t.TempDir()
-	err := wlfs.RegisterAbsolutePrefix("test", tmpDir)
-	require.NoError(t, err)
-
-	tests := []struct {
-		name         string
-		rootAlias    string
-		absolutePath string
-		wantErr      bool
-	}{
-		{
-			name:         "valid path",
-			rootAlias:    "test",
-			absolutePath: filepath.Join(tmpDir, "foo/bar.txt"),
-			wantErr:      false,
-		},
-		{
-			name:         "invalid root",
-			rootAlias:    "invalid",
-			absolutePath: filepath.Join(tmpDir, "foo/bar.txt"),
-			wantErr:      true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := wlfs.NewFilePath(tt.rootAlias, tt.absolutePath)
-			if tt.wantErr {
-				assert.Error(t, err)
-
-				return
-			}
-
-			assert.NoError(t, err)
-		})
-	}
-}
-
 func TestParsePortable(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name        string
 		portableStr string
@@ -143,8 +96,6 @@ func TestParsePortable(t *testing.T) {
 }
 
 func TestBSONMarshaling(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name     string
 		filepath wlfs.Filepath
@@ -185,13 +136,10 @@ func TestBSONMarshaling(t *testing.T) {
 }
 
 func TestMarshalJSON(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name     string
 		filepath wlfs.Filepath
 		want     string
-		err      error
 	}{
 		{
 			name:     "marshal regular path",
@@ -202,7 +150,6 @@ func TestMarshalJSON(t *testing.T) {
 			name:     "marshal empty path",
 			filepath: wlfs.Filepath{},
 			want:     `""`,
-			err:      wlfs.ErrInvalidPortablePath,
 		},
 	}
 
@@ -211,28 +158,11 @@ func TestMarshalJSON(t *testing.T) {
 			got, err := tt.filepath.MarshalJSON()
 			assert.NoError(t, err)
 			assert.Equal(t, tt.want, string(got))
-
-			// Test unmarshaling
-			var fp wlfs.Filepath
-
-			err = (&fp).UnmarshalJSON(got)
-
-			if tt.err != nil {
-				assert.Error(t, err)
-				assert.Equal(t, tt.err, err)
-
-				return
-			}
-
-			assert.NoError(t, err)
-			assert.Equal(t, tt.filepath, fp)
 		})
 	}
 }
 
 func TestFilepathMethods(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name     string
 		filepath wlfs.Filepath
@@ -243,7 +173,6 @@ func TestFilepathMethods(t *testing.T) {
 			filepath: wlfs.Filepath{},
 			checks: func(t *testing.T, fp wlfs.Filepath) {
 				assert.True(t, fp.IsZero())
-				assert.True(t, wlfs.IsZeroFilepath(fp))
 			},
 		},
 		{
@@ -300,8 +229,6 @@ func TestFilepathMethods(t *testing.T) {
 }
 
 func TestReplacePrefix(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name      string
 		path      wlfs.Filepath
@@ -341,8 +268,6 @@ func TestReplacePrefix(t *testing.T) {
 }
 
 func TestAbsolutePathRegistration(t *testing.T) {
-	tests.Setup(t)
-
 	tmpDir := t.TempDir()
 
 	tests := []struct {
@@ -392,8 +317,6 @@ func TestAbsolutePathRegistration(t *testing.T) {
 }
 
 func TestConcurrentPathOperations(t *testing.T) {
-	tests.Setup(t)
-
 	tmpDir := t.TempDir()
 
 	const numGoroutines = 10
@@ -446,8 +369,6 @@ func TestConcurrentPathOperations(t *testing.T) {
 }
 
 func TestToAbsolute(t *testing.T) {
-	tests.Setup(t)
-
 	tmpDir := t.TempDir()
 	err := wlfs.RegisterAbsolutePrefix("test", tmpDir)
 	require.NoError(t, err)
@@ -487,8 +408,6 @@ func TestToAbsolute(t *testing.T) {
 }
 
 func TestFilepathIsParentOf(t *testing.T) {
-	tests.Setup(t)
-
 	tests := []struct {
 		name   string
 		parent wlfs.Filepath

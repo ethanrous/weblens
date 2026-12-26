@@ -157,20 +157,6 @@ func (wp *WorkerPool) GetTasksByJobName(jobName string) []*Task {
 	return ret
 }
 
-// GetTaskPoolByJobName returns the task pool created by a task with the specified job name.
-func (wp *WorkerPool) GetTaskPoolByJobName(jobName string) *Pool {
-	wp.taskPoolMu.Lock()
-	defer wp.taskPoolMu.Unlock()
-
-	for _, tp := range wp.taskPoolMap {
-		if tp.CreatedInTask() != nil && tp.CreatedInTask().JobName() == jobName {
-			return tp
-		}
-	}
-
-	return nil
-}
-
 // RegisterJob adds a template for a repeatable job that can be called upon later in the program
 func (wp *WorkerPool) RegisterJob(jobName string, fn HandlerFunc, opts ...Options) {
 	wp.jobsMu.Lock()
@@ -759,15 +745,6 @@ func (wp *WorkerPool) cleanupTask(task *Task, workerID int64) {
 	}
 
 	task.Log().Trace().Msgf("Finished cleanups for task [%s]", task.taskID)
-
-	// The post action is intended to run after the task has completed, and after
-	// the cleanup has run. This is useful for tasks that need to use the result of
-	// the task to do something else, but don't want to block until the task is done
-	if task.postAction != nil && task.exitStatus.Load() == TaskSuccess {
-		task.Log().Trace().Msg("Running task post-action")
-		task.postAction(task.result)
-		task.Log().Trace().Msg("Finished task post-action")
-	}
 }
 
 func makeTaskID(meta Metadata, unique bool) string {

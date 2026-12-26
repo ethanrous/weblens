@@ -216,21 +216,6 @@ func (fa *FileAction) Key() FileActionKey {
 	return FileActionKey{FileID: fa.FileID, EventID: fa.EventID, ActionType: fa.ActionType, DestinationPath: fa.DestinationPath}
 }
 
-// GetTimestamp returns the timestamp of the file action.
-func (fa *FileAction) GetTimestamp() time.Time {
-	return fa.Timestamp
-}
-
-// SetSize sets the size of the file action.
-func (fa *FileAction) SetSize(size int64) {
-	fa.Size = size
-}
-
-// GetSize returns the size of the file action.
-func (fa *FileAction) GetSize() int64 {
-	return fa.Size
-}
-
 // IsCreateIsh returns true if the file action is a creation-like action, i.e. leaves behind a file (FileCreate, FileRestore, or FileMove).
 func (fa *FileAction) IsCreateIsh() bool {
 	return fa.ActionType == FileCreate || fa.ActionType == FileRestore || fa.ActionType == FileMove
@@ -252,16 +237,6 @@ func (fa *FileAction) GetDestinationPath() wlfs.Filepath {
 	}
 
 	return fa.DestinationPath
-}
-
-// GetActionType returns the action type of the file action.
-func (fa *FileAction) GetActionType() FileActionType {
-	return fa.ActionType
-}
-
-// SetFile sets the associated file for this FileAction.
-func (fa *FileAction) SetFile(file *file_model.WeblensFileImpl) {
-	fa.file = file
 }
 
 // SaveAction saves a FileAction to the database.

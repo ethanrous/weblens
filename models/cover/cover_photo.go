@@ -72,28 +72,6 @@ func DeleteCoverByFolderID(ctx context.Context, folderID string) error {
 	return nil
 }
 
-// UpsertCoverByFolderID creates or updates the cover photo for a folder.
-func UpsertCoverByFolderID(ctx context.Context, folderID, coverPhotoID string) error {
-	col, err := db.GetCollection[any](ctx, CoverPhotoCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	update := bson.M{
-		"$set": bson.M{
-			"folderID":     folderID,
-			"coverPhotoID": coverPhotoID,
-		},
-	}
-
-	opts := options.Update().SetUpsert(true)
-	if _, err = col.UpdateOne(ctx, bson.M{"folderID": folderID}, update, opts); err != nil {
-		return db.WrapError(err, "failed to upsert cover photo")
-	}
-
-	return nil
-}
-
 // GetCoversByFolderIDs retrieves cover photos for multiple folders in a single query.
 // Folders without covers are silently omitted from the result.
 func GetCoversByFolderIDs(ctx context.Context, folderIDs ...string) ([]Photo, error) {

@@ -36,14 +36,6 @@ func TestCoverPhoto_CRUD(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, coverPhotoID2, cp4.CoverPhotoID)
 
-	// Test UpsertCoverByFolderID (upsert new)
-	folderID2 := "test-folder-2"
-	err = cover.UpsertCoverByFolderID(ctx, folderID2, coverPhotoID)
-	require.NoError(t, err)
-	cp5, err := cover.GetCoverByFolderID(ctx, folderID2)
-	require.NoError(t, err)
-	require.Equal(t, coverPhotoID, cp5.CoverPhotoID)
-
 	// Test DeleteCoverByFolderID (existing)
 	err = cover.DeleteCoverByFolderID(ctx, folderID)
 	require.NoError(t, err)

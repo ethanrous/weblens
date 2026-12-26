@@ -5,8 +5,6 @@ import (
 	"sync"
 
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 func init() {
@@ -37,33 +35,8 @@ type Z interface {
 	WithContext(ctx context.Context) context.Context
 }
 
-// AppContexter provides access to the application's ContextZ.
-type AppContexter interface {
-	AppCtx() Z
-}
-
-var _ LoggerContext = &noplogger{}
-
-type noplogger struct{ context.Context }
-
-func (n *noplogger) Log() *zerolog.Logger {
-	return &log.Logger
-}
-
-func (n *noplogger) WithLogger(zerolog.Logger) {}
-
-// Background returns a LoggerContext with a no-op logger for use as a background context.
-func Background() LoggerContext {
-	return &noplogger{context.Background()}
-}
-
 // RequestDoerKey is the context key used to get the username of the user making a request.
 const RequestDoerKey = "doer"
-
-// Doer provides the identity of the user performing an action.
-type Doer interface {
-	Doer() string
-}
 
 // WgKey is the context key used to store a WaitGroup for coordinating goroutines.
 const WgKey = "wg"

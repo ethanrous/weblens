@@ -101,69 +101,6 @@ func TestGetActionsPage(t *testing.T) {
 	}
 }
 
-func TestGetAllActionsByTowerID(t *testing.T) {
-	ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
-
-	now := time.Now()
-
-	// Create actions for different towers
-	actions := []history.FileAction{
-		*createTestAction(t, testActionOptions{
-			Timestamp:  now,
-			ActionType: history.FileCreate,
-			Filepath:   wlfs.BuildFilePath("USERS", "user1/file1.txt"),
-			TowerID:    "tower-alpha",
-			FileID:     "file1",
-			EventID:    "event1",
-		}),
-		*createTestAction(t, testActionOptions{
-			Timestamp:  now.Add(time.Minute),
-			ActionType: history.FileCreate,
-			Filepath:   wlfs.BuildFilePath("USERS", "user1/file2.txt"),
-			TowerID:    "tower-alpha",
-			FileID:     "file2",
-			EventID:    "event2",
-		}),
-		*createTestAction(t, testActionOptions{
-			Timestamp:  now,
-			ActionType: history.FileCreate,
-			Filepath:   wlfs.BuildFilePath("USERS", "user2/file3.txt"),
-			TowerID:    "tower-beta",
-			FileID:     "file3",
-			EventID:    "event3",
-		}),
-	}
-
-	err := history.SaveActions(ctx, actions)
-	if err != nil {
-		t.Fatalf("failed to save actions: %v", err)
-	}
-
-	// NOTE: GetAllActionsByTowerID uses $unwind on "actions" array which expects nested structure,
-	// but SaveAction saves flat documents. This test verifies current behavior.
-	t.Run("returns empty due to unwind on non-existent array", func(t *testing.T) {
-		result, err := journal.GetAllActionsByTowerID(ctx, "tower-alpha")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		// Currently returns 0 due to $unwind on non-existent "actions" array
-		if len(result) != 0 {
-			t.Logf("GetAllActionsByTowerID returned %d actions (structure may have been fixed)", len(result))
-		}
-	})
-
-	t.Run("get actions for non-existent tower", func(t *testing.T) {
-		result, err := journal.GetAllActionsByTowerID(ctx, "tower-gamma")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(result) != 0 {
-			t.Errorf("expected 0 actions for tower-gamma, got %d", len(result))
-		}
-	})
-}
-
 func TestGetLatestPathByID(t *testing.T) {
 	ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
 

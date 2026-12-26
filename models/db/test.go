@@ -37,10 +37,6 @@ type cachingTestContext struct {
 	cacheLock *sync.RWMutex
 }
 
-func (c *cachingTestContext) Database() *mongo.Database {
-	return c.db
-}
-
 func (c *cachingTestContext) GetCache(col string) *sturdyc.Client[any] {
 	c.cacheLock.RLock()
 	cache, ok := c.caches[col]
@@ -67,8 +63,6 @@ func (c *cachingTestContext) GetCache(col string) *sturdyc.Client[any] {
 func (c *cachingTestContext) Log() *zerolog.Logger {
 	return c.logger
 }
-
-func (c *cachingTestContext) WithLogger(_ zerolog.Logger) {}
 
 func (c *cachingTestContext) WithContext(ctx context.Context) context.Context {
 	return &cachingTestContext{
@@ -108,7 +102,7 @@ func SetupTestDBWithCache(t *testing.T, collectionKey string, indexModels ...mon
 
 	plainCtx := context.WithValue(context.Background(), context_mod.WgKey, &sync.WaitGroup{})
 
-	testDB, err := ConnectToMongo(plainCtx, config.GetMongoDBUri(), safeTestName(t.Name()))
+	testDB, err := ConnectToMongo(plainCtx, config.GetConfig().MongoDBUri, safeTestName(t.Name()))
 	if err != nil {
 		panic(err)
 	}
@@ -151,7 +145,7 @@ func SetupTestDBWithCache(t *testing.T, collectionKey string, indexModels ...mon
 func SetupTestDB(t *testing.T, collectionKey string, indexModels ...mongo.IndexModel) context.Context {
 	ctx := context.WithValue(context.Background(), context_mod.WgKey, &sync.WaitGroup{})
 
-	testDB, err := ConnectToMongo(ctx, config.GetMongoDBUri(), safeTestName(t.Name()))
+	testDB, err := ConnectToMongo(ctx, config.GetConfig().MongoDBUri, safeTestName(t.Name()))
 	if err != nil {
 		panic(err)
 	}

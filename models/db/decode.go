@@ -7,7 +7,6 @@ import (
 // Decoder provides an interface for decoding database results into typed values.
 type Decoder[T any] interface {
 	Decode(v T) error
-	Err() error
 }
 
 // queryResult is the raw document that a query found, or the error of the query.
@@ -26,8 +25,4 @@ func (d *decoder[T]) Decode(v T) error {
 	}
 
 	return bson.Unmarshal(d.doc, v)
-}
-
-func (d *decoder[T]) Err() error {
-	return d.err
 }

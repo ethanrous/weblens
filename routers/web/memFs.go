@@ -76,20 +76,6 @@ func newWrapFile(r *memFileReal) *MemFileWrap {
 	}
 }
 
-// Exists checks if a file exists at the specified path in the in-memory filesystem.
-func (fs *InMemoryFS) Exists(_ string, path string) bool {
-	switch path {
-	case "/", "//":
-		return false
-	case "/index":
-		return true
-	}
-
-	_, err := fs.Open(path)
-
-	return err == nil
-}
-
 // MemFileWrap wraps a memFileReal to provide http.File interface with read position tracking.
 type MemFileWrap struct {
 	realFile *memFileReal

@@ -143,11 +143,6 @@ func (c AppContext) Notify(ctx context.Context, data ...websocket.WsResponseInfo
 	c.ClientService.Notify(ctx, data...)
 }
 
-// Database returns the MongoDB database instance for the application.
-func (c AppContext) Database() *mongo.Database {
-	return c.DB
-}
-
 // GetCache retrieves or creates a cache client for the specified collection.
 func (c AppContext) GetCache(col string) *sturdyc.Client[any] {
 	c.cacheLock.RLock()

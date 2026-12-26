@@ -83,7 +83,7 @@ func TestResetTowerRevokesCredentials(t *testing.T) {
 	_, err = session.GetByID(coreSetup.ctx, userSession.ID)
 	require.ErrorIs(t, err, session.ErrSessionNotFound)
 
-	apiKeys, err := auth.GetAllTokensByTowerID(coreSetup.ctx, coreSetup.ctx.LocalTowerID)
+	apiKeys, err := auth.GetTokensByUser(coreSetup.ctx, "admin")
 	require.NoError(t, err)
 	assert.Empty(t, apiKeys)
 	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())

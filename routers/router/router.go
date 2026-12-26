@@ -90,15 +90,6 @@ func (r *Router) Delete(path string, h ...any) {
 	r.Method(http.MethodDelete, path, h...)
 }
 
-// Route creates a sub-router for the specified pattern and executes the provided configuration function.
-func (r *Router) Route(pattern string, fn func(r *Router)) *Router {
-	r.chi.Route(r.prefix+pattern, func(r chi.Router) {
-		fn(&Router{chi: r})
-	})
-
-	return r
-}
-
 // Group creates a routing group with the specified path prefix and middleware that applies to all routes registered within fn.
 func (r *Router) Group(path string, fn func(), middlewares ...any) {
 	previousGroupPrefix := r.prefix

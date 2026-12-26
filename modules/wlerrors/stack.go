@@ -49,17 +49,6 @@ func (f Frame) Format(s fmt.State, verb rune) {
 	}
 }
 
-// MarshalText formats a stacktrace Frame as a text string. The output is the
-// same as that of fmt.Sprintf("%+v", f), but without newlines or tabs.
-func (f Frame) MarshalText() ([]byte, error) {
-	name := f.name()
-	if name == "unknown" {
-		return []byte(name), nil
-	}
-
-	return fmt.Appendf(nil, "%s %s:%d", name, f.file(), f.line()), nil
-}
-
 // pc returns the program counter for this frame;
 // multiple frames may have the same PC value.
 func (f Frame) pc() uintptr { return uintptr(f) - 1 }
@@ -102,49 +91,6 @@ func (f Frame) name() string {
 
 // StackTrace is stack of Frames from innermost (newest) to outermost (oldest).
 type StackTrace []Frame
-
-// Format formats the stack of Frames according to the fmt.Formatter interface.
-//
-//	%s	lists source files for each Frame in the stack
-//	%v	lists the source file and line number for each Frame in the stack
-//
-// Format accepts flags that alter the printing of some verbs, as follows:
-//
-//	%+v   Prints filename, function, and line number for each Frame in the stack.
-func (st StackTrace) Format(s fmt.State, verb rune) {
-	switch verb {
-	case 'v':
-		switch {
-		case s.Flag('+'):
-			for _, f := range st {
-				_, _ = io.WriteString(s, "\n")
-				f.Format(s, verb)
-			}
-		case s.Flag('#'):
-			_, _ = fmt.Fprintf(s, "%#v", []Frame(st))
-		default:
-			st.formatSlice(s, verb)
-		}
-	case 's':
-		st.formatSlice(s, verb)
-	}
-}
-
-// formatSlice will format this StackTrace into the given buffer as a slice of
-// Frame, only valid when called with '%s' or '%v'.
-func (st StackTrace) formatSlice(s fmt.State, verb rune) {
-	_, _ = io.WriteString(s, "[")
-
-	for i, f := range st {
-		if i > 0 {
-			_, _ = io.WriteString(s, " ")
-		}
-
-		f.Format(s, verb)
-	}
-
-	_, _ = io.WriteString(s, "]")
-}
 
 // stack represents a stack of program counters.
 type stack []uintptr
@@ -210,14 +156,6 @@ func funcname(name string) string {
 func New(message string) error {
 	return &fundamental{
 		msg:   message,
-		stack: callers(),
-	}
-}
-
-// NewF returns a new error formatted with the supplied format specifier and arguments.
-func NewF(format string, args ...any) error {
-	return &fundamental{
-		msg:   fmt.Sprintf(format, args...),
 		stack: callers(),
 	}
 }
@@ -347,7 +285,7 @@ func Wrap(err error, message string) error {
 	}
 }
 
-func wrapf(err error, replace bool, format string, args ...any) error {
+func wrapf(err error, format string, args ...any) error {
 	if err == nil {
 		return nil
 	}
@@ -363,7 +301,7 @@ func wrapf(err error, replace bool, format string, args ...any) error {
 	return &withStack{
 		err,
 		calls,
-		replace,
+		false,
 	}
 }
 
@@ -371,41 +309,7 @@ func wrapf(err error, replace bool, format string, args ...any) error {
 // at the point Wrapf is called, and the format specifier.
 // If err is nil, Wrapf returns nil.
 func Wrapf(err error, format string, args ...any) error {
-	return wrapf(err, false, format, args...)
-}
-
-// WrapfReplace returns an error annotating err with a stack trace
-// at the point Wrapf is called, and the format specifier. This stack
-// trace will replace any existing stack trace in the error chain.
-// If err is nil, WrapfReplace returns nil.
-func WrapfReplace(err error, format string, args ...any) error {
-	return wrapf(err, true, format, args...)
-}
-
-// WithMessage annotates err with a new message.
-// If err is nil, WithMessage returns nil.
-func WithMessage(err error, message string) error {
-	if err == nil {
-		return nil
-	}
-
-	return &withMessage{
-		cause: err,
-		msg:   message,
-	}
-}
-
-// WithMessagef annotates err with the format specifier.
-// If err is nil, WithMessagef returns nil.
-func WithMessagef(err error, format string, args ...any) error {
-	if err == nil {
-		return nil
-	}
-
-	return &withMessage{
-		cause: err,
-		msg:   fmt.Sprintf(format, args...),
-	}
+	return wrapf(err, format, args...)
 }
 
 type withMessage struct {
@@ -433,32 +337,4 @@ func (w *withMessage) Format(s fmt.State, verb rune) {
 	case 's', 'q':
 		_, _ = io.WriteString(s, w.Error())
 	}
-}
-
-// Cause returns the underlying cause of the error, if possible.
-// An error value has a cause if it implements the following
-// interface:
-//
-//	type causer interface {
-//	       Cause() error
-//	}
-//
-// If the error does not implement Cause, the original error will
-// be returned. If the error is nil, nil will be returned without further
-// investigation.
-func Cause(err error) error {
-	type causer interface {
-		Cause() error
-	}
-
-	for err != nil {
-		cause, ok := err.(causer)
-		if !ok {
-			break
-		}
-
-		err = cause.Cause()
-	}
-
-	return err
 }

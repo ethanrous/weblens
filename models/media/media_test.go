@@ -12,12 +12,12 @@ import (
 )
 
 func newTestMedia(contentID, owner string) *media.Media {
-	m := media.NewMedia(contentID)
-	m.SetOwner(owner)
-	m.SetEnabled(true)
-	m.SetCreateDate(time.Now())
-
-	return m
+	return &media.Media{
+		ContentID:  contentID,
+		Owner:      owner,
+		Enabled:    true,
+		CreateDate: time.Now(),
+	}
 }
 
 func TestSaveMediaUpsert(t *testing.T) {
@@ -36,7 +36,7 @@ func TestSaveMediaUpsert(t *testing.T) {
 
 	got, err := media.GetMediaByContentID(ctx, "A")
 	require.NoError(t, err)
-	assert.Equal(t, "bob", got.GetOwner())
+	assert.Equal(t, "bob", got.Owner)
 	assert.ElementsMatch(t, []string{"f1", "f2"}, got.FileIDs)
 	assert.Equal(t, []string{"alice"}, got.LikedBy)
 	assert.True(t, got.Hidden)
@@ -145,7 +145,7 @@ func TestGetMedia(t *testing.T) {
 	for i, id := range []string{"m1", "m2", "m3"} {
 		m := newTestMedia(id, "alice")
 		m.FileIDs = []string{"f-" + id}
-		m.SetCreateDate(base.Add(time.Duration(i) * time.Hour))
+		m.CreateDate = base.Add(time.Duration(i) * time.Hour)
 		require.NoError(t, media.SaveMedia(ctx, m))
 	}
 
@@ -153,13 +153,13 @@ func TestGetMedia(t *testing.T) {
 	hidden := newTestMedia("m-hidden", "alice")
 	hidden.FileIDs = []string{"f-hidden"}
 	hidden.Hidden = true
-	hidden.SetCreateDate(base.Add(4 * time.Hour))
+	hidden.CreateDate = base.Add(4 * time.Hour)
 	require.NoError(t, media.SaveMedia(ctx, hidden))
 
 	// Alice media with empty fileIDs array (should be excluded by $ne:[])
 	noFiles := newTestMedia("m-nofiles", "alice")
 	noFiles.FileIDs = []string{}
-	noFiles.SetCreateDate(base.Add(5 * time.Hour))
+	noFiles.CreateDate = base.Add(5 * time.Hour)
 	require.NoError(t, media.SaveMedia(ctx, noFiles))
 
 	// Bob's media
@@ -203,7 +203,7 @@ func TestGetPagedMedias(t *testing.T) {
 	for i, id := range ids {
 		m := newTestMedia(id, "alice")
 		m.MimeType = "image/jpeg"
-		m.SetCreateDate(base.Add(time.Duration(i/4) * time.Hour))
+		m.CreateDate = base.Add(time.Duration(i/4) * time.Hour)
 		require.NoError(t, media.SaveMedia(ctx, m))
 	}
 
@@ -211,13 +211,13 @@ func TestGetPagedMedias(t *testing.T) {
 	vid := newTestMedia("vid1", "alice")
 	vid.MimeType = "video/mp4"
 	vid.Duration = 5000
-	vid.SetCreateDate(base.Add(6 * time.Hour))
+	vid.CreateDate = base.Add(6 * time.Hour)
 	require.NoError(t, media.SaveMedia(ctx, vid))
 
 	// 1 raw media
 	raw := newTestMedia("raw1", "alice")
 	raw.MimeType = "image/x-sony-arw"
-	raw.SetCreateDate(base.Add(7 * time.Hour))
+	raw.CreateDate = base.Add(7 * time.Hour)
 	require.NoError(t, media.SaveMedia(ctx, raw))
 
 	allIDs := append(ids, "vid1", "raw1")
@@ -414,12 +414,12 @@ func TestAddFileToMedia(t *testing.T) {
 
 func TestIsSufficentlyProcessed(t *testing.T) {
 	newMedia := func(mime string) *media.Media {
-		m := media.NewMedia("isp-" + mime)
-		m.FileIDs = []string{"f1"}
-		m.MimeType = mime
-		m.Location = [2]float64{1, 1}
-
-		return m
+		return &media.Media{
+			ContentID: "isp-" + mime,
+			FileIDs:   []string{"f1"},
+			MimeType:  mime,
+			Location:  [2]float64{1, 1},
+		}
 	}
 
 	t.Run("non-image-recognition media needs no image embedding", func(t *testing.T) {

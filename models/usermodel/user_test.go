@@ -413,27 +413,6 @@ func TestUser_Delete(t *testing.T) {
 		_, err = auth.GetTokenByID(ctx, otherKey.ID)
 		assert.NoError(t, err)
 	})
-
-	t.Run("DeleteAllUsers", func(t *testing.T) {
-		// Create multiple users
-		for i := range 5 {
-			usr := &usermodel.User{
-				ID:          primitive.NewObjectID(),
-				Username:    fmt.Sprintf("%s_%d", testUsername, i),
-				Password:    testPassword,
-				DisplayName: fmt.Sprintf("%s %d", testDisplayName, i),
-			}
-			err := usermodel.SaveUser(ctx, usr)
-			require.NoError(t, err)
-		}
-
-		err := usermodel.DeleteAllUsers(ctx)
-		assert.NoError(t, err)
-
-		users, err := usermodel.GetAllUsers(ctx)
-		assert.NoError(t, err)
-		assert.Empty(t, users)
-	})
 }
 
 func TestUser_Search(t *testing.T) {

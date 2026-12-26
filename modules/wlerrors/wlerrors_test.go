@@ -94,57 +94,6 @@ func TestWrapf(t *testing.T) {
 	})
 }
 
-func TestWithMessage(t *testing.T) {
-	t.Run("adds message to error", func(t *testing.T) {
-		original := errors.New("original")
-		wrapped := wlerrors.WithMessage(original, "additional context")
-		assert.NotNil(t, wrapped)
-		assert.Contains(t, wrapped.Error(), "additional context")
-		assert.Contains(t, wrapped.Error(), "original")
-	})
-
-	t.Run("returns nil for nil error", func(t *testing.T) {
-		wrapped := wlerrors.WithMessage(nil, "message")
-		assert.Nil(t, wrapped)
-	})
-}
-
-func TestWithMessagef(t *testing.T) {
-	t.Run("adds formatted message to error", func(t *testing.T) {
-		original := errors.New("original")
-		wrapped := wlerrors.WithMessagef(original, "context: %d", 42)
-		assert.NotNil(t, wrapped)
-		assert.Contains(t, wrapped.Error(), "context: 42")
-	})
-
-	t.Run("returns nil for nil error", func(t *testing.T) {
-		wrapped := wlerrors.WithMessagef(nil, "format %s", "arg")
-		assert.Nil(t, wrapped)
-	})
-}
-
-func TestCause(t *testing.T) {
-	t.Run("returns root cause", func(t *testing.T) {
-		original := wlerrors.New("original")
-		wrapped := wlerrors.Wrap(original, "layer1")
-		doubleWrapped := wlerrors.Wrap(wrapped, "layer2")
-
-		cause := wlerrors.Cause(doubleWrapped)
-		assert.Equal(t, "original", cause.Error())
-	})
-
-	t.Run("returns nil for nil error", func(t *testing.T) {
-		cause := wlerrors.Cause(nil)
-		assert.Nil(t, cause)
-	})
-
-	t.Run("returns error itself if no cause", func(t *testing.T) {
-		original := errors.New("no cause")
-		cause := wlerrors.Cause(original)
-		assert.Equal(t, original, cause)
-	})
-}
-
 func TestStatusf(t *testing.T) {
 	t.Run("creates status error", func(t *testing.T) {
 		err := wlerrors.Statusf(http.StatusNotFound, "resource %s not found", "user")

@@ -17,7 +17,6 @@ import (
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	takeout_model "github.com/ethanrous/weblens/models/takeout"
-	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
@@ -39,8 +38,6 @@ var _ file_model.Service = &ServiceImpl{}
 type ServiceImpl struct {
 	contentIDCache map[string]*file_model.WeblensFileImpl
 	contentIDLock  sync.RWMutex
-	fileTaskLink   map[string][]*task_model.Task
-	fileTaskLock   sync.RWMutex
 	files          map[string]*file_model.WeblensFileImpl
 	treeLock       sync.RWMutex
 }
@@ -56,22 +53,10 @@ func NewFileService(
 	_ context.Context,
 ) (*ServiceImpl, error) {
 	fs := &ServiceImpl{
-		fileTaskLink: make(map[string][]*task_model.Task),
-		files:        make(map[string]*file_model.WeblensFileImpl),
+		files: make(map[string]*file_model.WeblensFileImpl),
 	}
 
 	return fs, nil
-}
-
-// Size returns the total size of files in the specified tree.
-func (fs *ServiceImpl) Size(_ string) int64 {
-	// tree := fs.trees[treeAlias]
-	// if tree == nil {
-	// 	return -1
-	// }
-	//
-	// return tree.GetRoot().Size()
-	return -1
 }
 
 // AddFile adds one or more files to the file service and their parent directories.
@@ -432,11 +417,6 @@ func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent
 	return nil
 }
 
-// RestoreHistory replays a series of file actions to restore file history.
-func (fs *ServiceImpl) RestoreHistory(ctx context.Context, actions []*history.FileAction) error { //nolint:revive
-	return wlerrors.New("not implemented")
-}
-
 // NewZip creates a new zip file for archiving purposes.
 func (fs *ServiceImpl) NewZip(ctx context.Context, zipName string) (*file_model.WeblensFileImpl, error) {
 	newZipPath := file_model.ZipsDirPath.Child(zipName, false)
@@ -651,51 +631,6 @@ func (fs *ServiceImpl) InitBackupDirectory(ctx context.Context, core tower_model
 	}
 
 	return backupDir, fs.AddFile(ctx, backupDir)
-}
-
-// AddTask associates a task with a file for tracking purposes.
-func (fs *ServiceImpl) AddTask(f *file_model.WeblensFileImpl, t *task_model.Task) error {
-	fs.fileTaskLock.Lock()
-	defer fs.fileTaskLock.Unlock()
-
-	tasks, ok := fs.fileTaskLink[f.ID()]
-	if !ok {
-		tasks = []*task_model.Task{}
-	} else if slices.Contains(tasks, t) {
-		return file_model.ErrFileAlreadyHasTask
-	}
-
-	fs.fileTaskLink[f.ID()] = append(tasks, t)
-
-	return nil
-}
-
-// RemoveTask removes a task from the file's task list.
-func (fs *ServiceImpl) RemoveTask(f *file_model.WeblensFileImpl, t *task_model.Task) error {
-	fs.fileTaskLock.Lock()
-	defer fs.fileTaskLock.Unlock()
-
-	tasks, ok := fs.fileTaskLink[f.ID()]
-	if !ok {
-		return file_model.ErrFileNoTask
-	}
-
-	i := slices.Index(tasks, t)
-	if i == -1 {
-		return file_model.ErrFileNoTask
-	}
-
-	fs.fileTaskLink[f.ID()] = slices.Delete(tasks, i, i+1)
-
-	return nil
-}
-
-// GetTasks returns all tasks associated with a file.
-func (fs *ServiceImpl) GetTasks(f *file_model.WeblensFileImpl) []*task_model.Task {
-	fs.fileTaskLock.RLock()
-	defer fs.fileTaskLock.RUnlock()
-
-	return fs.fileTaskLink[f.ID()]
 }
 
 // ResizeUp updates the size of parent directories when a file changes.
