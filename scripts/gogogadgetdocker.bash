@@ -23,6 +23,9 @@ usage="TODO"
 dockerfile="Dockerfile"
 extras=""
 
+# Path to an agno checkout to build the image with, in place of the release in go.mod
+local_agno=""
+
 while [ "${1:-}" != "" ]; do
     case "$1" in
     "-t" | "--tag")
@@ -51,6 +54,10 @@ while [ "${1:-}" != "" ]; do
     "--extras")
         shift
         extras=$1
+        ;;
+    "--local-agno")
+        shift
+        local_agno=${1:?--local-agno needs the path to an agno checkout}
         ;;
     *)
         echo "Unknown argument: $1"
@@ -95,6 +102,15 @@ WEBLENS_BUILD_VERSION="${base_version}-devel-${dirty_version:0:7}"
 export WEBLENS_BUILD_VERSION
 
 echo "Weblens build version: $WEBLENS_BUILD_VERSION"
+
+if [[ -n "$local_agno" ]]; then
+    if ! dockerc build --platform "linux/$arch" -t weblens-agno -f ./docker/agno.Dockerfile "$local_agno"; then
+        printf "Agno build failed\n"
+        exit 1
+    fi
+
+    extras="$extras --build-context agno=docker-image://weblens-agno"
+fi
 
 printf "Building Weblens container..."
 
