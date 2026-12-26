@@ -67,39 +67,6 @@ func NewEmptyPermissions() *Permissions {
 	}
 }
 
-// SetEdit sets the edit permission.
-func (p *Permissions) SetEdit(canEdit bool) {
-	p.CanEdit = canEdit
-}
-
-// SetDownload sets the download permission.
-func (p *Permissions) SetDownload(canDownload bool) {
-	p.CanDownload = canDownload
-}
-
-// SetDelete sets the delete permission.
-func (p *Permissions) SetDelete(canDelete bool) {
-	p.CanDelete = canDelete
-}
-
-// AddPermission dynamically adds a new permission to the Permissions struct.
-func (p *Permissions) AddPermission(permission Permission, value bool) {
-	switch permission {
-	case SharePermissionEdit:
-		p.CanEdit = value
-	case SharePermissionDownload:
-		p.CanDownload = value
-	case SharePermissionDelete:
-		p.CanDelete = value
-	default:
-	}
-}
-
-// RemovePermission dynamically removes a permission by setting it to false.
-func (p *Permissions) RemovePermission(permission Permission) {
-	p.AddPermission(permission, false)
-}
-
 // HasPermission checks if a specific permission is granted.
 func (p *Permissions) HasPermission(permission Permission) bool {
 	switch permission {
