@@ -94,7 +94,7 @@ func IsFileInTrash(f *WeblensFileImpl) bool {
 	return strings.Contains(f.GetPortablePath().RelativePath(), UserTrashDirName)
 }
 
-// PortableError puts the portable path in place of the absolute one in an error of the os package.
+// PortableError puts the portable path in place of the absolute one in an *os.PathError.
 func PortableError(err error, path wlfs.Filepath) error {
 	var pathErr *os.PathError
 	if wlerrors.As(err, &pathErr) {

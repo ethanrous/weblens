@@ -42,6 +42,7 @@ func NewVideoStreamer(file *file_model.WeblensFileImpl, thumbsPath wlfs.Filepath
 	return &VideoStreamer{
 		file:          file,
 		streamDirPath: streamDir,
+		log:           *wlog.GlobalLogger(),
 	}
 }
 
