@@ -4291,36 +4291,6 @@ var TowersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
-     * @summary Get information about a file
-     * @param {string} timestamp Timestamp in milliseconds since epoch
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    getBackupInfo: async (timestamp, options = {}) => {
-      assertParamExists("getBackupInfo", "timestamp", timestamp);
-      const localVarPath = `/tower/backup`;
-      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-      let baseOptions;
-      if (configuration) {
-        baseOptions = configuration.baseOptions;
-      }
-      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
-      const localVarHeaderParameter = {};
-      const localVarQueryParameter = {};
-      if (timestamp !== void 0) {
-        localVarQueryParameter["timestamp"] = timestamp;
-      }
-      localVarHeaderParameter["Accept"] = "application/json";
-      setSearchParams(localVarUrlObj, localVarQueryParameter);
-      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
-      return {
-        url: toPathString(localVarUrlObj),
-        options: localVarRequestOptions
-      };
-    },
-    /**
-     * 
      * @summary Get a page of file actions
      * @param {number} [page] Page number
      * @param {number} [pageSize] Number of items per page
@@ -4629,20 +4599,6 @@ var TowersApiFp = function(configuration) {
     },
     /**
      * 
-     * @summary Get information about a file
-     * @param {string} timestamp Timestamp in milliseconds since epoch
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    async getBackupInfo(timestamp, options) {
-      var _a, _b, _c;
-      const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupInfo(timestamp, options);
-      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
-      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.getBackupInfo"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
-      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-    },
-    /**
-     * 
      * @summary Get a page of file actions
      * @param {number} [page] Page number
      * @param {number} [pageSize] Number of items per page
@@ -4817,16 +4773,6 @@ var TowersApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
-     * @summary Get information about a file
-     * @param {string} timestamp Timestamp in milliseconds since epoch
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    getBackupInfo(timestamp, options) {
-      return localVarFp.getBackupInfo(timestamp, options).then((request) => request(axios, basePath));
-    },
-    /**
-     * 
      * @summary Get a page of file actions
      * @param {number} [page] Page number
      * @param {number} [pageSize] Number of items per page
@@ -4964,16 +4910,6 @@ var TowersApi = class extends BaseAPI {
    */
   getBackupDocuments(request, options) {
     return TowersApiFp(this.configuration).getBackupDocuments(request, options).then((request2) => request2(this.axios, this.basePath));
-  }
-  /**
-   * 
-   * @summary Get information about a file
-   * @param {string} timestamp Timestamp in milliseconds since epoch
-   * @param {*} [options] Override http request option.
-   * @throws {RequiredError}
-   */
-  getBackupInfo(timestamp, options) {
-    return TowersApiFp(this.configuration).getBackupInfo(timestamp, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 

@@ -91,6 +91,13 @@ func SaveBackup[T any](ctx context.Context, collection, towerID string, ids []st
 	return WrapError(err, "failed to save the backup of collection [%s]", collection)
 }
 
+// GetBackup returns the documents that this server has of a core. Those with an ObjectID come in the order in which they were made.
+func GetBackup[T any](ctx context.Context, collection, towerID string) ([]*T, error) {
+	rows, err := find[BackupRow[*T]](ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID}, options.Find().SetSort(bson.M{"id": 1}))
+
+	return wlslices.Map(rows, func(r BackupRow[*T]) *T { return r.Row }), err
+}
+
 // GetBackupIDs returns the IDs of the documents that this server has of a core.
 func GetBackupIDs(ctx context.Context, collection, towerID string) ([]string, error) {
 	rows, err := find[BackupRow[struct{}]](ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID}, options.Find().SetProjection(bson.M{"_id": 0, "id": 1}))

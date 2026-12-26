@@ -1,6 +1,7 @@
 package history_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -172,44 +173,40 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 }
 
 func TestHistoryOfOtherTowers(t *testing.T) {
+	db.SetupTestDB(t, tower.TowerCollectionKey)
+	ctx := context.WithValue(db.SetupTestDB(t, history.FileHistoryCollectionKey), "towerID", "local") //nolint:revive
 	path := wlfs.BuildFilePath("USERS", "alice/a.txt")
 
-	// "older-id" is the ID that this server had before a reset
-	for role, want := range map[tower.Role][]string{
-		tower.RoleCore:   {"local", "older-id"},
-		tower.RoleBackup: {"other", "local", "older-id"},
+	for _, instance := range []tower.Instance{
+		{TowerID: "local", Name: "local", Role: tower.RoleBackup, IsThisTower: true},
+		{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
+		{TowerID: "other", Name: "other", Role: tower.RoleCore},
 	} {
-		t.Run(string(role), func(t *testing.T) {
-			ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
-			towers, err := db.GetCollection[any](ctx, tower.TowerCollectionKey)
-			require.NoError(t, err)
-			require.NoError(t, towers.Drop(ctx))
-
-			for _, instance := range []tower.Instance{
-				{TowerID: "local", Name: "local", Role: role, IsThisTower: true},
-				{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
-				{TowerID: "other", Name: "other", Role: tower.RoleCore},
-			} {
-				require.NoError(t, tower.SaveTower(ctx, &instance))
-			}
-
-			for _, towerID := range []string{"older-id", "local", "other"} {
-				require.NoError(t, history.SaveAction(ctx, &history.FileAction{ActionType: history.FileCreate, Filepath: path, FileID: towerID, TowerID: towerID, Timestamp: time.Now()}))
-			}
-
-			actions, err := history.GetActionsAtPathAfter(ctx, path, time.Time{})
-			require.NoError(t, err)
-			assert.Equal(t, want, wlslices.Map(actions, func(a history.FileAction) string { return a.TowerID }))
-
-			newest, err := history.GetActionAtFilepath(ctx, path)
-			require.NoError(t, err)
-			assert.Equal(t, want[0], newest.TowerID)
-
-			count, err := history.CountActions(ctx)
-			require.NoError(t, err)
-			assert.Len(t, want, count)
-		})
+		require.NoError(t, tower.SaveTower(ctx, &instance))
 	}
+
+	// "older-id" is the ID that this server had before a reset
+	for _, towerID := range []string{"older-id", "local", "other"} {
+		require.NoError(t, history.SaveAction(ctx, &history.FileAction{ActionType: history.FileCreate, Filepath: path, FileID: towerID, TowerID: towerID, Timestamp: time.Now()}))
+	}
+
+	want := []string{"local", "older-id"}
+	getTowerID := func(a history.FileAction) string { return a.TowerID }
+
+	actions, err := history.GetActionsAtPathAfter(ctx, path, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, want, wlslices.Map(actions, getTowerID))
+
+	page, err := history.GetActionsPage(ctx, 10, 0, "")
+	require.NoError(t, err)
+	assert.Equal(t, want, wlslices.Map(page, getTowerID))
+
+	newest, err := history.GetActionAtFilepath(ctx, path)
+	require.NoError(t, err)
+	assert.Equal(t, want[0], newest.TowerID)
+
+	_, err = history.GetLastActionByFileIDBefore(ctx, "other", time.Now())
+	assert.True(t, db.IsNotFound(err))
 }
 
 func TestGetFileState(t *testing.T) {

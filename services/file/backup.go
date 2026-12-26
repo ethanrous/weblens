@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -260,8 +261,49 @@ func isSameFile(a, b file_system.Filepath) bool {
 	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
-// TranslateBackupAction changes the paths of a core's action to the places on the backup. It refuses names that would lead out of the folders of the core.
-func TranslateBackupAction(action *history.FileAction, core tower_model.Instance) error {
+// GetCoreFiles returns the files that a core has and the paths it no longer uses, with their places on the backup, and an error for each action it refuses.
+func GetCoreFiles(ctx context.Context, core tower_model.Instance) (files []history.FileState, past []history.PastPath, refused []error, err error) {
+	actions, err := db.GetBackup[history.FileAction](ctx, history.FileHistoryCollectionKey, core.TowerID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	towers, err := db.GetBackup[tower_model.Instance](ctx, tower_model.TowerCollectionKey, core.TowerID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	actions = slices.DeleteFunc(actions, func(a *history.FileAction) bool {
+		// The history of a core can also have cache files, and the files of other servers if it was a backup before
+		isForeign := slices.ContainsFunc(towers, func(t *tower_model.Instance) bool { return t.TowerID == a.TowerID && t.TowerID != core.TowerID })
+		if isForeign || a.GetOriginPath().RootName() != file_model.UsersTreeKey {
+			return true
+		}
+
+		err := translateBackupAction(a, core)
+		if err != nil {
+			refused = append(refused, err)
+		}
+
+		return err != nil
+	})
+
+	files, past = history.GetFileState(actions)
+
+	files = slices.DeleteFunc(files, func(f history.FileState) bool {
+		isUnknown := !f.Path.IsDir() && f.ContentID == "" && f.Size != 0
+		if isUnknown {
+			wlog.FromContext(ctx).Warn().Msgf("File [%s] is not backed up, the core has no content ID for it", f.Path)
+		}
+
+		return isUnknown
+	})
+
+	return files, past, refused, nil
+}
+
+// translateBackupAction changes the paths of a core's action to the places on the backup. It refuses names that would lead out of the folders of the core.
+func translateBackupAction(action *history.FileAction, core tower_model.Instance) error {
 	if action.ContentID != "" && (!isLocal(action.ContentID) || strings.Contains(action.ContentID, "/")) {
 		return wlerrors.Errorf("refusing content ID [%s]", action.ContentID)
 	}
@@ -306,7 +348,12 @@ func loadFsBackup(ctx context_service.AppContext) error {
 			return err
 		}
 
-		err = LoadFilesRecursively(ctx, remoteDir)
+		files, _, _, err := GetCoreFiles(ctx, remote)
+		if err != nil {
+			return err
+		}
+
+		err = RefreshBackupTree(ctx, remoteDir, slices.DeleteFunc(files, func(f history.FileState) bool { return !isTaken(f.Path) }))
 		if err != nil {
 			return err
 		}
@@ -367,6 +414,11 @@ func RefreshBackupTree(ctx context_service.AppContext, coreFolder *file_model.We
 		if file.IsDir() {
 			folders[f.Path] = file
 		}
+	}
+
+	// What else is on disk is not a file of the core
+	for _, folder := range folders {
+		folder.SetChildrenLoaded()
 	}
 
 	return nil

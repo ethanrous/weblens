@@ -10,7 +10,6 @@ Method | HTTP request | Description
 [**FlushCache**](TowersAPI.md#FlushCache) | **Delete** /tower/cache | Flush Cache
 [**GetBackupChanges**](TowersAPI.md#GetBackupChanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
 [**GetBackupDocuments**](TowersAPI.md#GetBackupDocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
-[**GetBackupInfo**](TowersAPI.md#GetBackupInfo) | **Get** /tower/backup | Get information about a file
 [**GetPagedHistoryActions**](TowersAPI.md#GetPagedHistoryActions) | **Get** /tower/history | Get a page of file actions
 [**GetRemotes**](TowersAPI.md#GetRemotes) | **Get** /tower | Get all remotes
 [**GetRunningTasks**](TowersAPI.md#GetRunningTasks) | **Get** /tower/tasks | Get Running Tasks
@@ -383,70 +382,6 @@ Name | Type | Description  | Notes
 ### Return type
 
 **map[string]interface{}**
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
-- **Content-Type**: Not defined
-- **Accept**: application/json
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
-[[Back to Model list]](../README.md#documentation-for-models)
-[[Back to README]](../README.md)
-
-
-## GetBackupInfo
-
-> BackupInfo GetBackupInfo(ctx).Timestamp(timestamp).Execute()
-
-Get information about a file
-
-### Example
-
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"os"
-	openapiclient "github.com/ethanrous/weblens/api"
-)
-
-func main() {
-	timestamp := "timestamp_example" // string | Timestamp in milliseconds since epoch
-
-	configuration := openapiclient.NewConfiguration()
-	apiClient := openapiclient.NewAPIClient(configuration)
-	resp, r, err := apiClient.TowersAPI.GetBackupInfo(context.Background()).Timestamp(timestamp).Execute()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetBackupInfo``: %v\n", err)
-		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
-	}
-	// response from `GetBackupInfo`: BackupInfo
-	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetBackupInfo`: %v\n", resp)
-}
-```
-
-### Path Parameters
-
-
-
-### Other Parameters
-
-Other parameters are passed through a pointer to a apiGetBackupInfoRequest struct via the builder pattern
-
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **timestamp** | **string** | Timestamp in milliseconds since epoch | 
-
-### Return type
-
-[**BackupInfo**](BackupInfo.md)
 
 ### Authorization
 

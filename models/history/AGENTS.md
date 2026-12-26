@@ -2,6 +2,8 @@
 
 The file history: one `FileAction` for each change of a file. `services/journal` builds past files from it, and new queries still belong here.
 
+- `fileHistory` has the history of this server. Queries never return an action of a core. Backup servers of older versions saved them there, so select actions with `openHistory`, which adds the filter.
+- The actions of the cores that this server backs up are in `backup.fileHistory`, with the paths on the core. Read them with `db.GetBackup`, only backups and their file tree use them.
 - Make actions with the `New...Action` functions and save the ones of one change together with `SaveActions`. The functions need the value `towerID` in the context, and panic without it.
 - The actions of one change share the event ID, the time and the user of the `FileEvent` in the context. `db.WithTransaction` adds an event. Outside of a transaction call `WithFileEvent(ctx)` first, or each action gets its own event and no user.
 - Actions of one event have the same timestamp, and their IDs have the order in which they were made. Sort with `newestFirst`, and pass the actions to `SaveActions` in order.

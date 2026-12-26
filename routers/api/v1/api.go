@@ -209,7 +209,6 @@ func Routes(cnf config.Provider) *router.Router {
 			r.Post("/remote", router.RequireOwner, router.WithBody(tower_api.AttachRemote))
 			r.Get("", tower_api.GetRemotes)
 
-			r.Get("/backup", history_api.DoFullBackup)
 			r.Get("/backup/changes", router.RequireOwner, backup_api.GetChanges)
 			r.Post("/backup/documents", router.RequireOwner, router.WithBody(backup_api.GetDocuments))
 

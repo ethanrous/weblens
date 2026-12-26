@@ -11,7 +11,6 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/tower"
-	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -203,19 +202,6 @@ func (fa *FileAction) MarshalBSON() ([]byte, error) {
 	return bson.Marshal((*actionAlias)(fa))
 }
 
-// FileActionKey identifies an action on every tower that stores it.
-type FileActionKey struct {
-	FileID          string
-	EventID         string
-	ActionType      FileActionType
-	DestinationPath wlfs.Filepath
-}
-
-// Key returns the key that identifies the action.
-func (fa *FileAction) Key() FileActionKey {
-	return FileActionKey{FileID: fa.FileID, EventID: fa.EventID, ActionType: fa.ActionType, DestinationPath: fa.DestinationPath}
-}
-
 // IsCreateIsh returns true if the file action is a creation-like action, i.e. leaves behind a file (FileCreate, FileRestore, or FileMove).
 func (fa *FileAction) IsCreateIsh() bool {
 	return fa.ActionType == FileCreate || fa.ActionType == FileRestore || fa.ActionType == FileMove
@@ -302,88 +288,16 @@ func SaveActions(ctx context.Context, actions []FileAction) error {
 	return nil
 }
 
-// GetActionsByTowerID retrieves all FileActions associated with a specific towerID from the database.
-// It returns a slice of FileActions and an error if the operation fails.
-//
-// Parameters:
-//   - ctx: The database context used for the operation.
-//   - towerID: The ID of the tower for which to retrieve file actions.
-//
-// Returns:
-//   - A slice of FileActions associated with the specified towerID.
-//   - An error if the operation fails.
-func GetActionsByTowerID(ctx context_mod.DatabaseContext, towerID string) ([]*FileAction, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
-	if err != nil {
-		return nil, err
-	}
-
-	filter := bson.M{"towerID": towerID}
-
-	cursor, err := col.Find(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-
-	defer cursor.Close(ctx) //nolint:errcheck
-
-	var actions []*FileAction
-
-	err = cursor.All(ctx, &actions)
-	if err != nil {
-		return nil, err
-	}
-
-	return actions, nil
-}
-
-// CountActions counts the actions that GetActionsAtPathAfter returns for an empty path and time. Actions with the same key count once.
-func CountActions(ctx context.Context) (int, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
-	if err != nil {
-		return 0, err
-	}
-
-	filter := bson.M{}
-
-	err = excludeOtherTowers(ctx, filter)
-	if err != nil {
-		return 0, err
-	}
-
-	cursor, err := col.Aggregate(ctx, bson.A{
-		bson.M{"$match": filter},
-		bson.M{"$group": bson.M{"_id": bson.M{"fileID": "$fileID", "eventID": "$eventID", "actionType": "$actionType", "destinationPath": "$destinationPath"}}},
-		bson.M{"$count": "count"},
-	})
-	if err != nil {
-		return 0, err
-	}
-
-	var counts []struct{ Count int }
-
-	err = cursor.All(ctx, &counts)
-	if err != nil || len(counts) == 0 {
-		return 0, err
-	}
-
-	return counts[0].Count, nil
-}
-
 // GetActionAtFilepath retrieves the most recent FileAction for a given filepath.
 func GetActionAtFilepath(ctx context.Context, filepath wlfs.Filepath) (*FileAction, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
-	if err != nil {
-		return nil, err
-	}
-
 	filter := bson.M{"$or": bson.A{bson.M{"filepath": filepath.ToPortable()}, bson.M{"destinationPath": filepath.ToPortable()}}}
-	action := &FileAction{}
 
-	err = excludeOtherTowers(ctx, filter)
+	col, err := openHistory(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
+
+	action := &FileAction{}
 
 	err = col.FindOne(ctx, filter, options.FindOne().SetSort(newestFirst)).Decode(action)
 	if err != nil {
@@ -395,12 +309,12 @@ func GetActionAtFilepath(ctx context.Context, filepath wlfs.Filepath) (*FileActi
 
 // GetLastActionByFileIDBefore retrieves the most recent FileAction for a file before a given timestamp.
 func GetLastActionByFileIDBefore(ctx context.Context, fileID string, ts time.Time) (action FileAction, err error) {
-	col, err := db.GetCollection[*FileAction](ctx, FileHistoryCollectionKey)
+	filter := bson.M{"fileID": fileID, "timestamp": bson.M{"$lte": ts}}
+
+	col, err := openHistory(ctx, filter)
 	if err != nil {
 		return
 	}
-
-	filter := bson.M{"fileID": fileID, "timestamp": bson.M{"$lte": ts}}
 
 	err = col.FindOne(ctx, filter, options.FindOne().SetSort(newestFirst)).Decode(&action)
 	if err != nil {
@@ -422,12 +336,14 @@ func FillContent(ctx context.Context, actions ...*FileAction) ([]*FileAction, er
 		return actions, nil
 	}
 
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
+	filter := bson.M{"actionType": FileCreate, "fileID": bson.M{"$in": fileIDs}}
+
+	col, err := openHistory(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
 
-	cursor, err := col.Find(ctx, bson.M{"actionType": FileCreate, "fileID": bson.M{"$in": fileIDs}})
+	cursor, err := col.Find(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -491,45 +407,32 @@ func GetActionsAtPathAfter(ctx context.Context, path wlfs.Filepath, timestamp ti
 	return getActionsAtPath(ctx, path, timestamp, false, opts...)
 }
 
-// excludeOtherTowers leaves the history of other towers out of filter on a core, which has it if it was a backup before.
-// An unknown tower ID is an older ID of this server, and a former backup can also have a remote record of itself.
-func excludeOtherTowers(ctx context.Context, filter bson.M) error {
-	local, err := tower.GetLocal(ctx)
-	if err != nil || !local.IsCore() {
-		return err
-	}
-
+// openHistory returns the history of this server, and makes filter skip the actions that older versions saved there for other servers.
+func openHistory(ctx context.Context, filter bson.M) (*db.ContextualizedCollection[*FileAction], error) {
 	remotes, err := tower.GetRemotes(ctx)
-	if err != nil {
-		return err
-	}
-
-	filter["towerID"] = bson.M{"$nin": wlslices.FilterMap(remotes, func(r tower.Instance) (string, bool) { return r.TowerID, r.TowerID != local.TowerID })}
-
-	return nil
-}
-
-func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Time, before bool, opts ...GetActionsOptions) ([]FileAction, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
 	if err != nil {
 		return nil, err
 	}
 
+	// This server can be one of the remotes, and actions with an unknown tower ID are from an older ID of it
+	localID := ctx.Value("towerID")
+	filter["towerID"] = bson.M{"$nin": wlslices.FilterMap(remotes, func(r tower.Instance) (string, bool) { return r.TowerID, r.TowerID != localID })}
+
+	return db.GetCollection[*FileAction](ctx, FileHistoryCollectionKey)
+}
+
+func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Time, before bool, opts ...GetActionsOptions) ([]FileAction, error) {
 	o := GetActionsOptions{}
 	if len(opts) > 0 {
 		o = opts[0]
 	}
 
-	filter := bson.M{}
-
-	if !path.IsZero() {
-		depth := 0
-		if o.IncludeChildren {
-			depth = 1
-		}
-
-		filter = pathPrefixReFilter(path, depth)
+	depth := 0
+	if o.IncludeChildren {
+		depth = 1
 	}
+
+	filter := pathPrefixReFilter(path, depth)
 
 	if before {
 		filter["timestamp"] = bson.M{"$lte": timestamp}
@@ -537,13 +440,13 @@ func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Ti
 		filter["timestamp"] = bson.M{"$gt": timestamp}
 	}
 
-	err = excludeOtherTowers(ctx, filter)
-	if err != nil {
-		return nil, err
-	}
-
 	if len(o.ActionTypes) > 0 {
 		filter["actionType"] = bson.M{"$in": o.ActionTypes}
+	}
+
+	col, err := openHistory(ctx, filter)
+	if err != nil {
+		return nil, err
 	}
 
 	mongoOpts := options.Find().SetSort(newestFirst)
@@ -565,7 +468,9 @@ func getActionsAtPath(ctx context.Context, path wlfs.Filepath, timestamp time.Ti
 
 // GetActionsPage retrieves a paginated list of FileActions from the database.
 func GetActionsPage(ctx context.Context, pageSize, pageNum int, _ string) ([]FileAction, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
+	filter := bson.M{}
+
+	col, err := openHistory(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -573,12 +478,7 @@ func GetActionsPage(ctx context.Context, pageSize, pageNum int, _ string) ([]Fil
 	skip := pageSize * pageNum
 
 	pipe := bson.A{
-		// bson.D{
-		// 	{
-		// 		Key:   "$match",
-		// 		Value: bson.D{{Key: "serverID", Value: serverID}},
-		// 	},
-		// },
+		bson.D{{Key: "$match", Value: filter}},
 		bson.D{{Key: "$sort", Value: newestFirst}},
 		bson.D{{Key: "$skip", Value: skip}},
 		bson.D{{Key: "$limit", Value: pageSize}},

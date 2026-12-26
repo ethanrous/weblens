@@ -14,5 +14,6 @@ The file service: every change to a file goes through it, because it has to reac
 - `SkipJournalKey` in the context turns off history entries. Any bool does that, also `false`.
 - Deleted content stays in the `RESTORE` tree as a hard link. The name is the content ID, on a backup server below a folder with the tower ID of the core.
 - Of the `CACHES` tree, only the zips are in memory. `GetMediaCacheByFilename` returns a file without a parent. `DeleteCacheFile` handles both.
+- `RefreshBackupTree` makes the `BACKUP` tree from the stored history, after a backup and at the start. Its folders are never loaded from the disk.
 - `backup.go` has the disk operations of a backup. `services/jobs/backup_core.go` decides what to do with them.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.

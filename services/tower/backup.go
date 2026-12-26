@@ -9,6 +9,7 @@ import (
 	api "github.com/ethanrous/weblens/api"
 	auth_model "github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
@@ -26,6 +27,8 @@ const backupChunkSize = 1000
 var backupCollections = []backupCollection{
 	newBackupCollection[user_model.User](user_model.UserCollectionKey),
 	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
+	newBackupCollection[tower_model.Instance](tower_model.TowerCollectionKey),
+	newBackupCollection[history.FileAction](history.FileHistoryCollectionKey),
 }
 
 type backupCollection struct {

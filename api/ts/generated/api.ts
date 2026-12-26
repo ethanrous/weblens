@@ -51,16 +51,6 @@ export interface BackupDocumentsParams {
     'collection': string;
     'ids': Array<string>;
 }
-export interface BackupInfo {
-    /**
-     * ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.
-     */
-    'actionCount'?: number;
-    'fileHistory'?: Array<FileActionInfo>;
-    'instances'?: Array<TowerInfo>;
-    'tokens'?: Array<TokenInfo>;
-    'users'?: Array<UserInfoArchive>;
-}
 export interface Bundle {
     'auth.allow_registrations'?: boolean;
     'embed.processing_enabled'?: boolean;
@@ -386,18 +376,6 @@ export interface UserInfo {
     'fullName': string;
     'homeID': string;
     'isOnline'?: boolean;
-    'permissionLevel': number;
-    'token'?: string;
-    'trashID': string;
-    'updatedAt': number;
-    'username': string;
-}
-export interface UserInfoArchive {
-    'activated': boolean;
-    'fullName': string;
-    'homeID': string;
-    'isOnline'?: boolean;
-    'password'?: string;
     'permissionLevel': number;
     'token'?: string;
     'trashID': string;
@@ -5220,43 +5198,6 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getBackupInfo: async (timestamp: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'timestamp' is not null or undefined
-            assertParamExists('getBackupInfo', 'timestamp', timestamp)
-            const localVarPath = `/tower/backup`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            if (timestamp !== undefined) {
-                localVarQueryParameter['timestamp'] = timestamp;
-            }
-
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @summary Get a page of file actions
          * @param {number} [page] Page number
          * @param {number} [pageSize] Number of items per page
@@ -5610,19 +5551,6 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BackupInfo>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupInfo(timestamp, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['TowersApi.getBackupInfo']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
          * @summary Get a page of file actions
          * @param {number} [page] Page number
          * @param {number} [pageSize] Number of items per page
@@ -5793,16 +5721,6 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig): AxiosPromise<BackupInfo> {
-            return localVarFp.getBackupInfo(timestamp, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
          * @summary Get a page of file actions
          * @param {number} [page] Page number
          * @param {number} [pageSize] Number of items per page
@@ -5949,17 +5867,6 @@ export class TowersApi extends BaseAPI {
      */
     public getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig) {
         return TowersApiFp(this.configuration).getBackupDocuments(request, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get information about a file
-     * @param {string} timestamp Timestamp in milliseconds since epoch
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig) {
-        return TowersApiFp(this.configuration).getBackupInfo(timestamp, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

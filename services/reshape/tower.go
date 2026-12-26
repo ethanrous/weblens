@@ -1,3 +1,4 @@
+// Package reshape provides functions for converting between domain models and API transfer objects.
 package reshape
 
 import (
@@ -33,14 +34,13 @@ func TowerToTowerInfo(ctx context.Context, tower tower_model.Instance) wlstructs
 	}
 
 	info := wlstructs.TowerInfo{
-		ID:           tower.TowerID,
-		Name:         tower.Name,
-		Role:         string(tower.Role),
-		Address:      tower.Address,
-		LastBackup:   tower.LastBackup,
-		IsThisServer: tower.IsThisTower,
-		Started:      true,
-		BackupSize:   backupSize,
+		ID:         tower.TowerID,
+		Name:       tower.Name,
+		Role:       string(tower.Role),
+		Address:    tower.Address,
+		LastBackup: tower.LastBackup,
+		Started:    true,
+		BackupSize: backupSize,
 
 		// TODO: Get real reported role
 		ReportedRole: string(tower.Role),
@@ -52,18 +52,6 @@ func TowerToTowerInfo(ctx context.Context, tower tower_model.Instance) wlstructs
 	}
 
 	return info
-}
-
-// TowerInfoToTower converts a TowerInfo from the API to a tower Instance.
-func TowerInfoToTower(t wlstructs.TowerInfo) *tower_model.Instance {
-	return &tower_model.Instance{
-		TowerID:     t.ID,
-		Name:        t.Name,
-		Role:        tower_model.Role(t.Role),
-		IsThisTower: t.IsThisServer,
-		Address:     t.Address,
-		LastBackup:  t.LastBackup,
-	}
 }
 
 // APITowerInfoToTower converts an OpenAPI TowerInfo to a tower Instance.

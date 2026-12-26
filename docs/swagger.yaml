@@ -53,29 +53,6 @@ definitions:
     - collection
     - ids
     type: object
-  BackupInfo:
-    properties:
-      actionCount:
-        description: ActionCount is the number of actions in the whole history of
-          the core, even when FileHistory is only a part of it.
-        type: integer
-      fileHistory:
-        items:
-          $ref: '#/definitions/FileActionInfo'
-        type: array
-      instances:
-        items:
-          $ref: '#/definitions/TowerInfo'
-        type: array
-      tokens:
-        items:
-          $ref: '#/definitions/TokenInfo'
-        type: array
-      users:
-        items:
-          $ref: '#/definitions/UserInfoArchive'
-        type: array
-    type: object
   Bundle:
     properties:
       auth.allow_registrations:
@@ -680,38 +657,6 @@ definitions:
         type: string
       isOnline:
         type: boolean
-      permissionLevel:
-        type: integer
-      token:
-        type: string
-      trashID:
-        type: string
-      updatedAt:
-        format: int64
-        type: integer
-      username:
-        type: string
-    required:
-    - activated
-    - fullName
-    - homeID
-    - permissionLevel
-    - trashID
-    - updatedAt
-    - username
-    type: object
-  UserInfoArchive:
-    properties:
-      activated:
-        type: boolean
-      fullName:
-        type: string
-      homeID:
-        type: string
-      isOnline:
-        type: boolean
-      password:
-        type: string
       permissionLevel:
         type: integer
       token:
@@ -2502,34 +2447,6 @@ paths:
       - ApiKeyAuth:
         - admin
       summary: Launch backup on a tower
-      tags:
-      - Towers
-  /tower/backup:
-    get:
-      operationId: GetBackupInfo
-      parameters:
-      - description: Timestamp in milliseconds since epoch
-        in: query
-        name: timestamp
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Backup Info
-          schema:
-            $ref: '#/definitions/BackupInfo'
-        "400":
-          description: Bad Request
-        "404":
-          description: Not Found
-        "500":
-          description: Internal Server Error
-      security:
-      - ApiKeyAuth:
-        - admin
-      summary: Get information about a file
       tags:
       - Towers
   /tower/backup/changes:

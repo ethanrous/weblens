@@ -64,9 +64,6 @@ type Instance struct {
 	// Not set for any remotes/backups on core tower, as it IS the core
 	Address string `bson:"coreAddress"`
 
-	// The ID of the tower in which this remote instance is in reference from
-	CreatedBy string `bson:"createdBy"`
-
 	// The time of the latest backup, in milliseconds since epoch
 	LastBackup int64 `bson:"lastBackup"`
 
@@ -174,21 +171,6 @@ func GetTowerByID(ctx context.Context, towerID string) (tower Instance, err erro
 	return
 }
 
-// GetBackupTowerByID retrieves a backup tower by its ID and remote ID.
-func GetBackupTowerByID(ctx context.Context, towerID string, remoteID string) (tower Instance, err error) {
-	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
-	if err != nil {
-		return tower, err
-	}
-
-	err = col.FindOne(ctx, bson.M{"towerID": towerID, "createdBy": remoteID}).Decode(&tower)
-	if err != nil {
-		return tower, db.WrapError(err, "failed to get backup tower")
-	}
-
-	return
-}
-
 // DeleteTowerByID removes a remote tower by its public ID. It never removes the local tower.
 func DeleteTowerByID(ctx context.Context, towerID string) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
@@ -272,27 +254,6 @@ func InitializeLocal(ctx context.Context, tower *Instance) error {
 	}
 
 	return nil
-}
-
-// GetAllTowersByTowerID retrieves all towers created by a specific tower.
-func GetAllTowersByTowerID(ctx context.Context, towerID string) ([]Instance, error) {
-	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
-	if err != nil {
-		return nil, err
-	}
-
-	cursor, err := col.Find(ctx, bson.M{"createdBy": towerID})
-	if err != nil {
-		return nil, err
-	}
-	defer cursor.Close(ctx) //nolint:errcheck
-
-	var towers []Instance
-	if err := cursor.All(ctx, &towers); err != nil {
-		return nil, err
-	}
-
-	return towers, nil
 }
 
 // GetRemotes retrieves all remote tower instances.

@@ -9,7 +9,6 @@ docs/APIKeysApi.md
 docs/AddUserParams.md
 docs/BackupChanges.md
 docs/BackupDocumentsParams.md
-docs/BackupInfo.md
 docs/Bundle.md
 docs/CreateFolderBody.md
 docs/FeatureFlagsApi.md
@@ -57,7 +56,6 @@ docs/TowerInfo.md
 docs/TowersApi.md
 docs/UpdateFileParams.md
 docs/UserInfo.md
-docs/UserInfoArchive.md
 docs/UsersApi.md
 docs/WLResponseInfo.md
 docs/WeblensErrorInfo.md

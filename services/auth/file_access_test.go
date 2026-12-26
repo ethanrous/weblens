@@ -146,7 +146,7 @@ func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
 	return ctxservice.RequestContext{
-		AppContext:  appCtx,
+		AppContext: appCtx,
 		ReqCtx:     req.Context(),
 		Req:        req,
 		W:          w,

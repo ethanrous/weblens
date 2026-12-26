@@ -3,8 +3,10 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/base64"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -129,20 +131,34 @@ func TestBackupFiles(t *testing.T) {
 
 	launchBackupAndWait(t, backupSetup)
 
-	// The backup misses an action after this, but has more of them than the core
-	for _, fileID := range []string{"only-on-backup-1", "only-on-backup-2"} {
-		require.NoError(t, history.SaveAction(backupSetup.ctx, &history.FileAction{
-			ActionType: history.FileDelete,
-			Filepath:   adminHomeDir.GetPortablePath().Child(fileID, false),
-			FileID:     fileID,
-			TowerID:    coreSetup.ctx.LocalTowerID,
-		}))
-	}
+	// An action that is already stored changes
+	changedAction, err := history.GetActionAtFilepath(coreSetup.ctx, unreadableFile.GetPortablePath())
+	require.NoError(t, err)
+
+	changedAction.Doer = "somebody"
+	require.NoError(t, history.UpdateAction(coreSetup.ctx, changedAction))
+
+	// This file gets its last name in the same event that creates it
+	renamedFile := createCoreFile("first-name", []byte("This is a renamed file."))
+	require.NoError(t, coreSetup.ctx.FileService.RenameFile(eventCtx, renamedFile, "second-name"))
+	require.NoError(t, coreSetup.ctx.FileService.RenameFile(eventCtx, renamedFile, "last-name"))
+
+	contents["last-name"] = contents["first-name"]
+	delete(contents, "first-name")
+
+	launchBackupAndWait(t, backupSetup)
 
 	// An intact restore file is reused, so the content is not needed from the core
 	require.NoError(t, os.Remove(createCoreFile("same-content", fileContent).GetPortablePath().ToAbsolute()))
 
 	assert.Empty(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks())
+
+	// The history of the core is not part of the own history of the backup server
+	ownActions, err := history.GetActionsPage(backupSetup.ctx, 100, 0, "")
+	require.NoError(t, err)
+	assert.Empty(t, ownActions)
+
+	requireSameDocuments[history.FileAction](t, coreSetup, backupSetup, history.FileHistoryCollectionKey)
 
 	// Verify that the files were copied to the backup server
 	for filename, content := range contents {
@@ -153,13 +169,6 @@ func TestBackupFiles(t *testing.T) {
 			copiedFileContent, err := createdFile.ReadAll()
 			assert.NoError(t, err)
 			assert.Equal(t, string(content), string(copiedFileContent))
-
-			coreAction, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, createdFile.ID(), time.Now())
-			require.NoError(t, err)
-
-			backupAction, err := history.GetLastActionByFileIDBefore(backupSetup.ctx, createdFile.ID(), time.Now())
-			require.NoError(t, err)
-			assert.Equal(t, coreAction.Doer, backupAction.Doer)
 		}
 	}
 }
@@ -168,24 +177,18 @@ func TestBackupFiles(t *testing.T) {
 func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResult, collection string) {
 	t.Helper()
 
-	var (
-		documents []T
-		rows      []db.BackupRow[T]
-	)
-
-	readAll(t, coreSetup, collection, "_id", &documents)
-	readAll(t, backupSetup, db.BackupCollectionKey(collection), "id", &rows)
-
-	require.Equal(t, documents, wlslices.Map(rows, func(r db.BackupRow[T]) T { return r.Row }))
-}
-
-func readAll[T any](t *testing.T, setup setupResult, collection, sortField string, documents *[]T) {
-	col, err := db.GetCollection[T](setup.ctx, collection)
+	col, err := db.GetCollection[*T](coreSetup.ctx, collection)
 	require.NoError(t, err)
 
-	cursor, err := col.Find(setup.ctx, bson.M{}, options.Find().SetSort(bson.M{sortField: 1}))
+	cursor, err := col.Find(coreSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
 	require.NoError(t, err)
-	require.NoError(t, cursor.All(setup.ctx, documents))
+
+	var documents []*T
+	require.NoError(t, cursor.All(coreSetup.ctx, &documents))
+
+	backup, err := db.GetBackup[T](backupSetup.ctx, collection, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+	require.Equal(t, documents, backup)
 }
 
 func TestBackupUsersAndKeys(t *testing.T) {
@@ -265,6 +268,15 @@ func TestBackupUsersAndKeys(t *testing.T) {
 	require.Error(t, launchBackup(t, backupSetup).ReadError())
 	setKeyValidator(bson.M{})
 	backupAndCompare()
+
+	// The servers that the core knows are not among the ones of the backup server
+	servers, err := db.GetBackup[tower.Instance](backupSetup.ctx, tower.TowerCollectionKey, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{coreSetup.ctx.LocalTowerID, backupSetup.ctx.LocalTowerID}, wlslices.Map(servers, func(s *tower.Instance) string { return s.TowerID }))
+
+	remotes, err := tower.GetRemotes(backupSetup.ctx)
+	require.NoError(t, err)
+	assert.Len(t, remotes, 1)
 
 	// The users of the core have no accounts on the backup server
 	accountsAfter, err := usermodel.GetAllUsers(backupSetup.ctx)
@@ -446,6 +458,8 @@ func TestBackupFilesMoved(t *testing.T) {
 	// Launch the backup task on the backup server
 	launchBackupAndWait(t, backupSetup)
 
+	beforeMove := time.Now()
+
 	// Move the file to a new location on the core server, where a new file already has its name
 	newFolder, err := coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "new-folder")
 	require.NoError(t, err)
@@ -465,14 +479,21 @@ func TestBackupFilesMoved(t *testing.T) {
 	err = coreSetup.ctx.FileService.MoveFiles(coreSetup.ctx, []*file.WeblensFileImpl{unseenFile, originalFile}, newFolder)
 	require.NoError(t, err)
 
-	// An earlier backup was interrupted when it had stored all actions except the last one, which has the same time as the one before
-	actions, err := history.GetActionsPage(coreSetup.ctx, 100, 0, "")
-	require.NoError(t, err)
-	require.Equal(t, actions[0].Timestamp, actions[1].Timestamp)
-	require.NoError(t, history.SaveActions(backupSetup.ctx, actions[1:]))
-
 	// Launch the backup task again on the backup server
 	launchBackupAndWait(t, backupSetup)
+
+	// The owner of the backup server sees the files that the core has, but not the ones from the past
+	owner := signIn(t, backupSetup.cnf, "admin", "adminadmin1")
+	_, _, err = owner.FilesAPI.GetFile(t.Context(), folder.ID()).Execute()
+	require.NoError(t, err)
+
+	requireNoPastView := func() {
+		_, resp, err := owner.FolderAPI.GetFolder(t.Context(), folder.ID()).Timestamp(beforeMove.UnixMilli()).Execute()
+		require.Error(t, err)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	}
+
+	requireNoPastView()
 
 	// Verify that the backup server has the same files as the core server
 	backupHomeDir := file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin")
@@ -481,18 +502,83 @@ func TestBackupFilesMoved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, movedFiles)
 
-	for filename, content := range map[string]string{
-		"test-file":     "This is a new file with the same name.",
-		"test-file (1)": string(fileContent),
-		"unseen-file":   "This is an unseen file.",
-	} {
-		backupFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupHomeDir.Children("new-folder", filename).AsFile())
-		if assert.NoError(t, err) {
-			backupContent, err := backupFile.ReadAll()
-			assert.NoError(t, err)
-			assert.Equal(t, content, string(backupContent))
+	checkFiles := func(server setupResult) {
+		for filename, content := range map[string]string{
+			"test-file":     "This is a new file with the same name.",
+			"test-file (1)": string(fileContent),
+			"unseen-file":   "This is an unseen file.",
+		} {
+			coreFile, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, newFolder.GetPortablePath().Child(filename, false))
+			require.NoError(t, err)
+
+			backupFile, err := server.ctx.FileService.GetFileByFilepath(server.ctx, backupHomeDir.Children("new-folder", filename).AsFile())
+			if assert.NoError(t, err) {
+				assert.Equal(t, coreFile.ID(), backupFile.ID())
+
+				backupContent, err := backupFile.ReadAll()
+				assert.NoError(t, err)
+				assert.Equal(t, content, string(backupContent))
+			}
 		}
 	}
+
+	restart := func() setupResult {
+		restarted, err := startTestServer(t.Context(), t.Name(), backupSetup.cnf)
+		require.NoError(t, err)
+
+		return restarted
+	}
+
+	checkFiles(backupSetup)
+	checkFiles(restart())
+
+	// A backup server of an older version has the history and the servers of the core in its own collections, and no position
+	actions, err := history.GetActionsPage(coreSetup.ctx, 100, 0, "")
+	require.NoError(t, err)
+	require.NoError(t, history.SaveActions(backupSetup.ctx, actions))
+	require.NoError(t, tower.SaveTower(backupSetup.ctx, &tower.Instance{TowerID: backupSetup.ctx.LocalTowerID, Name: "backup", Role: tower.RoleBackup}))
+	require.NoError(t, tower.SetBackupPosition(backupSetup.ctx, coreSetup.ctx.LocalTowerID, ""))
+
+	for _, collection := range []string{history.FileHistoryCollectionKey, tower.TowerCollectionKey} {
+		require.NoError(t, backupSetup.ctx.DB.Collection(db.BackupCollectionKey(collection)).Drop(t.Context()))
+	}
+
+	requireNoPastView()
+
+	filesOnDisk := func() map[string]time.Time {
+		modified := map[string]time.Time{}
+
+		require.NoError(t, filepath.WalkDir(backupSetup.cnf.DataPath, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
+				return err
+			}
+
+			info, err := entry.Info()
+			modified[path] = info.ModTime()
+
+			return err
+		}))
+
+		return modified
+	}
+
+	before := filesOnDisk()
+
+	// A look into the folders before the first backup changes neither its result nor the own history
+	updated := restart()
+	coreFolder, err := updated.ctx.FileService.GetFileByID(updated.ctx, coreSetup.ctx.GetTowerID())
+	require.NoError(t, err)
+	require.NoError(t, updated.ctx.FileService.RecursiveEnsureChildrenLoaded(updated.ctx, coreFolder))
+
+	ownActions, err := history.GetActionsPage(updated.ctx, 100, 0, "")
+	require.NoError(t, err)
+	assert.Empty(t, ownActions)
+
+	// This backup needs the history again, but none of the files
+	assert.Empty(t, launchBackupAndWait(t, updated).GetChildTaskPool().GetTasks())
+	assert.Equal(t, before, filesOnDisk())
+	checkFiles(updated)
+	checkFiles(restart())
 }
 
 func TestBackupFilesDeleted(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -1170,17 +1171,34 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		backupPath := coreFolder.GetPortablePath().Child("admin", true).Child("folder", true)
 		require.NoError(t, os.MkdirAll(backupPath.ToAbsolute(), os.ModePerm))
 
+		db.SetupTestDB(t, db.BackupCollectionKey(history.FileHistoryCollectionKey))
+		db.SetupTestDB(t, db.BackupCollectionKey(tower_model.TowerCollectionKey))
+
+		saveFolder := func(coreID, fileID, towerID string, path wlfs.Filepath) {
+			action := &history.FileAction{ActionType: history.FileCreate, FileID: fileID, TowerID: towerID, Filepath: path, Timestamp: time.Now()}
+			require.NoError(t, db.SaveBackup(ctx, history.FileHistoryCollectionKey, coreID, []string{fileID}, map[string]*history.FileAction{fileID: action}))
+		}
+
 		homePath := file_model.UsersRootPath.Child("admin", true)
-		require.NoError(t, history.SaveActions(ctx, []history.FileAction{
-			{ActionType: history.FileCreate, FileID: "home-id", TowerID: "core-tower", Filepath: homePath},
-			{ActionType: history.FileCreate, FileID: "folder-id", TowerID: "core-tower", Filepath: homePath.Child("folder", true)},
-			// A backup tower can have its own entry for the same move
-			{ActionType: history.FileMove, FileID: "folder-id", TowerID: appCtx.LocalTowerID, OriginPath: backupPath, DestinationPath: backupPath, Timestamp: time.Now()},
-		}))
+		saveFolder("core-tower", "home-id", "core-tower", homePath)
+		saveFolder("core-tower", "folder-id", "older-id-of-core", homePath.Child("folder", true))
+		saveFolder("core-tower", "missing-id", "core-tower", homePath.Child("missing", true))
+		// This core was a backup of another one, and has its newer folder with the same path in the history
+		saveFolder("core-tower", "foreign-id", "foreign-tower", homePath.Child("folder", true))
+		saveFolder("other-core", "other-id", "other-core", homePath.Child("folder", true))
+
+		remotes := map[string]*tower_model.Instance{"own": {TowerID: "core-tower"}, "foreign": {TowerID: "foreign-tower"}}
+		require.NoError(t, db.SaveBackup(ctx, tower_model.TowerCollectionKey, "core-tower", []string{"own", "foreign"}, remotes))
+
+		require.NoError(t, tower_model.SaveTower(ctx, &tower_model.Instance{TowerID: "core-tower", Name: "core", Role: tower_model.RoleCore}))
+		require.NoError(t, loadFsBackup(appCtx))
 
 		folder, err := fs.GetFileByFilepath(ctx, backupPath)
 		require.NoError(t, err)
 		assert.Equal(t, "folder-id", folder.ID())
+
+		_, err = fs.GetFileByFilepath(ctx, backupPath.Dir().Child("missing", true))
+		assert.ErrorIs(t, err, file_model.ErrFileNotFound)
 	})
 }
 

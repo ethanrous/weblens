@@ -150,7 +150,6 @@ func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServer
 				Name:        params.Name,
 				IncomingKey: params.UsingKey,
 				Role:        tower_model.RoleBackup,
-				CreatedBy:   ctx.LocalTowerID,
 			}
 
 			err := tower_model.SaveTower(ctx, &newRemote)
