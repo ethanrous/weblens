@@ -4,8 +4,6 @@ import (
 	"context"
 
 	"github.com/ethanrous/weblens/models/db"
-	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -38,7 +36,7 @@ var IndexModels = []mongo.IndexModel{
 }
 
 func init() {
-	startup.RegisterHook(registerIndexes)
+	db.RegisterIndexes(FileHistoryCollectionKey, IndexModels)
 }
 
 // FileHistoryCollectionKey is the MongoDB collection name for storing file history.
@@ -174,19 +172,4 @@ func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifet
 	}
 
 	return lifetimes, nil
-}
-
-func registerIndexes(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range IndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
-
-	return nil
 }

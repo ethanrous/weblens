@@ -30,22 +30,6 @@ var BackupIndexModels = []mongo.IndexModel{
 	},
 }
 
-// RegisterBackupIndexes creates the indexes for the documents that cores have in the given collection.
-func RegisterBackupIndexes(ctx context.Context, collection string) error {
-	col, err := GetCollection[BackupRow[struct{}]](ctx, BackupCollectionKey(collection))
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range BackupIndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // BackupCollectionKey returns the name of the collection for the documents that cores have in the given collection.
 func BackupCollectionKey(collection string) string {
 	return "backup." + collection

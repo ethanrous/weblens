@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/startup"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -39,8 +40,8 @@ func (c *ContextualizedCollection[T]) GetCollection() *mongo.Collection {
 	return c.collection
 }
 
-// NewIndex creates a new index on the collection if it does not already exist.
-func (c *ContextualizedCollection[T]) NewIndex(model mongo.IndexModel, opts ...*options.CreateIndexesOptions) error {
+// newIndex creates a new index on the collection if it does not already exist.
+func (c *ContextualizedCollection[T]) newIndex(model mongo.IndexModel) error {
 	indexName := model.Options.Name
 	wlog.FromContext(c.ctx).Trace().Msgf("Creating index [%s] on collection [%s]", *indexName, c.collection.Name())
 
@@ -58,7 +59,7 @@ func (c *ContextualizedCollection[T]) NewIndex(model mongo.IndexModel, opts ...*
 		}
 
 		if index["name"] == *indexName {
-			wlog.FromContext(c.ctx).Debug().Msgf("Found existing index [%s], will not re-create", *indexName)
+			wlog.FromContext(c.ctx).Debug().Msgf("Found existing index [%s] on collection [%s], will not re-create", *indexName, c.collection.Name())
 
 			return nil
 		}
@@ -66,12 +67,31 @@ func (c *ContextualizedCollection[T]) NewIndex(model mongo.IndexModel, opts ...*
 
 	wlog.FromContext(c.ctx).Debug().Msgf("Creating new index [%s] on collection [%s]", *indexName, c.collection.Name())
 
-	_, err = c.collection.Indexes().CreateOne(c.ctx, model, opts...)
+	_, err = c.collection.Indexes().CreateOne(c.ctx, model)
 	if err != nil {
 		return err
 	}
 
 	return nil
+}
+
+// RegisterIndexes adds a startup hook that creates the indexes of a collection.
+func RegisterIndexes(collectionName string, models []mongo.IndexModel) {
+	startup.RegisterHook(func(ctx context.Context, _ config.Provider) error {
+		col, err := GetCollection[struct{}](ctx, collectionName)
+		if err != nil {
+			return err
+		}
+
+		for _, model := range models {
+			err = col.newIndex(model)
+			if err != nil {
+				return wlerrors.Errorf("failed to create index [%s] on collection [%s]: %w", *model.Options.Name, collectionName, err)
+			}
+		}
+
+		return nil
+	})
 }
 
 // NewSearchIndex creates a new search index on the collection if it does not already exist.

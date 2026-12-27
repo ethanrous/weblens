@@ -13,7 +13,7 @@ import (
 
 func init() {
 	startup.RegisterHook(dropZips)
-	startup.RegisterHook(registerIndexes)
+	db.RegisterIndexes(TakeoutCollectionKey, IndexModels)
 }
 
 var zipFileIDKey = "zipfileID_unique_index"
@@ -24,21 +24,6 @@ var IndexModels = []mongo.IndexModel{
 		Keys:    bson.D{{Key: "zipFileID", Value: 1}},
 		Options: options.Index().SetUnique(true).SetName(zipFileIDKey),
 	},
-}
-
-func registerIndexes(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[*Takeout](ctx, TakeoutCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range IndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 func dropZips(ctx context.Context, _ config.Provider) error {

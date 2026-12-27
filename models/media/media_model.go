@@ -7,8 +7,6 @@ import (
 
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
-	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
@@ -39,7 +37,7 @@ var IndexModels = []mongo.IndexModel{
 }
 
 func init() {
-	startup.RegisterHook(registerIndexes)
+	db.RegisterIndexes(MediaCollectionKey, IndexModels)
 }
 
 // MediaCollectionKey is the MongoDB collection name for media documents.
@@ -493,21 +491,6 @@ func (m *Media) AddFileToMedia(ctx context.Context, fileID string) error {
 
 	// Make sure to also update the in-memory struct to keep it consistent with the database
 	m.FileIDs = append(m.FileIDs, fileID)
-
-	return nil
-}
-
-func registerIndexes(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range IndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
 
 	return nil
 }
