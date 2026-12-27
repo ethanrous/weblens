@@ -51,7 +51,7 @@ Setup is only accepted from a private network (loopback, LAN, or link-local addr
 Every Weblens server can back up other ones, besides the files of its own users. It only needs outbound access to them - it does not need to be publicly accessible. Two servers can also back up each other.
 
 1. On the server that you want to back up, create an API key with the owner's account (Settings -> Account).
-2. On the server that keeps the copy, open Settings -> Backups and add the first server with its address and that key. The setup page can do this too, with "Set up as a Backup Server".
+2. On the server that keeps the copy, open Settings -> Backups and add the first server with its address and that key.
 
 The first backup starts at once, and the next ones follow every hour. The page shows their progress, and which servers back up this one. When you remove a server there, its copy stays.
 

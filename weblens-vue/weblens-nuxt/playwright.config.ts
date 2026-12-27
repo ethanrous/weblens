@@ -12,7 +12,6 @@ const defaultWorkers = 8
 
 export default defineConfig({
     testDir: './e2e/',
-    testIgnore: ['setup.spec.ts'],
     outputDir: path.join(buildDir, 'test-results'),
 
     fullyParallel: true,

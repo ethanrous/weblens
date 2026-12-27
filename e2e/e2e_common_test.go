@@ -36,7 +36,7 @@ type setupResult struct {
 	ctx     context_service.AppContext
 
 	// token is the base64 encoded token string that can be used for API authentication in tests.
-	// Only set if the server was initialized as a core tower, with an admin token.
+	// Only set if the config has the role core and asks for an admin token.
 	token string
 }
 

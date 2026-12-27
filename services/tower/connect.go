@@ -109,15 +109,3 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 
 	return core, nil
 }
-
-// DetachFromCore removes a tower from the remotes of a core tower.
-func DetachFromCore(ctx context.Context, core tower_model.Instance, towerID string) error {
-	client, err := getAPIClient(ctx, core)
-	if err != nil {
-		return err
-	}
-
-	_, err = client.TowersAPI.DeleteRemote(ctx, towerID).Execute()
-
-	return wlerrors.WithStack(err)
-}

@@ -58,8 +58,11 @@ func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
 	require.NoError(t, err, "Failed to start core test server")
 
 	// Setup a backup server
-	backupSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleBackup), CoreAddress: coreSetup.address, CoreToken: coreSetup.token})
+	backupSetup, err := setupTestServer(t.Context(), t.Name()+"-backup", config.Provider{InitRole: string(tower.RoleCore)})
 	require.NoError(t, err, "Failed to start backup test server")
+
+	_, err = addCore(t, backupSetup, coreSetup.address, coreSetup.token)
+	require.NoError(t, err)
 
 	useFilesOf(t, coreSetup)
 	awaitConnection(t, coreSetup)
@@ -823,52 +826,30 @@ func TestAddAndRemoveCore(t *testing.T) {
 	assert.Len(t, users, 2)
 }
 
-func TestInitializeBackupAfterReset(t *testing.T) {
+func TestBackupAfterReset(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 
-	// A restarted server finds its role in the database, not in the config
-	cnf := backupSetup.cnf
-	cnf.InitRole, cnf.CoreToken = "", ""
+	require.NoError(t, tower_service.ResetTower(backupSetup.ctx))
 
-	restarted, err := startTestServer(t.Context(), t.Name(), cnf)
-	require.NoError(t, err)
-
-	require.NoError(t, tower_service.ResetTower(restarted.ctx))
-
-	// The core has a new API key
-	require.NoError(t, auth.DeleteAllTokens(coreSetup.ctx))
-	key, err := auth.GenerateNewToken(coreSetup.ctx, "new", "admin")
-	require.NoError(t, err)
-
-	coreKey := base64.StdEncoding.EncodeToString(key.Token[:])
-
-	_, _, err = getAPIClientFromConfig(restarted.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
+	_, _, err := getAPIClientFromConfig(backupSetup.cnf, "").TowersAPI.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{
 		Name:     "backup",
-		Role:     string(tower.RoleBackup),
 		Username: "newowner",
 		Password: "adminadmin1",
-		CoreKey:  &coreKey,
 	}).Execute()
 	require.NoError(t, err)
 
-	users, err := usermodel.GetAllUsers(restarted.ctx)
+	owner := signIn(t, backupSetup.cnf, "newowner", "adminadmin1").TowersAPI
+
+	remotes, _, err := owner.GetRemotes(t.Context()).Execute()
 	require.NoError(t, err)
+	assert.Empty(t, remotes)
 
-	owners := wlslices.Filter(users, (*usermodel.User).IsOwner)
-	require.Len(t, owners, 1)
-	assert.Equal(t, "newowner", owners[0].Username)
-
-	launchBackupAndWait(t, restarted)
-
-	// The core can be added again
 	role := string(tower.RoleCore)
-	_, _, err = signIn(t, restarted.cnf, "newowner", "adminadmin1").TowersAPI.CreateRemote(t.Context()).Request(openapi.NewServerParams{Role: &role, CoreAddress: &coreSetup.address, UsingKey: &coreKey}).Execute()
+	_, _, err = owner.CreateRemote(t.Context()).Request(openapi.NewServerParams{Role: &role, CoreAddress: &coreSetup.address, UsingKey: &coreSetup.token}).Execute()
 	require.NoError(t, err)
 
-	// No server is there twice
+	launchBackupAndWait(t, backupSetup)
+
+	// It is still the same server for the core
 	assert.Len(t, getRemotes(t, coreSetup), 1)
-
-	remotes, _, err := signIn(t, restarted.cnf, "newowner", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
-	require.NoError(t, err)
-	assert.Len(t, remotes, 1)
 }

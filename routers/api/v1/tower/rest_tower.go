@@ -1,7 +1,6 @@
 package tower
 
 import (
-	"errors"
 	"net/http"
 
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -201,16 +200,7 @@ func InitializeTower(ctx context_service.RequestContext, initBody wlstructs.Init
 		return
 	}
 
-	// Initialize the server based on the specified role
-	switch tower_model.Role(initBody.Role) {
-	case tower_model.RoleCore, tower_model.RoleBackup:
-		err = tower_service.Initialize(ctx, initBody, cnf)
-	case tower_model.RoleRestore:
-		err = errors.New("restore server initialization not implemented")
-	default:
-		err = errors.New("invalid server role")
-	}
-
+	err = tower_service.Initialize(ctx, initBody, cnf)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -245,21 +235,7 @@ func InitializeTower(ctx context_service.RequestContext, initBody wlstructs.Init
 //	@Failure	500
 //	@Router		/tower/reset [post]
 func ResetServer(ctx context_service.RequestContext) {
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	// Can't reset server if not initialized
-	if local.Role == tower_model.RoleRestore {
-		ctx.Error(http.StatusBadRequest, tower_model.ErrTowerNotInitialized)
-
-		return
-	}
-
-	err = tower_service.ResetTower(ctx)
+	err := tower_service.ResetTower(ctx)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

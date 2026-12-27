@@ -19,6 +19,7 @@ const DEFAULT_ADMIN_PASSWORD = 'adminadmin1'
 type AdminAPI = Awaited<ReturnType<typeof adminAPI>>
 
 type Fixtures = {
+    initRole: string
     api: AdminAPI
     autoTestFixture: unknown
     testBackend: TestBackend
@@ -27,11 +28,13 @@ type Fixtures = {
 }
 
 const test = base.extend<Fixtures>({
-    // eslint-disable-next-line no-empty-pattern
-    testBackend: async ({}, use, testInfo) => {
+    // An empty role starts a server that is not set up
+    initRole: ['core', { option: true }],
+
+    testBackend: async ({ initRole }, use, testInfo) => {
         // Each attempt gets its own database, so a retry does not see the data of the one before it.
         const name = `${testInfo.retry}_${testInfo.title.replace(/\s+/g, '_')}`
-        const backend = await startTestBackend(testInfo.parallelIndex, name)
+        const backend = await startTestBackend(testInfo.parallelIndex, name, initRole)
         // await initializeServer(backend.baseURL)
         await use(backend)
         await stopTestBackend(backend)
