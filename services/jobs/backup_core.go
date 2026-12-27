@@ -7,14 +7,12 @@ import (
 	"slices"
 	"time"
 
-	token_model "github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	history_model "github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
-	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/startup"
@@ -164,6 +162,13 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
+	err = tower_service.BackUpDocuments(tsk.Ctx, meta.Core.TowerID)
+	if err != nil {
+		tsk.Fail(err)
+
+		return
+	}
+
 	storedActions, err := history_model.GetActionsByTowerID(ctx, meta.Core.TowerID)
 	if err != nil {
 		tsk.Fail(err)
@@ -228,48 +233,6 @@ func getBackup(ctx context_service.AppContext, core tower_model.Instance, stored
 
 // applyBackup stores the new data from the core and brings the files on disk in line with it.
 func applyBackup(ctx context_service.AppContext, tsk *task.Task, meta job.BackupMeta, actions []*history_model.FileAction, backupResponse *wlstructs.BackupInfo) error {
-	ctx.Log().Trace().Msgf("Got %d users from core", len(backupResponse.Users))
-	// Write new the users to db
-	for _, userInfo := range backupResponse.Users {
-		u := reshape.UserInfoArchiveToUser(userInfo)
-
-		_, err := user_model.GetUserByUsername(tsk.Ctx, u.Username)
-		if err == nil {
-			continue
-		}
-
-		u.CreatedBy = meta.Core.TowerID
-
-		err = user_model.SaveUser(tsk.Ctx, u)
-		if err != nil {
-			return err
-		}
-	}
-
-	ctx.Log().Trace().Msgf("Got %d tokens from core", len(backupResponse.Tokens))
-	// Write new keys to db
-	for _, key := range backupResponse.Tokens {
-		token, err := reshape.TokenInfoToToken(tsk.Ctx, key)
-		if err != nil {
-			return err
-		}
-
-		// Check if token already exists
-		_, err = token_model.GetTokenByID(tsk.Ctx, token.ID)
-		if err != nil {
-			if wlerrors.Is(err, token_model.ErrTokenNotFound) {
-				continue
-			}
-
-			return err
-		}
-
-		err = token_model.SaveToken(tsk.Ctx, token)
-		if err != nil {
-			return err
-		}
-	}
-
 	ctx.Log().Trace().Msgf("Got %d towers from core", len(backupResponse.Instances))
 	// Write new towers to db
 	for _, serverInfo := range backupResponse.Instances {

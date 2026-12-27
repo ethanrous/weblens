@@ -138,6 +138,8 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**DeleteRemote**](docs/TowersAPI.md#deleteremote) | **Delete** /tower/{serverID} | Delete a remote
 *TowersAPI* | [**EnableTraceLogging**](docs/TowersAPI.md#enabletracelogging) | **Post** /tower/trace | Enable trace logging
 *TowersAPI* | [**FlushCache**](docs/TowersAPI.md#flushcache) | **Delete** /tower/cache | Flush Cache
+*TowersAPI* | [**GetBackupChanges**](docs/TowersAPI.md#getbackupchanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
+*TowersAPI* | [**GetBackupDocuments**](docs/TowersAPI.md#getbackupdocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
 *TowersAPI* | [**GetBackupInfo**](docs/TowersAPI.md#getbackupinfo) | **Get** /tower/backup | Get information about a file
 *TowersAPI* | [**GetPagedHistoryActions**](docs/TowersAPI.md#getpagedhistoryactions) | **Get** /tower/history | Get a page of file actions
 *TowersAPI* | [**GetRemotes**](docs/TowersAPI.md#getremotes) | **Get** /tower | Get all remotes
@@ -153,7 +155,7 @@ Class | Method | HTTP request | Description
 *UsersAPI* | [**CreateUser**](docs/UsersAPI.md#createuser) | **Post** /users | Create a new user
 *UsersAPI* | [**DeleteUser**](docs/UsersAPI.md#deleteuser) | **Delete** /users/{username} | Delete a user
 *UsersAPI* | [**GetUser**](docs/UsersAPI.md#getuser) | **Get** /users/me | Gets the user based on the auth token
-*UsersAPI* | [**GetUsers**](docs/UsersAPI.md#getusers) | **Get** /users | Get all users, including (possibly) sensitive information like password hashes
+*UsersAPI* | [**GetUsers**](docs/UsersAPI.md#getusers) | **Get** /users | Get all users
 *UsersAPI* | [**LoginUser**](docs/UsersAPI.md#loginuser) | **Post** /users/auth | Login User
 *UsersAPI* | [**LogoutUser**](docs/UsersAPI.md#logoutuser) | **Post** /users/logout | Logout User
 *UsersAPI* | [**SearchUsers**](docs/UsersAPI.md#searchusers) | **Get** /users/search | Search for users by username
@@ -165,6 +167,8 @@ Class | Method | HTTP request | Description
 
  - [APIKeyParams](docs/APIKeyParams.md)
  - [AddUserParams](docs/AddUserParams.md)
+ - [BackupChanges](docs/BackupChanges.md)
+ - [BackupDocumentsParams](docs/BackupDocumentsParams.md)
  - [BackupInfo](docs/BackupInfo.md)
  - [Bundle](docs/Bundle.md)
  - [CreateFolderBody](docs/CreateFolderBody.md)

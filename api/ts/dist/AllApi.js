@@ -4228,6 +4228,69 @@ var TowersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
+     * @summary Get the IDs of the documents that a backup of this server needs
+     * @param {Array<string>} collections Collections that the backup server knows
+     * @param {string} [position] Position from the last backup
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getBackupChanges: async (collections, position, options = {}) => {
+      assertParamExists("getBackupChanges", "collections", collections);
+      const localVarPath = `/tower/backup/changes`;
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      if (collections) {
+        localVarQueryParameter["collections"] = collections.join(COLLECTION_FORMATS.csv);
+      }
+      if (position !== void 0) {
+        localVarQueryParameter["position"] = position;
+      }
+      localVarHeaderParameter["Accept"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
+     * @summary Get documents of this server for a backup, including password hashes and API keys
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getBackupDocuments: async (request, options = {}) => {
+      assertParamExists("getBackupDocuments", "request", request);
+      const localVarPath = `/tower/backup/documents`;
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "POST" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Content-Type"] = "application/json";
+      localVarHeaderParameter["Accept"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
      * @summary Get information about a file
      * @param {string} timestamp Timestamp in milliseconds since epoch
      * @param {*} [options] Override http request option.
@@ -4537,6 +4600,35 @@ var TowersApiFp = function(configuration) {
     },
     /**
      * 
+     * @summary Get the IDs of the documents that a backup of this server needs
+     * @param {Array<string>} collections Collections that the backup server knows
+     * @param {string} [position] Position from the last backup
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getBackupChanges(collections, position, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupChanges(collections, position, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.getBackupChanges"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
+     * @summary Get documents of this server for a backup, including password hashes and API keys
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getBackupDocuments(request, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupDocuments(request, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.getBackupDocuments"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
      * @summary Get information about a file
      * @param {string} timestamp Timestamp in milliseconds since epoch
      * @param {*} [options] Override http request option.
@@ -4704,6 +4796,27 @@ var TowersApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
+     * @summary Get the IDs of the documents that a backup of this server needs
+     * @param {Array<string>} collections Collections that the backup server knows
+     * @param {string} [position] Position from the last backup
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getBackupChanges(collections, position, options) {
+      return localVarFp.getBackupChanges(collections, position, options).then((request) => request(axios, basePath));
+    },
+    /**
+     * 
+     * @summary Get documents of this server for a backup, including password hashes and API keys
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getBackupDocuments(request, options) {
+      return localVarFp.getBackupDocuments(request, options).then((request2) => request2(axios, basePath));
+    },
+    /**
+     * 
      * @summary Get information about a file
      * @param {string} timestamp Timestamp in milliseconds since epoch
      * @param {*} [options] Override http request option.
@@ -4830,6 +4943,27 @@ var TowersApi = class extends BaseAPI {
    */
   flushCache(options) {
     return TowersApiFp(this.configuration).flushCache(options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Get the IDs of the documents that a backup of this server needs
+   * @param {Array<string>} collections Collections that the backup server knows
+   * @param {string} [position] Position from the last backup
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  getBackupChanges(collections, position, options) {
+    return TowersApiFp(this.configuration).getBackupChanges(collections, position, options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Get documents of this server for a backup, including password hashes and API keys
+   * @param {BackupDocumentsParams} request Collection and IDs of the documents
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  getBackupDocuments(request, options) {
+    return TowersApiFp(this.configuration).getBackupDocuments(request, options).then((request2) => request2(this.axios, this.basePath));
   }
   /**
    * 
@@ -5094,7 +5228,7 @@ var UsersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
-     * @summary Get all users, including (possibly) sensitive information like password hashes
+     * @summary Get all users
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -5355,7 +5489,7 @@ var UsersApiFp = function(configuration) {
     },
     /**
      * 
-     * @summary Get all users, including (possibly) sensitive information like password hashes
+     * @summary Get all users
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -5505,7 +5639,7 @@ var UsersApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
-     * @summary Get all users, including (possibly) sensitive information like password hashes
+     * @summary Get all users
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -5629,7 +5763,7 @@ var UsersApi = class extends BaseAPI {
   }
   /**
    * 
-   * @summary Get all users, including (possibly) sensitive information like password hashes
+   * @summary Get all users
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */

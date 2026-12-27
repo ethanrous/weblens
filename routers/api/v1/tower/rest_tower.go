@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -95,12 +94,13 @@ func GetRemotes(ctx context_service.RequestContext) {
 //	@Summary	Create a new remote
 //	@Tags		Towers
 //
-//	@Security	SessionAuth[admin]
-//	@Security	ApiKeyAuth[admin]
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
 //
 //	@Param		request	body		wlstructs.NewServerParams	true	"New Server Params"
 //	@Success	201		{object}	wlstructs.TowerInfo			"New Server Info"
 //	@Failure		400
+//	@Failure		401
 //	@Router		/tower/remote [post]
 func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServerParams) {
 	newRole := tower_model.Role(params.Role)
@@ -154,12 +154,6 @@ func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServer
 
 			err := tower_model.SaveTower(ctx, &newRemote)
 			if err != nil {
-				if db.IsAlreadyExists(err) {
-					ctx.Error(http.StatusConflict, err)
-
-					return
-				}
-
 				ctx.Error(http.StatusInternalServerError, err)
 
 				return

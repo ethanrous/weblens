@@ -24,14 +24,12 @@ type Token struct {
 	LastUsed    time.Time          `bson:"lastUsed"`
 	Nickname    string             `bson:"nickname"`
 	Owner       string             `bson:"owner"`
-	RemoteUsing string             `bson:"remoteUsing"`
-	CreatedBy   string             `bson:"createdBy"`
 	Token       [32]byte           `bson:"token"`
 	ID          primitive.ObjectID `bson:"_id"`
 }
 
-// GenerateNewToken creates and saves a new authentication token with the specified nickname, owner, and creator.
-func GenerateNewToken(ctx context.Context, nickname, owner, createdBy string) (*Token, error) {
+// GenerateNewToken creates and saves a new authentication token with the specified nickname and owner.
+func GenerateNewToken(ctx context.Context, nickname, owner string) (*Token, error) {
 	tok, err := cryptography.RandomBytes(32)
 	if err != nil {
 		return nil, err
@@ -45,7 +43,6 @@ func GenerateNewToken(ctx context.Context, nickname, owner, createdBy string) (*
 		LastUsed:    time.Now(),
 		Nickname:    nickname,
 		Owner:       owner,
-		CreatedBy:   createdBy,
 		ID:          primitive.NewObjectID(),
 		Token:       tokenBytes,
 	}
@@ -63,35 +60,14 @@ func GenerateNewToken(ctx context.Context, nickname, owner, createdBy string) (*
 	return token, nil
 }
 
-// SaveToken persists an authentication token to the database.
-func SaveToken(ctx context.Context, token *Token) error {
-	if token.Token == [32]byte{} {
-		return wlerrors.New("token is empty")
-	}
-
-	col, err := db.GetCollection[any](ctx, TokenCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	_, err = col.InsertOne(ctx, token)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// GetTokensByUser retrieves all tokens owned by a specific user that were created by the local tower.
+// GetTokensByUser retrieves all tokens owned by a specific user.
 func GetTokensByUser(ctx context.Context, username string) ([]*Token, error) {
 	col, err := db.GetCollection[*Token](ctx, TokenCollectionKey)
 	if err != nil {
 		return nil, err
 	}
 
-	localTowerID := ctx.Value("towerID").(string)
-
-	cursor, err := col.Find(ctx, bson.M{"owner": username, "createdBy": localTowerID})
+	cursor, err := col.Find(ctx, bson.M{"owner": username})
 	if err != nil {
 		return nil, err
 	}

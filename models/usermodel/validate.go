@@ -47,10 +47,6 @@ func ValidateUser(ctx context.Context, user *User) error {
 		return wlerrors.ReplaceStack(ErrUsernameNotAllowed)
 	}
 
-	return validateUser(ctx, user)
-}
-
-func validateUser(ctx context.Context, user *User) error {
 	if err := validatePassword(user.Password); err != nil {
 		return err
 	}

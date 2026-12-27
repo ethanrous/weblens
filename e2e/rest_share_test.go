@@ -339,7 +339,7 @@ func TestGetPrivateShareAsAccessor(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	accessorToken, err := auth.GenerateNewToken(coreSetup.ctx, "accessor-token", "accessor", coreSetup.ctx.LocalTowerID)
+	accessorToken, err := auth.GenerateNewToken(coreSetup.ctx, "accessor-token", "accessor")
 	require.NoError(t, err)
 
 	accessorClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(accessorToken.Token[:]))
@@ -542,7 +542,7 @@ func TestDownloadFile_ShareDownloadPermission(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	downloaderToken, err := auth.GenerateNewToken(coreSetup.ctx, "downloader-token", "downloader", coreSetup.ctx.LocalTowerID)
+	downloaderToken, err := auth.GenerateNewToken(coreSetup.ctx, "downloader-token", "downloader")
 	require.NoError(t, err)
 
 	downloaderClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(downloaderToken.Token[:]))
@@ -660,7 +660,7 @@ func TestGetSharedFiles_ReturnsPerFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "viewer-token", "viewer", coreSetup.ctx.LocalTowerID)
+	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "viewer-token", "viewer")
 	require.NoError(t, err)
 
 	viewerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(viewerToken.Token[:]))

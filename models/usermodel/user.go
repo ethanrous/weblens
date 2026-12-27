@@ -45,9 +45,6 @@ type User struct {
 	// The id of the user's trash folder
 	TrashID string `bson:"trashID"`
 
-	// The id of the server instance that created this user
-	CreatedBy string `bson:"createdBy"`
-
 	// Level of user permissions: basic, admin, or owner
 	UserPerms Permissions `bson:"userPerms"`
 

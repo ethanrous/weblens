@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -79,19 +80,19 @@ func GetBackup(ctx context.Context, tower tower_model.Instance, since time.Time)
 	}
 
 	_, resp, err := client.TowersAPI.GetBackupInfo(ctx).Timestamp(strconv.FormatInt(since.UnixMilli(), 10)).Execute()
-	if err != nil {
-		return nil, netwrk.ReadError(ctx, resp, wlerrors.WithStack(err))
+
+	return readResponse[*wlstructs.BackupInfo](ctx, resp, err)
+}
+
+// readResponse decodes a response into the type that the other server encodes, without the generated one in between.
+func readResponse[T any](ctx context.Context, resp *http.Response, respErr error) (body T, err error) {
+	if respErr != nil {
+		return body, netwrk.ReadError(ctx, resp, wlerrors.WithStack(respErr))
 	}
 
-	// The core encodes this type, so it is decoded without the generated one in between
-	backupInfo := &wlstructs.BackupInfo{}
+	err = json.NewDecoder(resp.Body).Decode(&body)
 
-	err = json.NewDecoder(resp.Body).Decode(backupInfo)
-	if err != nil {
-		return nil, wlerrors.Wrap(err, "failed to read backup info")
-	}
-
-	return backupInfo, nil
+	return body, wlerrors.Wrap(err, "failed to read the response")
 }
 
 // AttachToCore registers this tower as a remote with a core tower.
@@ -116,9 +117,9 @@ func AttachToCore(ctx context.Context, core tower_model.Instance) error {
 		UsingKey: &core.OutgoingKey,
 	}
 
-	_, _, err = client.TowersAPI.CreateRemote(ctx).Request(newParams).Execute()
+	_, resp, err := client.TowersAPI.CreateRemote(ctx).Request(newParams).Execute()
 	if err != nil {
-		return err
+		return netwrk.ReadError(ctx, resp, err)
 	}
 
 	return nil

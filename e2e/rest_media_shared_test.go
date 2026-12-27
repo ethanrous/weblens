@@ -35,7 +35,7 @@ func TestGetMediaBatch_SharedFolder(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "shareviewer", coreSetup.ctx.LocalTowerID)
+	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "shareviewer")
 	require.NoError(t, err)
 
 	viewerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(viewerToken.Token[:]))
@@ -201,7 +201,7 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "timelineviewer", coreSetup.ctx.LocalTowerID)
+	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "timelineviewer")
 	require.NoError(t, err)
 
 	viewerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(viewerToken.Token[:]))
@@ -294,7 +294,7 @@ func TestGetMediaBatch_SharedFolder_NoShare(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	userToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-token", "noShareUser", coreSetup.ctx.LocalTowerID)
+	userToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-token", "noShareUser")
 	require.NoError(t, err)
 
 	userClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(userToken.Token[:]))
@@ -332,7 +332,7 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "imgviewer", coreSetup.ctx.LocalTowerID)
+	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "imgviewer")
 	require.NoError(t, err)
 
 	viewerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(viewerToken.Token[:]))
@@ -467,7 +467,7 @@ func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	outsiderToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-outsider-token", "outsider", coreSetup.ctx.LocalTowerID)
+	outsiderToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-outsider-token", "outsider")
 	require.NoError(t, err)
 
 	outsiderClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(outsiderToken.Token[:]))
@@ -551,7 +551,7 @@ func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	userBToken, err := auth.GenerateNewToken(coreSetup.ctx, "anyof-userb-token", "anyof-userb", coreSetup.ctx.LocalTowerID)
+	userBToken, err := auth.GenerateNewToken(coreSetup.ctx, "anyof-userb-token", "anyof-userb")
 	require.NoError(t, err)
 
 	userBClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(userBToken.Token[:]))

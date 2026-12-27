@@ -30,7 +30,8 @@ func validateNewTower(_ context.Context, t *Instance) error {
 		return wlerrors.WithStack(ErrEmptyID)
 	}
 
-	if t.Name == "" {
+	// A server has no name before its setup
+	if t.Name == "" && t.Role != RoleUninitialized {
 		return wlerrors.WithStack(ErrEmptyName)
 	}
 

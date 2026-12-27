@@ -38,7 +38,7 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	zipperToken, err := auth.GenerateNewToken(coreSetup.ctx, "zipper-token", "zipper", coreSetup.ctx.LocalTowerID)
+	zipperToken, err := auth.GenerateNewToken(coreSetup.ctx, "zipper-token", "zipper")
 	require.NoError(t, err)
 
 	zipperClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(zipperToken.Token[:]))

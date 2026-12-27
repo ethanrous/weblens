@@ -21,13 +21,11 @@ var _ MappedNullable = &TokenInfo{}
 
 // TokenInfo struct for TokenInfo
 type TokenInfo struct {
-	CreatedBy string `json:"createdBy"`
 	CreatedTime int64 `json:"createdTime"`
 	Id string `json:"id"`
 	LastUsed int64 `json:"lastUsed"`
 	Nickname string `json:"nickname"`
 	Owner string `json:"owner"`
-	RemoteUsing string `json:"remoteUsing"`
 	Token string `json:"token"`
 }
 
@@ -37,15 +35,13 @@ type _TokenInfo TokenInfo
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewTokenInfo(createdBy string, createdTime int64, id string, lastUsed int64, nickname string, owner string, remoteUsing string, token string) *TokenInfo {
+func NewTokenInfo(createdTime int64, id string, lastUsed int64, nickname string, owner string, token string) *TokenInfo {
 	this := TokenInfo{}
-	this.CreatedBy = createdBy
 	this.CreatedTime = createdTime
 	this.Id = id
 	this.LastUsed = lastUsed
 	this.Nickname = nickname
 	this.Owner = owner
-	this.RemoteUsing = remoteUsing
 	this.Token = token
 	return &this
 }
@@ -56,30 +52,6 @@ func NewTokenInfo(createdBy string, createdTime int64, id string, lastUsed int64
 func NewTokenInfoWithDefaults() *TokenInfo {
 	this := TokenInfo{}
 	return &this
-}
-
-// GetCreatedBy returns the CreatedBy field value
-func (o *TokenInfo) GetCreatedBy() string {
-	if o == nil {
-		var ret string
-		return ret
-	}
-
-	return o.CreatedBy
-}
-
-// GetCreatedByOk returns a tuple with the CreatedBy field value
-// and a boolean to check if the value has been set.
-func (o *TokenInfo) GetCreatedByOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.CreatedBy, true
-}
-
-// SetCreatedBy sets field value
-func (o *TokenInfo) SetCreatedBy(v string) {
-	o.CreatedBy = v
 }
 
 // GetCreatedTime returns the CreatedTime field value
@@ -202,30 +174,6 @@ func (o *TokenInfo) SetOwner(v string) {
 	o.Owner = v
 }
 
-// GetRemoteUsing returns the RemoteUsing field value
-func (o *TokenInfo) GetRemoteUsing() string {
-	if o == nil {
-		var ret string
-		return ret
-	}
-
-	return o.RemoteUsing
-}
-
-// GetRemoteUsingOk returns a tuple with the RemoteUsing field value
-// and a boolean to check if the value has been set.
-func (o *TokenInfo) GetRemoteUsingOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.RemoteUsing, true
-}
-
-// SetRemoteUsing sets field value
-func (o *TokenInfo) SetRemoteUsing(v string) {
-	o.RemoteUsing = v
-}
-
 // GetToken returns the Token field value
 func (o *TokenInfo) GetToken() string {
 	if o == nil {
@@ -260,13 +208,11 @@ func (o TokenInfo) MarshalJSON() ([]byte, error) {
 
 func (o TokenInfo) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	toSerialize["createdBy"] = o.CreatedBy
 	toSerialize["createdTime"] = o.CreatedTime
 	toSerialize["id"] = o.Id
 	toSerialize["lastUsed"] = o.LastUsed
 	toSerialize["nickname"] = o.Nickname
 	toSerialize["owner"] = o.Owner
-	toSerialize["remoteUsing"] = o.RemoteUsing
 	toSerialize["token"] = o.Token
 	return toSerialize, nil
 }
@@ -276,13 +222,11 @@ func (o *TokenInfo) UnmarshalJSON(data []byte) (err error) {
 	// by unmarshalling the object into a generic map with string keys and checking
 	// that every required field exists as a key in the generic map.
 	requiredProperties := []string{
-		"createdBy",
 		"createdTime",
 		"id",
 		"lastUsed",
 		"nickname",
 		"owner",
-		"remoteUsing",
 		"token",
 	}
 

@@ -22,6 +22,37 @@ definitions:
     required:
     - username
     type: object
+  BackupChanges:
+    properties:
+      ids:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        description: IDs are the IDs of the documents by collection. A deleted document
+          is listed too.
+        type: object
+      isFull:
+        description: IsFull is true if IDs has all documents of the core, and not
+          only the changed ones.
+        type: boolean
+      position:
+        description: Position is where the next backup continues. Only the core can
+          read it.
+        type: string
+    type: object
+  BackupDocumentsParams:
+    properties:
+      collection:
+        type: string
+      ids:
+        items:
+          type: string
+        type: array
+    required:
+    - collection
+    - ids
+    type: object
   BackupInfo:
     properties:
       actionCount:
@@ -541,8 +572,6 @@ definitions:
     type: object
   TokenInfo:
     properties:
-      createdBy:
-        type: string
       createdTime:
         format: int64
         type: integer
@@ -555,18 +584,14 @@ definitions:
         type: string
       owner:
         type: string
-      remoteUsing:
-        type: string
       token:
         type: string
     required:
-    - createdBy
     - createdTime
     - id
     - lastUsed
     - nickname
     - owner
-    - remoteUsing
     - token
     type: object
   TowerHealth:
@@ -2501,6 +2526,77 @@ paths:
       summary: Get information about a file
       tags:
       - Towers
+  /tower/backup/changes:
+    get:
+      operationId: GetBackupChanges
+      parameters:
+      - collectionFormat: csv
+        description: Collections that the backup server knows
+        in: query
+        items:
+          type: string
+        name: collections
+        required: true
+        type: array
+      - description: Position from the last backup
+        in: query
+        name: position
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Changes since the position, or all documents if it is not usable
+          schema:
+            $ref: '#/definitions/BackupChanges'
+        "400":
+          description: Bad Request
+        "401":
+          description: Unauthorized
+        "500":
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: Get the IDs of the documents that a backup of this server needs
+      tags:
+      - Towers
+  /tower/backup/documents:
+    post:
+      operationId: GetBackupDocuments
+      parameters:
+      - description: Collection and IDs of the documents
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/BackupDocumentsParams'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Those documents that still exist, by ID, as Extended JSON of
+            MongoDB
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+        "401":
+          description: Unauthorized
+        "500":
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: Get documents of this server for a backup, including password hashes
+        and API keys
+      tags:
+      - Towers
   /tower/cache:
     delete:
       operationId: FlushCache
@@ -2600,11 +2696,13 @@ paths:
             $ref: '#/definitions/TowerInfo'
         "400":
           description: Bad Request
+        "401":
+          description: Unauthorized
       security:
       - SessionAuth:
-        - admin
+        - owner
       - ApiKeyAuth:
-        - admin
+        - owner
       summary: Create a new remote
       tags:
       - Towers
@@ -2829,15 +2927,14 @@ paths:
           description: List of users
           schema:
             items:
-              $ref: '#/definitions/UserInfoArchive'
+              $ref: '#/definitions/UserInfo'
             type: array
         "401":
           description: Unauthorized
       security:
       - SessionAuth:
         - admin
-      summary: Get all users, including (possibly) sensitive information like password
-        hashes
+      summary: Get all users
       tags:
       - Users
     post:

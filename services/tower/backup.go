@@ -1,0 +1,162 @@
+package tower
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+
+	api "github.com/ethanrous/weblens/api"
+	auth_model "github.com/ethanrous/weblens/models/auth"
+	cover_model "github.com/ethanrous/weblens/models/cover"
+	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/featureflags"
+	media_model "github.com/ethanrous/weblens/models/media"
+	share_model "github.com/ethanrous/weblens/models/share"
+	tag_model "github.com/ethanrous/weblens/models/tag"
+	tower_model "github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
+	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/set"
+	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlslices"
+	"github.com/ethanrous/weblens/modules/wlstructs"
+	"go.mongodb.org/mongo-driver/bson"
+)
+
+// backupChunkSize is the number of documents in one request.
+const backupChunkSize = 1000
+
+// backupCollections lists what a backup contains.
+var backupCollections = []backupCollection{
+	newBackupCollection[user_model.User](user_model.UserCollectionKey),
+	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
+	newBackupCollection[share_model.FileShare](share_model.ShareCollectionKey),
+	newBackupCollection[tag_model.Tag](tag_model.TagCollectionKey),
+	newBackupCollection[cover_model.Photo](cover_model.CoverPhotoCollectionKey),
+	newBackupCollection[media_model.Media](media_model.MediaCollectionKey),
+	newBackupCollection[featureflags.Bundle](featureflags.FeatureFlagCollectionKey),
+}
+
+type backupCollection struct {
+	name string
+
+	// load returns the documents of this server that have the given IDs, by ID, as Extended JSON of MongoDB
+	load func(ctx context.Context, ids []string) (json.RawMessage, error)
+
+	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has
+	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
+}
+
+func init() {
+	for _, c := range backupCollections {
+		db.RegisterIndexes(db.BackupCollectionKey(c.name), db.BackupIndexModels)
+	}
+}
+
+func newBackupCollection[T any](name string) backupCollection {
+	return backupCollection{
+		name: name,
+		load: func(ctx context.Context, ids []string) (json.RawMessage, error) {
+			documents, err := db.GetByIDs[T](ctx, name, ids)
+			if err != nil {
+				return nil, err
+			}
+
+			return bson.MarshalExtJSON(documents, false, false)
+		},
+		save: func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error {
+			rows := map[string]*T{}
+
+			err := bson.UnmarshalExtJSON(documents, false, &rows)
+			if err != nil {
+				return wlerrors.WithStack(err)
+			}
+
+			return db.SaveBackup(ctx, name, coreID, ids, rows)
+		},
+	}
+}
+
+func backupCollectionNames() []string {
+	return wlslices.Map(backupCollections, func(c backupCollection) string { return c.name })
+}
+
+// GetBackupChanges returns the documents of this server that changed after position. It refuses collections that this server does not back up.
+func GetBackupChanges(ctx context.Context, position string, collections []string) (changes wlstructs.BackupChanges, err error) {
+	known := backupCollectionNames()
+	if slices.ContainsFunc(collections, func(name string) bool { return !slices.Contains(known, name) }) {
+		return changes, wlerrors.Statusf(http.StatusBadRequest, "the core can only back up %v, update it first", known)
+	}
+
+	changes.IDs, changes.Position, changes.IsFull, err = db.GetChangedIDs(ctx, position, collections)
+
+	return changes, err
+}
+
+// GetBackupDocuments returns the documents of this server that have the given IDs, by ID.
+func GetBackupDocuments(ctx context.Context, collection string, ids []string) (json.RawMessage, error) {
+	for _, c := range backupCollections {
+		if c.name == collection {
+			return c.load(ctx, ids)
+		}
+	}
+
+	return nil, wlerrors.Statusf(http.StatusBadRequest, "the core cannot back up %s", collection)
+}
+
+// BackUpDocuments copies the documents of a core that changed since the last backup to this server.
+func BackUpDocuments(ctx context.Context, coreID string) error {
+	core, err := tower_model.GetTowerByID(ctx, coreID)
+	if err != nil {
+		return err
+	}
+
+	client, err := getAPIClient(ctx, core, clientOpts{})
+	if err != nil {
+		return err
+	}
+
+	// The models of another version can have other fields, so its position does not count
+	version, position := config.BuildVersion(), core.BackupPosition
+	if core.BackupVersion != version {
+		position = ""
+	}
+
+	_, resp, err := client.TowersAPI.GetBackupChanges(ctx).Position(position).Collections(backupCollectionNames()).Execute()
+
+	changes, err := readResponse[wlstructs.BackupChanges](ctx, resp, err)
+	if err != nil {
+		return err
+	}
+
+	for _, c := range backupCollections {
+		ids := changes.IDs[c.name]
+
+		// A row that the core no longer has comes back without a document, so it is deleted
+		if changes.IsFull {
+			stored, err := db.GetBackupIDs(ctx, c.name, coreID)
+			if err != nil {
+				return err
+			}
+
+			ids = set.New(append(ids, stored...)...).ToSlice()
+		}
+
+		for chunk := range slices.Chunk(ids, backupChunkSize) {
+			_, resp, err := client.TowersAPI.GetBackupDocuments(ctx).Request(api.BackupDocumentsParams{Collection: c.name, Ids: chunk}).Execute()
+
+			documents, err := readResponse[json.RawMessage](ctx, resp, err)
+			if err != nil {
+				return err
+			}
+
+			err = c.save(ctx, coreID, chunk, documents)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	return tower_model.SetBackupPosition(ctx, core, changes.Position, version)
+}

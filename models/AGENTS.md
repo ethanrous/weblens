@@ -13,5 +13,9 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - A duplicate key becomes a `db.AlreadyExistsError`, which has no status. Check it with `db.IsAlreadyExists` and answer with a 409.
 - `tower.GetTowerByID`, `auth.GetTokenByID` and `session.GetByID` return their own `Err...NotFound`.
 - Declare indexes in `IndexModels` and pass them to `db.RegisterIndexes` in `init`, which creates them in a startup hook. A new definition needs a new name: MongoDB refuses another index with the same name, and `NewSearchIndex` does not change one that exists.
+- Give a collection the type of its documents, `db.GetCollection[*User]`, never `any`. `bson.Raw` stays inside of `models/db`. Older code still has `any`.
+- `db.GetChangedIDs` reads the change stream of MongoDB from a position to its end. The position is opaque. If MongoDB cannot continue from it, for example because its log no longer goes back that far, the answer has all IDs.
+- `db.SaveBackup` keeps documents of the cores that this server backs up, in a collection of their own such as `backup.users`. Each row has the ID of its core and the ID that the document has there, with a unique index on both.
+- So `users` has only accounts of this server. Backup servers of older versions also saved users of their cores there.
 - `usermodel.SaveUser` inserts a new user and hashes the password. Change an existing user with the `Update...` methods.
 - The usernames `PUBLIC`, `UNKNOWN` and `WEBLENS` stand for requesters without an account. `usermodel.ValidateUser` refuses them for new users.

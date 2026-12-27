@@ -12,6 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 // Role represents a tower's role in the system.
@@ -70,8 +71,14 @@ type Instance struct {
 	// The time of the latest backup, in milliseconds since epoch
 	LastBackup int64 `bson:"lastBackup"`
 
+	// Where the next backup of the documents of a core continues, only the core can read it
+	BackupPosition string `bson:"backupPosition"`
+
+	// The version of this server that made the latest backup
+	BackupVersion string `bson:"backupVersion"`
+
 	// The private ID of the tower only in the local database
-	DbID primitive.ObjectID `bson:"_id"`
+	DbID primitive.ObjectID `bson:"_id,omitempty"`
 
 	// Only one of the following 2 will be set, depending on the role of the local tower
 
@@ -124,32 +131,21 @@ func ResetLocal(ctx context.Context) (t Instance, err error) {
 	return CreateLocal(ctx)
 }
 
-// SaveTower persists a tower instance to the database.
+// SaveTower persists a tower instance to the database, in place of the one with the same ID.
 func SaveTower(ctx context.Context, tower *Instance) error {
-	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
+	err := validateNewTower(ctx, tower)
 	if err != nil {
 		return err
 	}
 
-	if tower.DbID.IsZero() {
-		tower.DbID = primitive.NewObjectID()
-	} else {
-		_, err = col.ReplaceOne(ctx, bson.M{"_id": tower.DbID}, tower)
-
-		return db.WrapError(err, "failed to update tower")
-	}
-
-	err = validateNewTower(ctx, tower)
+	col, err := db.GetCollection[*Instance](ctx, TowerCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.InsertOne(ctx, tower)
-	if err != nil {
-		return wlerrors.WithStack(err)
-	}
+	_, err = col.ReplaceOne(ctx, bson.M{"towerID": tower.TowerID, "isThisTower": tower.IsThisTower}, tower, options.Replace().SetUpsert(true))
 
-	return nil
+	return db.WrapError(err, "failed to save tower [%s]", tower.TowerID)
 }
 
 // GetTowerByID retrieves a tower by its public ID.
@@ -238,6 +234,18 @@ func SetLastBackup(ctx context.Context, towerID string, lastBackup time.Time, ba
 	}
 
 	return nil
+}
+
+// SetBackupPosition saves where the next backup of a core continues, and the version of this server. It fails if the core was added again since it was read.
+func SetBackupPosition(ctx context.Context, core Instance, position, version string) error {
+	col, err := db.GetCollection[Instance](ctx, TowerCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = col.UpdateOne(ctx, bson.M{"towerID": core.TowerID, "backupPosition": bson.M{"$in": bson.A{core.BackupPosition, nil}}}, bson.M{"$set": bson.M{"backupPosition": position, "backupVersion": version}})
+
+	return db.WrapError(err, "failed to save the backup position of tower [%s]", core.TowerID)
 }
 
 // InitializeLocal saves the role and name of an uninitialized tower. Of several concurrent calls, only one succeeds.

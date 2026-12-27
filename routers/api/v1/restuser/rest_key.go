@@ -30,7 +30,7 @@ import (
 //	@Failure	500
 //	@Router		/keys [post]
 func CreateAPIKey(ctx ctxservice.RequestContext, tokenParams wlstructs.APIKeyParams) {
-	token, err := auth_model.GenerateNewToken(ctx, tokenParams.Name, ctx.Requester.Username, ctx.LocalTowerID)
+	token, err := auth_model.GenerateNewToken(ctx, tokenParams.Name, ctx.Requester.Username)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

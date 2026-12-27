@@ -50,22 +50,6 @@ func UserToUserInfoArchive(ctx context.Context, u *usermodel.User) wlstructs.Use
 	return info
 }
 
-// UserInfoArchiveToUser converts a UserInfoArchive transfer object to a User model for restoration.
-// The owner of the other server becomes an admin, because a server has exactly one owner.
-func UserInfoArchiveToUser(uInfo wlstructs.UserInfoArchive) *usermodel.User {
-	u := &usermodel.User{
-		Username:  uInfo.Username,
-		Password:  uInfo.Password,
-		Activated: uInfo.Activated,
-		UserPerms: min(user_model.Permissions(uInfo.PermissionLevel), user_model.UserPermissionAdmin),
-		HomeID:    uInfo.HomeID,
-		TrashID:   uInfo.TrashID,
-		UpdatedAt: uInfo.UpdatedAt,
-	}
-
-	return u
-}
-
 func getUserIsOnline(ctx context.Context, username string) bool {
 	appCtx, ok := context_service.FromContext(ctx)
 	if !ok {
