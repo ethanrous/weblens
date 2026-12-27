@@ -225,4 +225,18 @@ func TestZipDownload_CascadesSourceFilePermissions(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	}
+
+	// Clearing the cache removes these zips and the ones from before a restart, but not one that is still being written
+	require.NoError(t, os.WriteFile(file_model.ZipsDirPath.Child("old.zip", false).ToAbsolute(), nil, 0o600))
+
+	_, err = coreSetup.ctx.FileService.NewZip(coreSetup.ctx, "running.zip")
+	require.NoError(t, err)
+
+	_, err = adminClient.FilesAPI.ClearZipCache(t.Context()).Execute()
+	require.NoError(t, err)
+
+	zips, err = os.ReadDir(file_model.ZipsDirPath.ToAbsolute())
+	require.NoError(t, err)
+	require.Len(t, zips, 1)
+	assert.Equal(t, "running.zip", zips[0].Name())
 }

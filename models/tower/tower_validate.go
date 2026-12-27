@@ -2,6 +2,7 @@ package tower
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ethanrous/weblens/modules/wlerrors"
 )
@@ -28,6 +29,11 @@ func validateNewTower(_ context.Context, t *Instance) error {
 
 	if t.TowerID == "" {
 		return wlerrors.WithStack(ErrEmptyID)
+	}
+
+	// The ID is the name of a folder on a backup server
+	if strings.ContainsAny(t.TowerID, "./") {
+		return wlerrors.Errorf("invalid tower ID [%s]", t.TowerID)
 	}
 
 	// A server has no name before its setup

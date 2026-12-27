@@ -1,18 +1,16 @@
 package tower_test
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
-	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -21,6 +19,7 @@ import (
 	"github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 func TestInitialize_Validation(t *testing.T) {
@@ -85,13 +84,12 @@ func TestInitialize_Validation(t *testing.T) {
 	})
 }
 
-func TestDownloadFileFromCore(t *testing.T) {
+func TestDownloadContentFromCore(t *testing.T) {
 	firstPart, secondPart := []byte("first part, "), []byte("second part")
 	received := make(chan struct{})
 
 	// The core only sends the second part once the first one has arrived
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Last-Modified", time.Unix(1700000000, 0).UTC().Format(http.TimeFormat))
 		w.Header().Set("Content-Length", strconv.Itoa(len(firstPart)+len(secondPart)))
 
 		_, _ = w.Write(firstPart)
@@ -109,13 +107,8 @@ func TestDownloadFileFromCore(t *testing.T) {
 	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
 	reader, writer := io.Pipe()
 
-	var version time.Time
-
 	go func() {
-		var err error
-
-		version, err = tower.DownloadFileFromCore(appCtx, tower_model.Instance{Address: core.URL}, "file-id", nil, writer)
-		_ = writer.CloseWithError(err)
+		_ = writer.CloseWithError(tower.DownloadContentFromCore(appCtx, tower_model.Instance{Address: core.URL}, "content-id", writer))
 	}()
 
 	content := make([]byte, len(firstPart))
@@ -126,24 +119,13 @@ func TestDownloadFileFromCore(t *testing.T) {
 	rest, err := io.ReadAll(reader)
 	require.NoError(t, err)
 	assert.Equal(t, append(firstPart, secondPart...), append(content, rest...))
-
-	// The same version is not downloaded again
-	path := filepath.Join(t.TempDir(), "file")
-	require.NoError(t, os.WriteFile(path, append(content, rest...), 0o600))
-	require.NoError(t, os.Chtimes(path, version, version))
-
-	current, err := os.Stat(path)
-	require.NoError(t, err)
-
-	downloaded := &bytes.Buffer{}
-	_, err = tower.DownloadFileFromCore(appCtx, tower_model.Instance{Address: core.URL}, "file-id", current, downloaded)
-	require.ErrorIs(t, err, file_model.ErrFileNotModified)
-	assert.Zero(t, downloaded.Len())
 }
 
-func TestGetBackup_UnreachableCore(t *testing.T) {
-	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
+func TestBackUpDocuments_UnreachableCore(t *testing.T) {
+	dbCtx := db.SetupTestDB(t, tower_model.TowerCollectionKey)
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(dbCtx, wlog.NewZeroLogger()))
+	appCtx.DB = dbCtx.Value(db.DatabaseContextKey).(*mongo.Database)
 
-	_, err := tower.GetBackup(appCtx, tower_model.Instance{Address: "http://127.0.0.1:1"}, time.Now())
-	assert.Error(t, err)
+	require.NoError(t, tower_model.SaveTower(appCtx, &tower_model.Instance{TowerID: "core", Name: "core", Role: tower_model.RoleCore, Address: "http://127.0.0.1:1"}))
+	require.ErrorIs(t, tower.BackUpDocuments(appCtx, "core"), syscall.ECONNREFUSED)
 }

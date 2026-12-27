@@ -39,19 +39,17 @@ func initTower(ctx context.Context, cnf config.Provider) error {
 
 	params := wlstructs.InitServerParams{Username: "admin", Password: "adminadmin1", Role: cnf.InitRole}
 
-	var rootKey string
-
 	switch tower_model.Role(cnf.InitRole) {
 	case tower_model.RoleCore:
-		rootKey, params.Name, params.FullName = file_model.UsersTreeKey, "Weblens Core", "Weblens Admin"
+		params.Name, params.FullName = "Weblens Core", "Weblens Admin"
 	case tower_model.RoleBackup:
-		rootKey, params.Name, params.FullName = file_model.BackupTreeKey, "Weblens Backup", "Weblens Backup Admin"
+		params.Name, params.FullName = "Weblens Backup", "Weblens Backup Admin"
 	default:
 		return nil
 	}
 
-	// The setup needs the root folder of the role. If it is not present, defer initialization.
-	_, err = appCtx.FileService.GetFileByID(appCtx, rootKey)
+	// The setup needs the file tree. If it is not loaded, defer initialization.
+	_, err = appCtx.FileService.GetFileByID(appCtx, file_model.RestoreTreeKey)
 	if err != nil {
 		return startup.ErrDeferStartup
 	}

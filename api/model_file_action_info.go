@@ -33,7 +33,6 @@ type FileActionInfo struct {
 	OriginPath *string `json:"originPath,omitempty"`
 	Size int64 `json:"size"`
 	Timestamp int64 `json:"timestamp"`
-	TowerID string `json:"towerID"`
 }
 
 type _FileActionInfo FileActionInfo
@@ -42,14 +41,13 @@ type _FileActionInfo FileActionInfo
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewFileActionInfo(actionType string, eventID string, fileID string, size int64, timestamp int64, towerID string) *FileActionInfo {
+func NewFileActionInfo(actionType string, eventID string, fileID string, size int64, timestamp int64) *FileActionInfo {
 	this := FileActionInfo{}
 	this.ActionType = actionType
 	this.EventID = eventID
 	this.FileID = fileID
 	this.Size = size
 	this.Timestamp = timestamp
-	this.TowerID = towerID
 	return &this
 }
 
@@ -373,30 +371,6 @@ func (o *FileActionInfo) SetTimestamp(v int64) {
 	o.Timestamp = v
 }
 
-// GetTowerID returns the TowerID field value
-func (o *FileActionInfo) GetTowerID() string {
-	if o == nil {
-		var ret string
-		return ret
-	}
-
-	return o.TowerID
-}
-
-// GetTowerIDOk returns a tuple with the TowerID field value
-// and a boolean to check if the value has been set.
-func (o *FileActionInfo) GetTowerIDOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.TowerID, true
-}
-
-// SetTowerID sets field value
-func (o *FileActionInfo) SetTowerID(v string) {
-	o.TowerID = v
-}
-
 func (o FileActionInfo) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -430,7 +404,6 @@ func (o FileActionInfo) ToMap() (map[string]interface{}, error) {
 	}
 	toSerialize["size"] = o.Size
 	toSerialize["timestamp"] = o.Timestamp
-	toSerialize["towerID"] = o.TowerID
 	return toSerialize, nil
 }
 
@@ -444,7 +417,6 @@ func (o *FileActionInfo) UnmarshalJSON(data []byte) (err error) {
 		"fileID",
 		"size",
 		"timestamp",
-		"towerID",
 	}
 
 	allProperties := make(map[string]interface{})

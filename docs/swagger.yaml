@@ -53,29 +53,6 @@ definitions:
     - collection
     - ids
     type: object
-  BackupInfo:
-    properties:
-      actionCount:
-        description: ActionCount is the number of actions in the whole history of
-          the core, even when FileHistory is only a part of it.
-        type: integer
-      fileHistory:
-        items:
-          $ref: '#/definitions/FileActionInfo'
-        type: array
-      instances:
-        items:
-          $ref: '#/definitions/TowerInfo'
-        type: array
-      tokens:
-        items:
-          $ref: '#/definitions/TokenInfo'
-        type: array
-      users:
-        items:
-          $ref: '#/definitions/UserInfoArchive'
-        type: array
-    type: object
   Bundle:
     properties:
       auth.allow_registrations:
@@ -124,15 +101,12 @@ definitions:
       timestamp:
         format: int64
         type: integer
-      towerID:
-        type: string
     required:
     - actionType
     - eventID
     - fileID
     - size
     - timestamp
-    - towerID
     type: object
   FileIDArrayInfo:
     properties:
@@ -680,9 +654,6 @@ definitions:
         type: string
       trashID:
         type: string
-      updatedAt:
-        format: int64
-        type: integer
       username:
         type: string
     required:
@@ -691,39 +662,6 @@ definitions:
     - homeID
     - permissionLevel
     - trashID
-    - updatedAt
-    - username
-    type: object
-  UserInfoArchive:
-    properties:
-      activated:
-        type: boolean
-      fullName:
-        type: string
-      homeID:
-        type: string
-      isOnline:
-        type: boolean
-      password:
-        type: string
-      permissionLevel:
-        type: integer
-      token:
-        type: string
-      trashID:
-        type: string
-      updatedAt:
-        format: int64
-        type: integer
-      username:
-        type: string
-    required:
-    - activated
-    - fullName
-    - homeID
-    - permissionLevel
-    - trashID
-    - updatedAt
     - username
     type: object
   WLResponseInfo:
@@ -2498,34 +2436,6 @@ paths:
       summary: Launch backup on a tower
       tags:
       - Towers
-  /tower/backup:
-    get:
-      operationId: GetBackupInfo
-      parameters:
-      - description: Timestamp in milliseconds since epoch
-        in: query
-        name: timestamp
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Backup Info
-          schema:
-            $ref: '#/definitions/BackupInfo'
-        "400":
-          description: Bad Request
-        "404":
-          description: Not Found
-        "500":
-          description: Internal Server Error
-      security:
-      - ApiKeyAuth:
-        - admin
-      summary: Get information about a file
-      tags:
-      - Towers
   /tower/backup/changes:
     get:
       operationId: GetBackupChanges
@@ -2561,6 +2471,36 @@ paths:
       - ApiKeyAuth:
         - owner
       summary: Get the IDs of the documents that a backup of this server needs
+      tags:
+      - Towers
+  /tower/backup/content/{contentID}:
+    get:
+      operationId: GetBackupContent
+      parameters:
+      - description: Content ID
+        in: path
+        name: contentID
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: Content
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+        "404":
+          description: Not Found
+        "500":
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: Download a content of this server for a backup, also of a deleted file
       tags:
       - Towers
   /tower/backup/documents:

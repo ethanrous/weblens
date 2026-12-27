@@ -1,10 +1,12 @@
 package e2e_test
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +20,6 @@ import (
 	"github.com/ethanrous/weblens/models/featureflags"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/share"
@@ -29,7 +30,6 @@ import (
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/jobs"
@@ -79,99 +79,131 @@ func launchBackupAndWait(t *testing.T, backupSetup setupResult) *task.Task {
 	return tsk
 }
 
-func TestBackupFiles(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
-
-	// Add a file to the core server
-	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
-	require.NoError(t, err)
-
-	fileContent := []byte("This is a test file.")
-	contents := map[string][]byte{}
-
-	// These files belong to one event that is still running during the backups, like an upload
-	eventCtx := coreSetup.ctx.WithContext(history.WithFileEvent(coreSetup.ctx))
-
-	createCoreFile := func(filename string, content []byte) *file.WeblensFileImpl {
-		coreFile, err := coreSetup.ctx.FileService.CreateFile(eventCtx, adminHomeDir, filename, content)
-		require.NoError(t, err)
-
-		contents[filename] = content
-
-		return coreFile
-	}
-
-	// A file that the core cannot read fails the backup and leaves no restore file
-	unreadableFile := createCoreFile("unreadable-file", fileContent)
-	unreadablePath := unreadableFile.GetPortablePath().ToAbsolute()
-	require.NoError(t, os.Remove(unreadablePath))
-	require.NoError(t, os.Symlink(unreadablePath, unreadablePath))
-
-	// The newest action does not belong to that event
-	_, err = coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "newer-folder")
-	require.NoError(t, err)
-
-	require.Error(t, launchBackup(t, backupSetup).ReadError())
+// requireBackedUp checks that the disk of the backup server has these contents of the core and nothing else, each one with its content ID as name.
+func requireBackedUp(t *testing.T, coreSetup, backupSetup setupResult, contents ...string) {
+	t.Helper()
 
 	restoreDir := file.RestoreDirPath.Child(coreSetup.ctx.GetTowerID(), true)
-	restoreFiles, err := os.ReadDir(restoreDir.ToAbsolute())
+	stored := []string{}
+
+	require.NoError(t, filepath.WalkDir(backupSetup.cnf.DataPath, func(path string, entry fs.DirEntry, err error) error {
+		// The core runs in the same process, so its deleted files are in the root of the restore tree
+		if err != nil || entry.IsDir() || filepath.Dir(path)+"/" == file.RestoreDirPath.ToAbsolute() {
+			return err
+		}
+
+		content, err := os.ReadFile(path)
+		stored = append(stored, string(content))
+
+		hash := sha256.New()
+		hash.Write(content)
+		assert.Equal(t, restoreDir.Child(file.HashToContentID(hash), false).ToAbsolute(), path)
+
+		return err
+	}))
+	require.ElementsMatch(t, contents, stored)
+}
+
+func TestBackupFiles(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+	coreFiles := coreSetup.ctx.FileService
+
+	homeDir, err := coreFiles.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
 	require.NoError(t, err)
-	assert.Empty(t, restoreFiles)
 
-	// The content is available again, but the restore file is incomplete and must be replaced, also where a file is linked to it
-	require.NoError(t, os.Remove(unreadablePath))
-	require.NoError(t, os.WriteFile(unreadablePath, fileContent, 0o644))
+	create := func(name, content string) (*file.WeblensFileImpl, string) {
+		f, err := coreFiles.CreateFile(coreSetup.ctx, homeDir, name, []byte(content))
+		require.NoError(t, err)
 
-	restorePath := restoreDir.Child(unreadableFile.GetContentID(), false).ToAbsolute()
-	require.NoError(t, os.WriteFile(restorePath, fileContent[:len(fileContent)/2], 0o644))
-
-	backupHomeDir := file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin")
-	require.NoError(t, os.Link(restorePath, backupHomeDir.Child("unreadable-file", false).ToAbsolute()))
-
-	// Another file is at the place of a new file
-	createCoreFile("test-file", fileContent)
-	require.NoError(t, os.WriteFile(backupHomeDir.Child("test-file", false).ToAbsolute(), []byte("This is an old file."), 0o644))
-
-	// A restore file has the right size, but other content
-	otherContent := []byte("This is another file.")
-	restorePath = restoreDir.Child(createCoreFile("other-content", otherContent).GetContentID(), false).ToAbsolute()
-	require.NoError(t, os.WriteFile(restorePath, bytes.Repeat([]byte("x"), len(otherContent)), 0o644))
-
-	launchBackupAndWait(t, backupSetup)
-
-	// The backup misses an action after this, but has more of them than the core
-	for _, fileID := range []string{"only-on-backup-1", "only-on-backup-2"} {
-		require.NoError(t, history.SaveAction(backupSetup.ctx, &history.FileAction{
-			ActionType: history.FileDelete,
-			Filepath:   adminHomeDir.GetPortablePath().Child(fileID, false),
-			FileID:     fileID,
-			TowerID:    coreSetup.ctx.LocalTowerID,
-		}))
+		return f, f.GetPortablePath().ToAbsolute()
 	}
 
-	// An intact restore file is reused, so the content is not needed from the core
-	require.NoError(t, os.Remove(createCoreFile("same-content", fileContent).GetPortablePath().ToAbsolute()))
+	first, _ := create("first", "first content")
+	create("copy-of-first", "first content")
+	create("empty", "")
 
+	// The core only has the content of this file, before it has a backup
+	deleted, _ := create("deleted", "deleted content")
+	require.NoError(t, coreFiles.DeleteFiles(coreSetup.ctx, deleted))
+
+	// The core cannot read this file
+	second, secondPath := create("second", "second content")
+	require.NoError(t, os.Remove(secondPath))
+	require.NoError(t, os.Symlink(secondPath, secondPath))
+
+	require.Error(t, launchBackup(t, backupSetup).ReadError())
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content")
+
+	// The next backup copies only what is missing
+	require.NoError(t, os.Remove(secondPath))
+	require.NoError(t, os.WriteFile(secondPath, []byte("second content"), 0o600))
+	assert.Len(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks(), 1)
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content")
+
+	remotes, _, err := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
+	require.NoError(t, err)
+	require.Len(t, remotes, 1)
+	assert.EqualValues(t, len("first content")+len("deleted content")+len("second content"), remotes[0].BackupSize)
+
+	// Files with a new name or folder have the same content
+	folder, err := coreFiles.CreateFolder(coreSetup.ctx, homeDir, "folder")
+	require.NoError(t, err)
+	require.NoError(t, coreFiles.RenameFile(coreSetup.ctx, first, "renamed"))
+	require.NoError(t, coreFiles.MoveFiles(coreSetup.ctx, []*file.WeblensFileImpl{second}, folder))
 	assert.Empty(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks())
 
-	// Verify that the files were copied to the backup server
-	for filename, content := range contents {
-		createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupHomeDir.Child(filename, false))
-		if assert.NoError(t, err) {
-			assert.True(t, createdFile.Exists())
+	// Content that is lost or incomplete on the backup server is copied again, also of a deleted file
+	require.NoError(t, coreFiles.DeleteFiles(coreSetup.ctx, second))
+	require.NoError(t, os.Remove(file.RestoreDirPath.Children(coreSetup.ctx.GetTowerID(), first.GetContentID()).AsFile().ToAbsolute()))
+	require.NoError(t, os.Truncate(file.RestoreDirPath.Children(coreSetup.ctx.GetTowerID(), second.GetContentID()).AsFile().ToAbsolute(), 1))
+	launchBackupAndWait(t, backupSetup)
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content")
 
-			copiedFileContent, err := createdFile.ReadAll()
-			assert.NoError(t, err)
-			assert.Equal(t, string(content), string(copiedFileContent))
+	// These files changed on the disk of the core, so it no longer has what is in its history
+	edited, editedPath := create("edited", "old version")
+	create("copy-of-edited", "old version")
+	require.NoError(t, os.WriteFile(editedPath, []byte("new version"), 0o600))
+	require.NoError(t, coreFiles.DeleteFiles(coreSetup.ctx, edited))
 
-			coreAction, err := history.GetLastActionByFileIDBefore(coreSetup.ctx, createdFile.ID(), time.Now())
-			require.NoError(t, err)
+	_, lostCopyPath := create("lost-copy", "third content")
+	create("third", "third content")
+	require.NoError(t, os.Remove(lostCopyPath))
 
-			backupAction, err := history.GetLastActionByFileIDBefore(backupSetup.ctx, createdFile.ID(), time.Now())
-			require.NoError(t, err)
-			assert.Equal(t, coreAction.Doer, backupAction.Doer)
-		}
-	}
+	// The core was a backup server before, and has the history of a file of another core
+	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
+		ActionType: history.FileCreate,
+		Filepath:   homeDir.GetPortablePath().Child("foreign", false),
+		FileID:     "foreign-file",
+		ContentID:  "foreign-content",
+		Timestamp:  time.Now(),
+		TowerID:    "other-core",
+	}))
+
+	// The core starts this backup, and knows when it is complete
+	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI
+	started := time.Now().UnixMilli()
+
+	_, err = client.LaunchBackup(t.Context(), backupSetup.ctx.GetTowerID()).Execute()
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		core, _, coreErr := client.GetServerInfo(t.Context()).Execute()
+		remotes, _, remotesErr := client.GetRemotes(t.Context()).Execute()
+
+		return coreErr == nil && remotesErr == nil && core.LastBackup >= started && remotes[0].LastBackup >= started
+	}, 5*time.Second, 10*time.Millisecond)
+
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "third content")
+
+	requireSameDocuments[history.FileAction](t, coreSetup, backupSetup, history.FileHistoryCollectionKey)
+
+	// The backup server does not log the password hash of a core user or the API key for the core
+	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
+	require.NoError(t, err)
+
+	logs, err := os.ReadFile(backupSetup.cnf.LogPath)
+	require.NoError(t, err)
+	assert.False(t, strings.Contains(string(logs), coreOwner.Password))
+	assert.False(t, strings.Contains(string(logs), coreSetup.token))
 }
 
 // requireSameDocuments compares the documents of the core with those that the backup server has of it.
@@ -300,6 +332,11 @@ func TestBackupDocuments(t *testing.T) {
 	setKeyValidator(bson.M{})
 	backupAndCompare()
 
+	// The core knows itself and the backup server
+	servers, err := db.GetBackupIDs(backupSetup.ctx, tower.TowerCollectionKey, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+	assert.Len(t, servers, 2)
+
 	// The users of the core have no accounts on the backup server
 	accountsAfter, err := usermodel.GetAllUsers(backupSetup.ctx)
 	require.NoError(t, err)
@@ -327,8 +364,12 @@ func TestBackupDocuments(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
+	_, resp, err = admin.GetBackupContent(t.Context(), "content").Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
 	// It backs up all of its collections except these, and those for the documents of other cores
-	leftOut := []string{session.CollectionKey, takeout.TakeoutCollectionKey, embedding.CollectionKey, history.FileHistoryCollectionKey, tower.TowerCollectionKey}
+	leftOut := []string{session.CollectionKey, takeout.TakeoutCollectionKey, embedding.CollectionKey}
 
 	collections, err := coreSetup.ctx.DB.ListCollectionNames(t.Context(), bson.M{})
 	require.NoError(t, err)
@@ -347,265 +388,6 @@ func TestBackupDocuments(t *testing.T) {
 
 	// So the setup of a backup refuses the key of anybody else
 	require.Error(t, tower_service.AttachToCore(backupSetup.ctx, tower.Instance{Address: coreSetup.address, OutgoingKey: keyString}))
-}
-
-func TestBackupFilesInDirectories(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
-
-	// Add a file to the core server
-	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
-	require.NoError(t, err)
-
-	folder, err := coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "test-folder")
-	require.NoError(t, err)
-
-	fileContent := []byte("This is a test file in a folder.")
-	coreFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "test-file", fileContent)
-	require.NoError(t, err)
-
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "empty-file")
-	require.NoError(t, err)
-
-	// The history of another tower is not part of the backup
-	require.NoError(t, tower.SaveTower(coreSetup.ctx, &tower.Instance{TowerID: "other-tower", Name: "other", Role: tower.RoleBackup}))
-	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
-		ActionType: history.FileCreate,
-		Filepath:   folder.GetPortablePath().Child("test-file", false),
-		FileID:     "other-file",
-		ContentID:  "other-content",
-		Timestamp:  time.Now(),
-		TowerID:    "other-tower",
-	}))
-
-	// A file that is only in the history of the core, in a folder that is not, is skipped
-	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
-		ActionType: history.FileCreate,
-		Filepath:   adminHomeDir.GetPortablePath().Children("old-folder", "old-file").AsFile(),
-		FileID:     "old-file",
-		ContentID:  "old-content",
-		Timestamp:  time.Now(),
-		TowerID:    coreSetup.ctx.GetTowerID(),
-	}))
-
-	// A file that was edited on the disk of the core does not change another file with the same content ID
-	editedFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "edited-file", []byte("This is the first version."))
-	require.NoError(t, err)
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "intact-file", []byte("This is the first version."))
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(editedFile.GetPortablePath().ToAbsolute(), []byte("This is the second version, which is longer."), 0o600))
-
-	// Cached zips are not user files, so clearing them must not reach the backup
-	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
-	clearZips := func() []os.DirEntry {
-		_, err := client.FilesAPI.ClearZipCache(t.Context()).Execute()
-		require.NoError(t, err)
-
-		zips, err := os.ReadDir(file.ZipsDirPath.ToAbsolute())
-		require.NoError(t, err)
-
-		return zips
-	}
-
-	// A zip from before a restart is on disk, but not in the file tree
-	require.NoError(t, os.WriteFile(file.ZipsDirPath.Child("old.zip", false).ToAbsolute(), []byte("zip"), 0o600))
-	assert.Empty(t, clearZips())
-
-	// A zip without a takeout record is still being written, so it is kept
-	_, err = coreSetup.ctx.FileService.NewZip(coreSetup.ctx, "running.zip")
-	require.NoError(t, err)
-
-	takeout, _, err := client.FilesAPI.CreateTakeout(t.Context()).Request(openapi.FilesListParams{FileIDs: []string{folder.ID()}}).Execute()
-	require.NoError(t, err)
-	coreSetup.ctx.TaskService.GetTask(takeout.GetTaskID()).Wait()
-
-	zips := clearZips()
-	require.Len(t, zips, 1)
-	assert.Equal(t, "running.zip", zips[0].Name())
-
-	// Launch the backup task on the backup server
-	launchBackupAndWait(t, backupSetup)
-
-	backupFolder := file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-folder")
-
-	for filename, content := range map[string]string{
-		"empty-file":  "",
-		"edited-file": "This is the second version, which is longer.",
-		"intact-file": "This is the first version.",
-	} {
-		backupContent, err := os.ReadFile(backupFolder.Child(filename, false).ToAbsolute())
-		if assert.NoError(t, err) {
-			assert.Equal(t, content, string(backupContent))
-		}
-	}
-
-	// A folder that is lost on the backup server is restored by the next backup
-	require.NoError(t, os.RemoveAll(backupFolder.ToAbsolute()))
-	launchBackupAndWait(t, backupSetup)
-
-	// Verify that the file was copied to the backup server
-	createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupFolder.Child("test-file", false))
-	if assert.NoError(t, err) {
-		assert.True(t, createdFile.Exists())
-		assert.Equal(t, coreFile.ID(), createdFile.ID())
-
-		copiedFileContent, err := createdFile.ReadAll()
-		assert.NoError(t, err)
-		assert.Equal(t, string(fileContent), string(copiedFileContent))
-	}
-
-	// Verify that the core server knows when it was last backed up
-	assert.Eventually(t, func() bool {
-		core, _, coreErr := client.TowersAPI.GetServerInfo(t.Context()).Execute()
-		remotes, _, remotesErr := client.TowersAPI.GetRemotes(t.Context()).Execute()
-
-		return coreErr == nil && remotesErr == nil && core.LastBackup != 0 && remotes[0].LastBackup != 0
-	}, 5*time.Second, 10*time.Millisecond)
-
-	// Verify that the backup server did not log the password hash of a core user or the API key for the core server
-	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
-	require.NoError(t, err)
-
-	logs, err := os.ReadFile(backupSetup.cnf.LogPath)
-	require.NoError(t, err)
-	assert.False(t, strings.Contains(string(logs), coreOwner.Password))
-	assert.False(t, strings.Contains(string(logs), coreSetup.token))
-}
-
-func TestBackupFilesMoved(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
-
-	// Add a file to the core server
-	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
-	require.NoError(t, err)
-
-	folder, err := coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "test-folder")
-	require.NoError(t, err)
-
-	fileContent := []byte("This is a test file in a folder.")
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "test-file", fileContent)
-	require.NoError(t, err)
-
-	// Launch the backup task on the backup server
-	launchBackupAndWait(t, backupSetup)
-
-	// Move the file to a new location on the core server, where a new file already has its name
-	newFolder, err := coreSetup.ctx.FileService.CreateFolder(coreSetup.ctx, adminHomeDir, "new-folder")
-	require.NoError(t, err)
-
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, newFolder, "test-file", []byte("This is a new file with the same name."))
-	require.NoError(t, err)
-
-	// Get the original file
-	originalFile, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Children("admin", "test-folder", "test-file").AsFile())
-	require.NoError(t, err)
-
-	// A file that was never backed up at its first location
-	unseenFile, err := coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, folder, "unseen-file", []byte("This is an unseen file."))
-	require.NoError(t, err)
-
-	// Move the files to the new folder
-	err = coreSetup.ctx.FileService.MoveFiles(coreSetup.ctx, []*file.WeblensFileImpl{unseenFile, originalFile}, newFolder)
-	require.NoError(t, err)
-
-	// An earlier backup was interrupted when it had stored all actions except the last one, which has the same time as the one before
-	actions, err := history.GetActionsPage(coreSetup.ctx, 100, 0, "")
-	require.NoError(t, err)
-	require.Equal(t, actions[0].Timestamp, actions[1].Timestamp)
-	require.NoError(t, history.SaveActions(backupSetup.ctx, actions[1:]))
-
-	// Launch the backup task again on the backup server
-	launchBackupAndWait(t, backupSetup)
-
-	// Verify that the backup server has the same files as the core server
-	backupHomeDir := file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin")
-
-	movedFiles, err := os.ReadDir(backupHomeDir.Child("test-folder", true).ToAbsolute())
-	require.NoError(t, err)
-	assert.Empty(t, movedFiles)
-
-	for filename, content := range map[string]string{
-		"test-file":     "This is a new file with the same name.",
-		"test-file (1)": string(fileContent),
-		"unseen-file":   "This is an unseen file.",
-	} {
-		backupFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, backupHomeDir.Children("new-folder", filename).AsFile())
-		if assert.NoError(t, err) {
-			backupContent, err := backupFile.ReadAll()
-			assert.NoError(t, err)
-			assert.Equal(t, content, string(backupContent))
-		}
-	}
-}
-
-func TestBackupFilesDeleted(t *testing.T) {
-	coreSetup, backupSetup := newCoreAndBackup(t)
-
-	// Add a file to the core server
-	adminHomeDir, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Child("admin", true))
-	require.NoError(t, err)
-
-	fileContent := []byte("This is a test file, soon to be deleted.")
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, "test-file", fileContent)
-	require.NoError(t, err)
-
-	// Launch the backup task on the backup server
-	launchBackupAndWait(t, backupSetup)
-
-	// Verify that the file was copied to the backup server
-	createdFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "test-file").AsFile())
-	require.NoError(t, err)
-	require.True(t, createdFile.Exists())
-
-	// Rename the file on the core server
-	originalFile, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Children("admin", "test-file").AsFile())
-	require.NoError(t, err)
-
-	err = coreSetup.ctx.FileService.RenameFile(coreSetup.ctx, originalFile, "renamed-file")
-	require.NoError(t, err)
-
-	launchBackupAndWait(t, backupSetup)
-
-	// Verify that the file has its new name on the backup server
-	renamedFile, err := backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "renamed-file").AsFile())
-	require.NoError(t, err)
-	require.True(t, renamedFile.Exists())
-
-	// Delete the file from the core server
-	err = coreSetup.ctx.FileService.DeleteFiles(coreSetup.ctx, originalFile)
-	require.NoError(t, err)
-
-	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, adminHomeDir, "new-file", fileContent)
-	require.NoError(t, err)
-
-	// A path that leads out of the folder of the core is refused, and does not stop the rest
-	outsideFile := file.BackupRootPath.Child("outside-file", false).ToAbsolute()
-	require.NoError(t, os.WriteFile(outsideFile, fileContent, 0o600))
-	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
-		ActionType: history.FileDelete,
-		Filepath:   wlfs.Filepath{RootAlias: file.UsersTreeKey, RelPath: "../outside-file"},
-		FileID:     "outside-file",
-		Timestamp:  time.Now(),
-		TowerID:    coreSetup.ctx.GetTowerID(),
-	}))
-
-	// Launch the next backup from the core server
-	_, err = getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI.LaunchBackup(t.Context(), backupSetup.ctx.GetTowerID()).Execute()
-	require.NoError(t, err)
-
-	// Verify that the file is no longer present on the backup server
-	assert.Eventually(t, func() bool { return !renamedFile.Exists() }, 5*time.Second, 10*time.Millisecond)
-
-	backupTask := backupSetup.ctx.TaskService.GetTasksByJobName(job.BackupTask)[0]
-	backupTask.Wait()
-	assert.Error(t, backupTask.ReadError())
-	assert.FileExists(t, outsideFile)
-
-	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "renamed-file").AsFile())
-	assert.ErrorIs(t, err, file.ErrFileNotFound)
-	assert.False(t, renamedFile.Exists())
-
-	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "new-file").AsFile())
-	assert.NoError(t, err)
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {

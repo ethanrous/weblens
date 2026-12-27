@@ -7,15 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
-	"time"
 
 	api "github.com/ethanrous/weblens/api"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlstructs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
@@ -70,18 +67,6 @@ func Ping(ctx context.Context, tower tower_model.Instance) (*api.TowerInfo, erro
 	}
 
 	return towerInfo, nil
-}
-
-// GetBackup retrieves backup information from a tower for all changes since the specified time.
-func GetBackup(ctx context.Context, tower tower_model.Instance, since time.Time) (*wlstructs.BackupInfo, error) {
-	client, err := getAPIClient(ctx, tower, clientOpts{})
-	if err != nil {
-		return nil, err
-	}
-
-	_, resp, err := client.TowersAPI.GetBackupInfo(ctx).Timestamp(strconv.FormatInt(since.UnixMilli(), 10)).Execute()
-
-	return readResponse[*wlstructs.BackupInfo](ctx, resp, err)
 }
 
 // readResponse decodes a response into the type that the other server encodes, without the generated one in between.

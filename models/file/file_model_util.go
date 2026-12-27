@@ -17,8 +17,6 @@ const (
 	RestoreTreeKey = "RESTORE"
 	// CachesTreeKey identifies the root of the caches file tree.
 	CachesTreeKey = "CACHES"
-	// BackupTreeKey identifies the root of the backup file tree.
-	BackupTreeKey = "BACKUP"
 
 	// UserTrashDirName is the directory name for user trash folders.
 	UserTrashDirName = ".user_trash"
@@ -30,9 +28,6 @@ const (
 
 // UsersRootPath is the filepath to the users file tree root.
 var UsersRootPath = wlfs.Filepath{RootAlias: UsersTreeKey}
-
-// BackupRootPath is the filepath to the backup file tree root.
-var BackupRootPath = wlfs.Filepath{RootAlias: BackupTreeKey}
 
 // CacheRootPath is the filepath to the cache file tree root.
 var CacheRootPath = wlfs.Filepath{RootAlias: CachesTreeKey}
@@ -57,14 +52,10 @@ func GetFileOwnerName(ctx context.Context, file *WeblensFileImpl) (string, error
 
 // GetFileOwnerNameFromPath extracts the username of the file owner from a portable filepath.
 func GetFileOwnerNameFromPath(_ context.Context, portable wlfs.Filepath) (string, error) {
-	if portable.RootName() == BackupTreeKey {
-		return "", nil
-	}
 	// slashIndex := strings.Index(portable.RelativePath(), "/")
 	// if slashIndex == -1 {
 	// 	portable = fs.BuildFilePath(UsersTreeKey, portable.RelativePath()[slashIndex:])
 	// }
-
 	if portable.RootName() == CachesTreeKey {
 		return usermodel.PublicUserName, nil
 	}

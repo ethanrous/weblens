@@ -399,14 +399,9 @@ func GetFilesByTag(ctx context_service.RequestContext) {
 	for _, fileID := range tag.FileIDs {
 		file, err := ctx.FileService.GetFileByID(ctx, fileID)
 		if err != nil {
-			if wlerrors.Is(err, file_model.ErrFileNotFound) {
-				// Stale file ID in tag - skip silently
-				continue
-			}
+			ctx.Log().Warn().Err(err).Msgf("Skipping file [%s] of tag [%s]", fileID, tag.Name)
 
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
+			continue
 		}
 
 		if file_model.IsFileInTrash(file) {

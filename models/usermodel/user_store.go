@@ -2,7 +2,6 @@ package usermodel
 
 import (
 	"context"
-	"time"
 
 	"github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
@@ -28,8 +27,6 @@ func SaveUser(ctx context.Context, u *User) (err error) {
 	if u.ID.IsZero() {
 		u.ID = primitive.NewObjectID()
 	}
-
-	u.UpdatedAt = time.Now().UnixMilli()
 
 	if col, dberr := db.GetCollection[any](ctx, UserCollectionKey); dberr == nil {
 		_, err = col.InsertOne(ctx, u)
@@ -127,8 +124,6 @@ func (u *User) UpdatePassword(ctx context.Context, newPass string) (err error) {
 		return
 	}
 
-	u.UpdatedAt = time.Now().UnixMilli()
-
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"password": u.Password}})
 	if err != nil {
 		return wlerrors.WithStack(err)
@@ -143,8 +138,6 @@ func (u *User) UpdatePermissionLevel(ctx context.Context, newPermissionLevel Per
 	if err != nil {
 		return
 	}
-
-	u.UpdatedAt = time.Now().UnixMilli()
 
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"userPerms": newPermissionLevel}})
 	if err != nil {
@@ -173,8 +166,6 @@ func (u *User) UpdateHomeID(ctx context.Context, newHomeID string) (err error) {
 		return
 	}
 
-	u.UpdatedAt = time.Now().UnixMilli()
-
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"homeID": newHomeID}})
 	if err != nil {
 		return wlerrors.WithStack(err)
@@ -192,8 +183,6 @@ func (u *User) UpdateTrashID(ctx context.Context, newTrashID string) (err error)
 		return
 	}
 
-	u.UpdatedAt = time.Now().UnixMilli()
-
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"trashID": newTrashID}})
 	if err != nil {
 		return wlerrors.WithStack(err)
@@ -210,8 +199,6 @@ func (u *User) UpdateActivationStatus(ctx context.Context, active bool) (err err
 	if err != nil {
 		return
 	}
-
-	u.UpdatedAt = time.Now().UnixMilli()
 
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"activated": active}})
 	if err != nil {
@@ -231,8 +218,6 @@ func (u *User) UpdateDisplayName(ctx context.Context, newName string) (err error
 	if err != nil {
 		return
 	}
-
-	u.UpdatedAt = time.Now().UnixMilli()
 
 	_, err = col.UpdateOne(ctx, bson.M{"_id": u.ID}, bson.M{"$set": bson.M{"fullName": newName}})
 	if err != nil {

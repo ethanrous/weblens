@@ -3,7 +3,6 @@ package file
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -130,20 +129,6 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		}
 
 		err = loadFsCore(appCtx)
-		if err != nil {
-			return err
-		}
-	} else if tower_model.Role(cnf.InitRole) == tower_model.RoleBackup {
-		err := file_system.RegisterAbsolutePrefix(file_model.BackupTreeKey, filepath.Join(cnf.DataPath, "backup"))
-		if err != nil {
-			return err
-		}
-
-		if err := appCtx.FileService.(*ServiceImpl).makeRoot(ctx, file_model.BackupRootPath); err != nil {
-			return err
-		}
-
-		err = loadFsBackup(appCtx)
 		if err != nil {
 			return err
 		}
@@ -377,15 +362,7 @@ func loadFsCore(ctx context.Context) error {
 
 // loadLifetimes returns the latest action of each file that the history has directly inside dir, by path.
 func loadLifetimes(ctx context_service.AppContext, dir file_system.Filepath) (map[file_system.Filepath]history.FileAction, error) {
-	historyDir, towerID := dir, ctx.LocalTowerID
-
-	// Backups hold the files of a core below its tower ID, and its history with the paths on the core.
-	if dir.RootName() == file_model.BackupTreeKey {
-		historyDir = file_model.UsersRootPath
-		towerID, historyDir.RelPath, _ = strings.Cut(dir.RelPath, "/")
-	}
-
-	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, PathPrefix: historyDir, TowerID: towerID})
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true, PathPrefix: dir})
 	if err != nil {
 		return nil, err
 	}
@@ -397,8 +374,8 @@ func loadLifetimes(ctx context_service.AppContext, dir file_system.Filepath) (ma
 		a.ContentID = lt.Actions[0].ContentID
 
 		// Files that left the folder also have actions in it.
-		if path := a.GetDestinationPath(); path.Dir() == historyDir {
-			fpMap[dir.Child(path.Filename(), path.IsDir())] = a
+		if path := a.GetDestinationPath(); path.Dir() == dir {
+			fpMap[path] = a
 		}
 	}
 

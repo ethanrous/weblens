@@ -25,9 +25,6 @@ import (
 // ErrFileNotFound is returned when a requested file cannot be found.
 var ErrFileNotFound = wlerrors.New("file not found")
 
-// ErrFileNotModified is returned by a download when the file is still the one that was downloaded before.
-var ErrFileNotModified = wlerrors.New("file not modified")
-
 // ErrNoFileID is returned when a file operation requires an ID but none is present.
 var ErrNoFileID = wlerrors.New("file has no id")
 
@@ -252,7 +249,7 @@ func (f *WeblensFileImpl) Readable() (io.Reader, error) {
 }
 
 // Writer returns a writer for the file contents.
-func (f *WeblensFileImpl) Writer() (io.WriteCloser, error) {
+func (f *WeblensFileImpl) Writer() (*os.File, error) {
 	if f.IsDir() {
 		return nil, fmt.Errorf("attempt to read from directory")
 	}

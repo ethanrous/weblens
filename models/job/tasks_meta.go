@@ -270,10 +270,10 @@ func (m LoadFilesystemMeta) Verify() error {
 	return nil
 }
 
-// BackupCoreFileMeta holds metadata for backup core file copying tasks. All files have the same content.
+// BackupCoreFileMeta holds metadata for backup core file copying tasks.
 type BackupCoreFileMeta struct {
-	Core  tower.Instance
-	Files []history.FileState
+	Core    tower.Instance
+	Content history.Content
 }
 
 // MetaString returns a JSON string representation of the backup core file metadata.
@@ -281,7 +281,7 @@ func (m BackupCoreFileMeta) MetaString() string {
 	data := map[string]any{
 		"JobName":   CopyFileFromCoreTask,
 		"coreID":    m.Core.TowerID,
-		"contentID": m.Files[0].ContentID,
+		"contentID": m.Content.ID,
 	}
 
 	bs, err := json.Marshal(data)
@@ -311,8 +311,8 @@ func (m BackupCoreFileMeta) Verify() error {
 		return wlerrors.New("no core id in backup core metadata")
 	}
 
-	if len(m.Files) == 0 {
-		return wlerrors.New("no files in backup core metadata")
+	if m.Content.ID == "" {
+		return wlerrors.New("no content id in backup core metadata")
 	}
 
 	return nil

@@ -11,6 +11,7 @@ import (
 	cover_model "github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/featureflags"
+	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	share_model "github.com/ethanrous/weblens/models/share"
 	tag_model "github.com/ethanrous/weblens/models/tag"
@@ -31,6 +32,8 @@ const backupChunkSize = 1000
 var backupCollections = []backupCollection{
 	newBackupCollection[user_model.User](user_model.UserCollectionKey),
 	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
+	newBackupCollection[tower_model.Instance](tower_model.TowerCollectionKey),
+	newBackupCollection[history.FileAction](history.FileHistoryCollectionKey),
 	newBackupCollection[share_model.FileShare](share_model.ShareCollectionKey),
 	newBackupCollection[tag_model.Tag](tag_model.TagCollectionKey),
 	newBackupCollection[cover_model.Photo](cover_model.CoverPhotoCollectionKey),
@@ -127,7 +130,7 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 
 	changes, err := readResponse[wlstructs.BackupChanges](ctx, resp, err)
 	if err != nil {
-		return err
+		return wlerrors.Wrapf(err, "failed to get the changes of core [%s] at [%s]", core.Name, core.Address)
 	}
 
 	for _, c := range backupCollections {

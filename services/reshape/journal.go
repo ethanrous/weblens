@@ -1,10 +1,7 @@
 package reshape
 
 import (
-	"time"
-
 	"github.com/ethanrous/weblens/models/history"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 )
 
@@ -19,7 +16,6 @@ func FileActionToFileActionInfo(fa history.FileAction, liveParentID string) wlst
 		OriginPath:      fa.OriginPath.ToPortable(),
 		Size:            fa.Size,
 		Timestamp:       fa.Timestamp.UnixMilli(),
-		TowerID:         fa.TowerID,
 		ContentID:       fa.ContentID,
 		LiveParentID:    liveParentID,
 	}
@@ -31,25 +27,4 @@ func FileActionToAdminFileActionInfo(fa history.FileAction) wlstructs.FileAction
 	info.Doer = fa.Doer
 
 	return info
-}
-
-// FileActionInfoToFileAction converts a FileActionInfo from the API to a FileAction.
-func FileActionInfoToFileAction(info wlstructs.FileActionInfo) history.FileAction {
-	filepath, _ := wlfs.ParsePortable(info.Filepath)
-	originPath, _ := wlfs.ParsePortable(info.OriginPath)
-	destinationPath, _ := wlfs.ParsePortable(info.DestinationPath)
-
-	return history.FileAction{
-		ActionType:      info.ActionType,
-		DestinationPath: destinationPath,
-		EventID:         info.EventID,
-		FileID:          info.FileID,
-		Filepath:        filepath,
-		OriginPath:      originPath,
-		Size:            info.Size,
-		Timestamp:       time.UnixMilli(info.Timestamp),
-		TowerID:         info.TowerID,
-		ContentID:       info.ContentID,
-		Doer:            info.Doer,
-	}
 }

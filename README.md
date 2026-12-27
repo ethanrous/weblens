@@ -56,7 +56,7 @@ A backup server mirrors one or more core servers. It only needs outbound access 
 
 To set one up, you need an API key (in settings -> account) on your core server's owners account. Now, on the backup server, give the backup server a name, the core servers public address, and that key.
 
-In the event of a disaster on your core server, the backup server can restore all data to a new core instance. If you only need protection against accidental deletion, the built-in file history on the core server is sufficient - a separate backup instance is optional.
+In the event of a disaster on your core server, the backup server has all data of it. Restoring this data to a new core instance is not possible yet. If you only need protection against accidental deletion, the built-in file history on the core server is sufficient - a separate backup instance is optional.
 
 ## Configuration
 

@@ -58,40 +58,15 @@ func (c *integrationTestCleanup) cleanup(t *testing.T) {
 	}
 }
 
-// testContextOptions configures the integration test context.
-type testContextOptions struct {
-	towerRole tower_model.Role
-	username  string
-}
-
-// testContextOption is a functional option for configuring integration test context.
-type testContextOption func(*testContextOptions)
-
-// withTowerRole sets the tower role for the test (default: RoleCore).
-func withTowerRole(role tower_model.Role) testContextOption {
-	return func(opts *testContextOptions) {
-		opts.towerRole = role
-	}
-}
-
 // newIntegrationTestContext creates a complete integration test context with:
 // - Real MongoDB connection with test collections
-// - Temporary filesystem with USERS/, RESTORE/, BACKUP/ structure
-// - Tower document in database with specified role
+// - Temporary filesystem with USERS/, RESTORE/ structure
+// - Tower document of a core in database
 // - Test user home and trash directories
 // - Initialized FileService
 // - AppContext with all services wired
-func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context.Context, *integrationTestCleanup) {
+func newIntegrationTestContext(t *testing.T) (context.Context, *integrationTestCleanup) {
 	t.Helper()
-
-	// Apply options
-	options := &testContextOptions{
-		towerRole: tower_model.RoleCore,
-		username:  "testuser",
-	}
-	for _, opt := range opts {
-		opt(options)
-	}
 
 	// 1. Setup database with required collections
 	dbCtx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
@@ -120,18 +95,15 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	// Create required root directories
 	usersDir := filepath.Join(tempDir, "USERS")
 	restoreDir := filepath.Join(tempDir, "RESTORE")
-	backupDir := filepath.Join(tempDir, "BACKUP")
 	cachesDir := filepath.Join(tempDir, "CACHES")
 
 	require.NoError(t, os.MkdirAll(usersDir, 0755))
 	require.NoError(t, os.MkdirAll(restoreDir, 0755))
-	require.NoError(t, os.MkdirAll(backupDir, 0755))
 	require.NoError(t, os.MkdirAll(cachesDir, 0755))
 
 	// Register the filesystem root paths for testing
 	require.NoError(t, wlfs.RegisterAbsolutePrefix(file_model.UsersTreeKey, usersDir))
 	require.NoError(t, wlfs.RegisterAbsolutePrefix(file_model.RestoreTreeKey, restoreDir))
-	require.NoError(t, wlfs.RegisterAbsolutePrefix(file_model.BackupTreeKey, backupDir))
 	require.NoError(t, wlfs.RegisterAbsolutePrefix(file_model.CachesTreeKey, cachesDir))
 
 	// 3. Create tower document in database
@@ -139,7 +111,7 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	tower := tower_model.Instance{
 		TowerID:     towerID,
 		Name:        "Test Tower",
-		Role:        options.towerRole,
+		Role:        tower_model.RoleCore,
 		IsThisTower: true,
 		DbID:        primitive.NewObjectID(),
 	}
@@ -175,7 +147,6 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	err = fsSvc.initializeTestRoots(fileServiceCtx,
 		file_model.UsersRootPath,
 		file_model.RestoreDirPath,
-		file_model.BackupRootPath,
 		file_model.CacheRootPath,
 	)
 	require.NoError(t, err)
@@ -188,7 +159,7 @@ func newIntegrationTestContext(t *testing.T, opts ...testContextOption) (context
 	usersRoot, err := fsSvc.GetFileByID(ctx, file_model.UsersTreeKey)
 	require.NoError(t, err, "failed to get USERS root")
 
-	userHome, err := fsSvc.CreateFolder(ctx, usersRoot, options.username)
+	userHome, err := fsSvc.CreateFolder(ctx, usersRoot, "testuser")
 	require.NoError(t, err, "failed to create user home directory")
 
 	// Create .user_trash directory

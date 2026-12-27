@@ -4,13 +4,12 @@ import (
 	"context"
 	"time"
 
-	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlfs"
 )
 
 // Service provides operations for managing files and folders in the Weblens system.
-// It handles file creation, modification, deletion, and retrieval, as well as media caching and backup operations.
+// It handles file creation, modification, deletion, and retrieval, as well as media caching.
 type Service interface {
 	AddFile(context context.Context, file ...*WeblensFileImpl) error
 
@@ -35,8 +34,6 @@ type Service interface {
 	// CreateUserHome creates a home directory for a user
 	CreateUserHome(ctx context.Context, user *user_model.User) error
 
-	// InitBackupDirectory initializes the backup directory for a tower
-	InitBackupDirectory(ctx context.Context, tower tower_model.Instance) (*WeblensFileImpl, error)
 	// IsFileInTrash checks if a file is in the trash
 	// IsFileInTrash(file *WeblensFileImpl) bool
 

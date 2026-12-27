@@ -15,13 +15,12 @@ Name | Type | Description | Notes
 **OriginPath** | Pointer to **string** |  | [optional] 
 **Size** | **int64** |  | 
 **Timestamp** | **int64** |  | 
-**TowerID** | **string** |  | 
 
 ## Methods
 
 ### NewFileActionInfo
 
-`func NewFileActionInfo(actionType string, eventID string, fileID string, size int64, timestamp int64, towerID string, ) *FileActionInfo`
+`func NewFileActionInfo(actionType string, eventID string, fileID string, size int64, timestamp int64, ) *FileActionInfo`
 
 NewFileActionInfo instantiates a new FileActionInfo object
 This constructor will assign default values to properties that have it defined,
@@ -284,26 +283,6 @@ and a boolean to check if the value has been set.
 `func (o *FileActionInfo) SetTimestamp(v int64)`
 
 SetTimestamp sets Timestamp field to given value.
-
-
-### GetTowerID
-
-`func (o *FileActionInfo) GetTowerID() string`
-
-GetTowerID returns the TowerID field if non-nil, zero value otherwise.
-
-### GetTowerIDOk
-
-`func (o *FileActionInfo) GetTowerIDOk() (*string, bool)`
-
-GetTowerIDOk returns a tuple with the TowerID field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetTowerID
-
-`func (o *FileActionInfo) SetTowerID(v string)`
-
-SetTowerID sets TowerID field to given value.
 
 
 
