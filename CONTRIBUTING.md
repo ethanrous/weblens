@@ -8,31 +8,46 @@ Weblens aims to eventually be feature-full and rock-solid stable, but it is stil
 ### Dependencies:
 Currently development is best tested on MacOS using homebrew:
 ```bash
-brew install gh
+brew install just go go-air golangci-lint
+brew install node pnpm uv
+brew install gh jq
 brew install --cask docker
-brew install node
-brew install pnpm
-brew install go-air
 ```
 However, we're not doing anything particularly special for setup here, though, so I bet this would work just fine on a Linux machine as well. Development on Windows is not currently supported, but I also believe it should work fine with WSL.
 
 Once you have everything installed, you can run the dev environment with:
 ```bash
-make dev 
+just dev
 ```
 
-On the first run, this will build the docker image, install all dependencies, build the server and client, and then start the container, this can take a couple minutes. The container will run the api server on port 8080, and a HMR server for the frontend on port 3000. You can access the web server at `https://local.weblens.io:3000`.
+The first run downloads the image processing library and the MongoDB image, installs the dependencies and builds the web app, this can take a couple of minutes. MongoDB runs in a container, everything else runs on your machine. The web app is on `http://core.localhost:3000`, and the API on port 8080. Both follow your changes to the code.
 
-You first may want to set a dns entry for `local.weblens.io` to point to your localhost, so you can access the server in your browser. This can be done by adding to your `/etc/hosts` file:
+The first run also downloads the model for semantic search, about 2 GB. If `just dev` stops before that is done, wait until `_build/logs/embed.log` shows that the sidecar runs, and start it again.
 
+Run `just` to list all commands, and `just dev --help` for the options of the server.
+
+### Two servers from one checkout
+Each `--namespace` is a server with its own files, database and ports. The default is `core`. To test a backup, for example, run these in two terminals, the second one when the first server runs:
 ```bash
-sudo echo '127.0.0.1       local.weblens.io' >> /etc/hosts
+just dev --namespace core
+just dev --namespace backup
 ```
+Both print the addresses of their web app and their API, which are the same at every start. Use the printed address in the browser, because all ports of `localhost` share one login.
+
+1. Open the web app of `core`, set it up as a core server, sign in and upload a file.
+2. Create an API key in the account settings.
+3. Open the web app of `backup` and set it up as a backup server. It needs the API key, and the address of the API of the core: `http://localhost:8080`.
+4. Sign in, open the core on the "Backup" page, and click "Backup Now".
+5. The content of the file is now in `_build/fs/backup/data/.restore/`.
+
+To start over with an empty server, use a new name. Or stop the server, remove its database with `docker rm -f weblens-<name>-mongo-mongo`, and delete `_build/fs/<name>` and `_build/db/<name>-mongo`. In a linked worktree, `just dev` adds an ID to the name, and prints it.
+
+The servers share the embed sidecar, which finds thumbnails only for the server that started it. So image search works on the first server.
 
 ### Building / Testing
 Once you have made changes, and are ready to build and run the test suite, you can run:
 ```bash
-make test
+just test
 ```
 This will run all the tests for the repo, frontend and backend. If they pass: Congrats! You are ready to start contributing!
 

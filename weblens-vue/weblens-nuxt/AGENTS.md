@@ -8,7 +8,7 @@ The web client: a Vue 3 single page app on Nuxt 3 without SSR. Pinia stores in `
 - Import components by path. Nuxt only knows them with the folder in front, like `AtomLoader`.
 - Stores with a default export (`confirm`, `files`, `location`, `tags`, `websocket`) need an import, the others do not.
 - Pages come from `pages/`. Nuxt does not use `main.ts` and `router/index.ts`.
-- Call the API with `useWeblensAPI()`. `@ethanrous/weblens-api` is a link to `api/ts` in this repo, `make swag` rebuilds it. A new group of routes also needs a line in `api/ts/AllApi.ts`.
+- Call the API with `useWeblensAPI()`. `@ethanrous/weblens-api` is a link to `api/ts` in this repo, `just swag` rebuilds it. A new group of routes also needs a line in `api/ts/AllApi.ts`.
 - Requests for a file that can be in a share need the share ID: `getShareID` of the files store, or `accessShareID` of a `WeblensMedia`.
 - Read and write URL parameters with `getQueryParam`, `setQueryParam` and `queryFlag` of the location store. `navigateTo` ignores a call while another navigation is running.
 - Many stores hold their data in a `shallowRef`. After a change inside of it, call `triggerRef` or assign a new value.

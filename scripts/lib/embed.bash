@@ -9,7 +9,7 @@ is_embed_running() {
             containerized="$1"
             ;;
         *)
-            "Unknown argument: $1"
+            echo "Unknown argument: $1"
             echo "Usage: is_embed_running [--containerized true|false]"
             exit 1
             ;;
@@ -38,7 +38,7 @@ launch_embed() {
             containerized="$1"
             ;;
         *)
-            "Unknown argument: $1"
+            echo "Unknown argument: $1"
             echo "Usage: launch_embed [--containerized true|false]"
             exit 1
             ;;

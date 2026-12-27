@@ -18,11 +18,15 @@ if (!process.env.VITE_PROXY_HOST && !isBuild) {
 // this sets a default port to 3000
 const vitePort = Number(process.env.VITE_PORT) ? Number(process.env.VITE_PORT) : 3000
 
+// Two dev servers cannot share this folder
+const buildDir = process.env.NUXT_BUILD_DIR || '.nuxt'
+
 console.debug(`Nuxt is running in ${isBuild ? 'build' : 'dev'} mode on port ${vitePort}`)
 
 export default defineNuxtConfig({
     compatibilityDate: '2025-05-15',
     ssr: false,
+    buildDir,
     devtools: {
         enabled: false,
 
@@ -42,10 +46,10 @@ export default defineNuxtConfig({
     },
     nitro: {
         devProxy: {
+            // The server compares the host with the origin, so this keeps the host
             '/api/v1/ws': {
                 target: `ws://${process.env.VITE_PROXY_HOST}:${process.env.VITE_PROXY_PORT}`,
                 prependPath: true,
-                changeOrigin: true,
                 ws: true,
             },
             '/api/v1': {
@@ -59,6 +63,7 @@ export default defineNuxtConfig({
         client: isDebugBuild,
     },
     vite: {
+        cacheDir: `node_modules/.cache/vite/${buildDir}`,
         plugins: [
             tailwindcss(),
             isDebugBuild &&
