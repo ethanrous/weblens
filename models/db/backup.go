@@ -5,7 +5,6 @@ import (
 
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -69,39 +68,6 @@ func find[T any](ctx context.Context, collection string, filter bson.M, opts *op
 	return results, WrapError(err, "failed to read documents of collection [%s]", collection)
 }
 
-// findIDs returns the IDs that the documents that match the filter have in the given field. An ObjectID becomes its hex form.
-func findIDs(ctx context.Context, collection, field string, filter bson.M) ([]string, error) {
-	type document struct {
-		ID string `bson:"id"`
-	}
-
-	documents, err := find[document](ctx, collection, filter, options.Find().SetProjection(bson.M{"_id": 0, "id": bson.M{"$toString": "$" + field}}))
-
-	return wlslices.Map(documents, func(d document) string { return d.ID }), err
-}
-
-// GetByIDs returns the documents that have one of the given IDs, by ID.
-func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[string]*T, error) {
-	keys := make(bson.A, 0, len(ids))
-	for _, id := range ids {
-		keys = append(keys, id)
-
-		objectID, err := primitive.ObjectIDFromHex(id)
-		if err == nil {
-			keys = append(keys, objectID)
-		}
-	}
-
-	rows, err := find[BackupRow[*T]](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, options.Find().SetProjection(bson.M{"id": bson.M{"$toString": "$_id"}, "row": "$$ROOT"}))
-
-	documents := make(map[string]*T, len(rows))
-	for _, row := range rows {
-		documents[row.ID] = row.Row
-	}
-
-	return documents, err
-}
-
 // SaveBackup saves the rows of a core and deletes those IDs that have no row.
 func SaveBackup[T any](ctx context.Context, collection, towerID string, ids []string, rows map[string]*T) error {
 	col, err := GetCollection[BackupRow[*T]](ctx, BackupCollectionKey(collection))
@@ -127,5 +93,7 @@ func SaveBackup[T any](ctx context.Context, collection, towerID string, ids []st
 
 // GetBackupIDs returns the IDs of the documents that this server has of a core.
 func GetBackupIDs(ctx context.Context, collection, towerID string) ([]string, error) {
-	return findIDs(ctx, BackupCollectionKey(collection), "id", bson.M{"towerID": towerID})
+	rows, err := find[BackupRow[struct{}]](ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID}, options.Find().SetProjection(bson.M{"_id": 0, "id": 1}))
+
+	return wlslices.Map(rows, func(r BackupRow[struct{}]) string { return r.ID }), err
 }

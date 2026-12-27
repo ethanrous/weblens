@@ -8,7 +8,9 @@ import (
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -90,7 +92,7 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 
 	if isFull {
 		for _, collection := range collections {
-			ids[collection], err = findIDs(ctx, collection, "_id", bson.M{})
+			ids[collection], err = getAllIDs(ctx, collection)
 			if err != nil {
 				return nil, "", false, err
 			}
@@ -100,4 +102,42 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 	nextBytes, err := bson.MarshalExtJSON(changesPosition{stream.ResumeToken(), collections}, true, false)
 
 	return ids, string(nextBytes), isFull, wlerrors.WithStack(err)
+}
+
+// getAllIDs returns the IDs of all documents in a collection. An ObjectID becomes its hex form.
+func getAllIDs(ctx context.Context, collection string) ([]string, error) {
+	type document struct {
+		ID string `bson:"_id"`
+	}
+
+	documents, err := find[document](ctx, collection, bson.M{}, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": "$_id"}}))
+
+	return wlslices.Map(documents, func(d document) string { return d.ID }), err
+}
+
+// GetByIDs returns the documents of a collection that have one of the given IDs, by ID.
+func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[string]*T, error) {
+	type result struct {
+		ID       string `bson:"_id"`
+		Document *T     `bson:"document"`
+	}
+
+	keys := make(bson.A, 0, len(ids))
+	for _, id := range ids {
+		keys = append(keys, id)
+
+		objectID, err := primitive.ObjectIDFromHex(id)
+		if err == nil {
+			keys = append(keys, objectID)
+		}
+	}
+
+	results, err := find[result](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": "$_id"}, "document": "$$ROOT"}))
+
+	documents := make(map[string]*T, len(results))
+	for _, r := range results {
+		documents[r.ID] = r.Document
+	}
+
+	return documents, err
 }
