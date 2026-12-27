@@ -8,6 +8,7 @@ import (
 
 	api "github.com/ethanrous/weblens/api"
 	auth_model "github.com/ethanrous/weblens/models/auth"
+	backup_model "github.com/ethanrous/weblens/models/backup"
 	cover_model "github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/featureflags"
@@ -53,7 +54,7 @@ type backupCollection struct {
 
 func init() {
 	for _, c := range backupCollections {
-		db.RegisterIndexes(db.BackupCollectionKey(c.name), db.BackupIndexModels)
+		db.RegisterIndexes(backup_model.CollectionKey(c.name), backup_model.IndexModels)
 	}
 }
 
@@ -76,7 +77,7 @@ func newBackupCollection[T any](name string) backupCollection {
 				return wlerrors.WithStack(err)
 			}
 
-			return db.SaveBackup(ctx, name, coreID, ids, rows)
+			return backup_model.Save(ctx, name, coreID, ids, rows)
 		},
 	}
 }
@@ -133,7 +134,7 @@ func BackUpDocuments(ctx context.Context, core tower_model.Instance) error {
 
 		// A row that the core no longer has comes back without a document, so it is deleted
 		if changes.IsFull {
-			stored, err := db.GetBackupIDs(ctx, c.name, core.TowerID)
+			stored, err := backup_model.GetIDs(ctx, c.name, core.TowerID)
 			if err != nil {
 				return err
 			}

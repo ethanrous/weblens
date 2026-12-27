@@ -11,7 +11,6 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -553,45 +552,6 @@ func TestWrapError_DoesNotMisclassifyWrappedCanceledError(t *testing.T) {
 	// merely the fact that the source error happens to be a *wlcontext.CanceledError.
 	assert.Contains(t, err.Error(), "unknown database error")
 	assert.Contains(t, err.Error(), "unrelated failure")
-}
-
-func TestSaveBackup(t *testing.T) {
-	ctx := db.SetupTestDB(t, db.BackupCollectionKey(testCollectionKey))
-
-	save := func(towerID string, value int, ids []string, deleted ...string) {
-		rows := map[string]*TestDocument{}
-		for _, id := range ids {
-			rows[id] = &TestDocument{Name: id, Value: value}
-		}
-
-		require.NoError(t, db.SaveBackup(ctx, testCollectionKey, towerID, append(ids, deleted...), rows))
-	}
-
-	requireRows := func(towerID string, want ...TestDocument) {
-		t.Helper()
-
-		col, err := db.GetCollection[db.BackupRow[TestDocument]](ctx, db.BackupCollectionKey(testCollectionKey))
-		require.NoError(t, err)
-
-		cursor, err := col.Find(ctx, bson.M{"towerID": towerID}, options.Find().SetSort(bson.M{"id": 1}))
-		require.NoError(t, err)
-
-		rows := []db.BackupRow[TestDocument]{}
-		require.NoError(t, cursor.All(ctx, &rows))
-		require.Equal(t, want, wlslices.Map(rows, func(r db.BackupRow[TestDocument]) TestDocument { return r.Row }))
-
-		ids, err := db.GetBackupIDs(ctx, testCollectionKey, towerID)
-		require.NoError(t, err)
-		require.ElementsMatch(t, wlslices.Map(want, func(d TestDocument) string { return d.Name }), ids)
-	}
-
-	// Two cores can have documents with the same ID
-	save("core-a", 1, []string{"unchanged", "changed", "deleted"})
-	save("core-b", 1, []string{"unchanged", "changed", "deleted"})
-
-	save("core-a", 2, []string{"changed", "added"}, "deleted", "unknown")
-	requireRows("core-a", TestDocument{Name: "added", Value: 2}, TestDocument{Name: "changed", Value: 2}, TestDocument{Name: "unchanged", Value: 1})
-	requireRows("core-b", TestDocument{Name: "changed", Value: 1}, TestDocument{Name: "deleted", Value: 1}, TestDocument{Name: "unchanged", Value: 1})
 }
 
 func TestGetChangedIDs(t *testing.T) {

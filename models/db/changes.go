@@ -79,7 +79,7 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 
 	if isFull {
 		for _, collection := range collections {
-			ids[collection], err = getIDs(ctx, collection, bson.M{}, "$_id")
+			ids[collection], err = GetIDs(ctx, collection, bson.M{}, "$_id")
 			if err != nil {
 				return nil, "", false, err
 			}
@@ -89,8 +89,25 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 	return ids, stream.ResumeToken().String(), isFull, nil
 }
 
-// getIDs returns the IDs in a field of the documents that match the filter. An ObjectID becomes its hex form.
-func getIDs(ctx context.Context, collection string, filter bson.M, field string) ([]string, error) {
+// find returns the documents that match the filter, with the fields that the options select for T.
+func find[T any](ctx context.Context, collection string, filter bson.M, opts *options.FindOptions) (results []T, err error) {
+	col, err := GetCollection[T](ctx, collection)
+	if err != nil {
+		return nil, err
+	}
+
+	cursor, err := col.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, WrapError(err, "failed to find documents of collection [%s]", collection)
+	}
+
+	err = cursor.All(ctx, &results)
+
+	return results, WrapError(err, "failed to read documents of collection [%s]", collection)
+}
+
+// GetIDs returns the IDs in a field of the documents that match the filter. An ObjectID becomes its hex form.
+func GetIDs(ctx context.Context, collection string, filter bson.M, field string) ([]string, error) {
 	type document struct {
 		ID string `bson:"_id"`
 	}
