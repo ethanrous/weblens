@@ -6,6 +6,7 @@ source ./scripts/lib/all.bash
 usage="Usage: just dev [options]
     --namespace <name>      Name of the server. Each one has its own files, database and ports (default: core)
     --weblens-port <port>   Port of the API, the port of the web app is 5080 lower
+    --no-embed              Run without the embed sidecar and semantic search
     --static                Build the web app and serve it on the API port, without reload on changes
     --leaks                 Like --static, and capture memory snapshots with 'leaks' (macOS only)
     --skip-build            Run the last build, with --static or --leaks
@@ -54,6 +55,7 @@ leaks_weblens() {
 namespace=core
 weblens_port=""
 
+use_embed=true
 static=false
 use_leaks=false
 skip_build=false
@@ -67,6 +69,9 @@ while [ "${1:-}" != "" ]; do
     "--weblens-port")
         shift
         weblens_port="$1"
+        ;;
+    "--no-embed")
+        use_embed=false
         ;;
     "--static")
         static=true
@@ -113,7 +118,6 @@ fi
 
 export WEBLENS_DEBUG_BIN="$WEBLENS_ROOT/_build/bin/weblens_debug-$namespace"
 export WEBLENS_PORT="${weblens_port:-$default_port}"
-export WEBLENS_EMBED_URI="http://127.0.0.1:5500"
 export WEBLENS_DATA_PATH="$WEBLENS_ROOT/_build/fs/$stack_name/data"
 export WEBLENS_CACHE_PATH="$WEBLENS_ROOT/_build/fs/$stack_name/cache"
 export WEBLENS_UI_PATH=./weblens-vue/weblens-nuxt/.output/public
@@ -139,10 +143,14 @@ fi
 WEBLENS_MONGODB_URI="mongodb://127.0.0.1:$(get_mongo_port "$stack_name")/?directConnection=true"
 export WEBLENS_MONGODB_URI
 
-if is_embed_running --containerized false; then
-    echo "Embed service is already running."
-else
-    show_as_subtask "Launching embed service" --color orange -- launch_embed --containerized false
+if [[ "$use_embed" == true ]]; then
+    export WEBLENS_EMBED_URI="http://127.0.0.1:5500"
+
+    if is_embed_running --containerized false; then
+        echo "Embed service is already running."
+    else
+        show_as_subtask "Launching embed service" --color orange -- launch_embed --containerized false
+    fi
 fi
 
 web_port=$WEBLENS_PORT

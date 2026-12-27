@@ -22,7 +22,7 @@ just dev
 
 The first run downloads the image processing library and the MongoDB image, installs the dependencies and builds the web app, this can take a couple of minutes. MongoDB runs in a container, everything else runs on your machine. The web app is on `http://core.localhost:3000`, and the API on port 8080. Both follow your changes to the code.
 
-The first run also downloads the model for semantic search, about 2 GB. Everything else works without it, and `_build/logs/embed.log` shows when it is ready.
+The first run also downloads the model for semantic search, about 2 GB. Everything else works without it, and `_build/logs/embed.log` shows when it is ready. With `--no-embed`, the server runs without it.
 
 Run `just` to list all commands, and `just dev --help` for the options of the server.
 
@@ -30,7 +30,7 @@ Run `just` to list all commands, and `just dev --help` for the options of the se
 Each `--namespace` is a server with its own files, database and ports. The default is `core`. To test a backup, for example, run these in two terminals, the second one when the first server runs:
 ```bash
 just dev --namespace core
-just dev --namespace backup
+just dev --namespace backup --no-embed
 ```
 Both print the addresses of their web app and their API, which are the same at every start. Use the printed address in the browser, because all ports of `localhost` share one login.
 
