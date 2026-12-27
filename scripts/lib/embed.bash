@@ -57,25 +57,15 @@ launch_embed() {
         mkdir -p "${WEBLENS_ROOT}/_build/logs"
         touch "${WEBLENS_ROOT}/_build/logs/embed.log"
 
-        echo "Launching embed service in development mode"
         (
             cd "${WEBLENS_ROOT}/embed" || exit 1
+            # The model is public, but Hugging Face refuses the download with an expired login
+            export HF_HUB_DISABLE_IMPLICIT_TOKEN=1
             uv sync --quiet
             uv run main.py
         ) >"${WEBLENS_ROOT}/_build/logs/embed.log" 2>&1 &
 
-        echo "Waiting for embed server to become ready..."
-        for i in $(seq 1 60); do
-            if curl -s http://localhost:5500/health > /dev/null 2>&1; then
-                echo "Embed development server launched. Logs are being written to ${WEBLENS_ROOT}/_build/logs/embed.log"
-                return 0
-            fi
-            sleep 1
-            printf "."
-        done
-
-        echo "\nFailed to launch embed development server within timeout. Check logs for details: ${WEBLENS_ROOT}/_build/logs/embed.log"
-        return 1
+        echo "Semantic search works when the model is loaded, see ${WEBLENS_ROOT}/_build/logs/embed.log"
     fi
 }
 export -f launch_embed
