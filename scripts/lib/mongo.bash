@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Sets stack_name and mongo_port. A linked worktree gets its own name, and a port picked by Docker (0).
-set_test_stack() {
+set_stack() {
     stack_name="$1"
     mongo_port="$2"
 
@@ -14,7 +14,7 @@ set_test_stack() {
         mongo_port=0
     fi
 }
-export -f set_test_stack
+export -f set_stack
 
 # Prints the host port of a running mongo stack
 get_mongo_port() {
@@ -61,11 +61,6 @@ launch_mongo() {
         "--stack-name")
             shift
             stack_name="$1-mongo"
-
-            # Check if stack_name starts with "weblens-" and if it does, strip it
-            if [[ "$stack_name" == weblens-* ]]; then
-                stack_name="${stack_name#weblens-}"
-            fi
             ;;
         "-p" | "--mongo-port")
             shift

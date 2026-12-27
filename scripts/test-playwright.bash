@@ -38,7 +38,7 @@ done
 
 setup_agno
 
-set_test_stack "test-pw" 27020
+set_stack "test-pw" 27020
 
 if ! is_mongo_running --stack-name "$stack_name"; then
     show_as_subtask "Launching mongo" "green" -- launch_mongo --stack-name "$stack_name" --mongo-port "$mongo_port"

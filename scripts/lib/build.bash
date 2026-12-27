@@ -31,14 +31,14 @@ build_weblens_binary() {
             lazy=true
             ;;
         *)
-            "build_weblens_binary unknown argument: $1"
+            echo "build_weblens_binary unknown argument: $1"
             exit 1
             ;;
         esac
         shift
     done
 
-    local debug_bin="$WEBLENS_ROOT/_build/bin/weblens_debug"
+    local debug_bin="${WEBLENS_DEBUG_BIN:-$WEBLENS_ROOT/_build/bin/weblens_debug}"
 
     if [[ "$lazy" = true ]] && [[ -f "$debug_bin" ]]; then
         printf "Skipping Weblens binary build (lazy mode)...\n"
@@ -63,10 +63,3 @@ build_weblens_binary() {
     go build -v ${tags_flag} -gcflags=all="-N -l" -ldflags=-compressdwarf=false -o "$debug_bin" ./cmd/weblens 2>&1
 }
 export -f build_weblens_binary
-
-build_embed() {
-    dockerc stop weblens-embed 2>/dev/null || true
-    dockerc image rm ghcr.io/ethanrous/weblens_embed 2>/dev/null || true
-    dockerc build -f ./docker/embed.Dockerfile -t ghcr.io/ethanrous/weblens_embed .
-}
-export -f build_embed

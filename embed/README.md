@@ -19,7 +19,7 @@ uv sync
 uv run main.py
 ```
 
-Listens on `:5500`. `make dev` from the repo root does this automatically via `scripts/lib/embed.bash`.
+Listens on `:5500`. `just dev` from the repo root does this automatically via `scripts/lib/embed.bash`.
 
 `WEBLENS_CACHE_PATH` must be set so the service can resolve `CACHES:`-prefixed paths sent from the Go backend.
 

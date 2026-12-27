@@ -76,7 +76,7 @@ while [ "${1:-}" != "" ]; do
 done
 
 if [[ -z "${WEBLENS_MONGODB_URI:-}" ]]; then
-    set_test_stack "test" 27019
+    set_stack "test" 27019
 
     if [[ "$lazy" = true ]] && is_mongo_running --stack-name "$stack_name"; then
         printf "Skipping mongo container re-deploy (lazy mode)...\n"

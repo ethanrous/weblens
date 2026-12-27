@@ -24,7 +24,7 @@ mkdir -p ./_build/logs
 # swag bakes GOROOT in at build time; export the live one so a Go upgrade doesn't break --parseDependency
 export GOROOT="$(go env GOROOT)"
 
-# pnpm 11's `pnpm bin -g` errors when its global bin dir isn't in PATH (e.g. make's non-interactive shell); add it directly
+# pnpm 11's `pnpm bin -g` errors when its global bin dir isn't in PATH (e.g. in a non-interactive shell); add it directly
 if [[ -n "${PNPM_HOME:-}" ]]; then
     export PATH="$PNPM_HOME:$PNPM_HOME/bin:$PATH"
 fi
@@ -79,8 +79,7 @@ while [ "${1:-}" != "" ]; do
         publish=true
         ;;
     *)
-        "Unknown argument: $1"
-        usage
+        echo "Unknown argument: $1"
         exit 1
         ;;
     esac
