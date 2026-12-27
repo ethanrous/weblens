@@ -5,6 +5,7 @@ Go integration tests. They start real servers inside of the test process and cal
 - Use these tests for behavior of the whole API, and for two servers that work together. Test other backend logic in its own package, that is faster.
 - Call the API with the generated client in `api/`, never with HTTP requests of your own. If the client lacks a parameter, add it to the Swagger annotation of the route and run `just swag`.
 - `setupTestServer` starts a server with its own database, files and port. Do that once for each `Test...` function, and add cases with `t.Run` to an existing function where possible.
+- Get a picture with `uploadTestImage`. The import of a large photo takes seconds in CI.
 - `setup.ctx` is the `AppContext` of the running server. Use its services and the models to prepare data and to check results.
 - `setup.token` is only set with the role `core` and `GenerateAdminAPIToken: true`.
 - The `config.Provider` for `setupTestServer` is merged over the defaults, and booleans that it leaves out become false. So the query cache and the automatic backup are off.

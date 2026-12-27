@@ -5,13 +5,11 @@ import (
 	"context"
 	"encoding/base64"
 	"net"
-	"net/http"
 
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -91,37 +89,17 @@ func buildTestConfig(testName string, override ...config.Provider) config.Provid
 	return cnf
 }
 
-// waitForHealthy polls the server's health endpoint until it returns a healthy status or times out after 10 attempts.
+// waitForHealthy returns once the server answers and accepts the token. The listener is already open, so the first request waits for the router.
 func waitForHealthy(appCtx context_service.AppContext, cnf config.Provider, token string) error {
 	client := getAPIClientFromConfig(cnf, token)
 
-	retries := 0
-	for retries < 10 {
-		_, resp, err := client.TowersAPI.GetServerHealthStatus(appCtx).Execute()
-		if err == nil && resp.StatusCode == http.StatusOK {
-			break
-		}
-
-		appCtx.Log().Warn().Err(err).Msgf("API not ready yet, retrying... (%d/10)", retries+1)
-
-		retries++
-		if retries == 10 {
-			break
-		}
-
-		time.Sleep(1 * time.Second)
+	_, _, err := client.TowersAPI.GetServerHealthStatus(appCtx).Execute()
+	if err == nil && token != "" {
+		_, _, err = client.UsersAPI.GetUser(appCtx).Execute()
 	}
 
-	if retries == 10 {
-		return wlerrors.Errorf("API did not become healthy in time (logs: %s)", cnf.LogPath)
-	} else if token != "" {
-		appCtx.Log().Debug().Msg("API is healthy, got token, checking if admin user exists...")
-
-		// Now that the server is healthy, this should work fine. If it doesn't, there's an issue
-		_, _, err := client.UsersAPI.GetUser(appCtx).Execute()
-		if err != nil {
-			return wlerrors.Errorf("Failed to get server health status (logs: %s): %w", cnf.LogPath, err)
-		}
+	if err != nil {
+		return wlerrors.Errorf("API is not healthy (logs: %s): %w", cnf.LogPath, err)
 	}
 
 	return nil

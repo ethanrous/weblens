@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,56 +20,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestGetMediaBatch_SharedFolder(t *testing.T) {
-	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
-	require.NoError(t, err)
-
-	adminClient := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
-
-	autoActivate := true
-	_, err = adminClient.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
-		Username:     "shareviewer",
-		Password:     "TestPass123",
-		FullName:     "Share Viewer",
-		AutoActivate: &autoActivate,
-	}).Execute()
-	require.NoError(t, err)
-
-	viewerToken, err := auth.GenerateNewToken(coreSetup.ctx, "test-viewer-token", "shareviewer")
-	require.NoError(t, err)
-
-	viewerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(viewerToken.Token[:]))
-
-	adminUser, _, err := adminClient.UsersAPI.GetUser(t.Context()).Execute()
-	require.NoError(t, err)
-
-	folder, _, err := adminClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
-		ParentFolderID: adminUser.GetHomeID(),
-		NewFolderName:  "shared-photos",
-	}).Execute()
-	require.NoError(t, err)
-
-	createdShare, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
-		FileID: openapi.PtrString(folder.GetId()),
-		Public: openapi.PtrBool(false),
-		Users:  []string{"shareviewer"},
-	}).Execute()
-	require.NoError(t, err)
-
-	shareID := createdShare.GetShareID()
-	require.NotEmpty(t, shareID)
-
-	mediaBatch, resp, err := viewerClient.MediaAPI.GetMedia(t.Context()).
-		ShareID(shareID).
-		FolderIDs([]string{folder.GetId()}).
-		Page(0).
-		Limit(200).
-		Execute()
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, int32(0), mediaBatch.GetTotalMediaCount())
-}
 
 func TestGetMediaBatch_PublicShare_Unauthenticated(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
@@ -136,18 +87,7 @@ func TestGetMediaBatch_Unauthenticated_Denied(t *testing.T) {
 	publicFolderID, publicShareID := createSharedFolder("public-folder", true)
 	privateFolderID, privateShareID := createSharedFolder("private-folder", false)
 
-	privateFileID, privateContentID := uploadTestImage(t, coreSetup, adminClient, privateFolderID)
-
-	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
-		ContentID:  privateContentID,
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{privateFileID},
-		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
-		Enabled:    true,
-	})
-	require.NoError(t, err)
+	_, privateContentID := uploadTestImage(t, coreSetup, adminClient, privateFolderID)
 
 	tests := []struct {
 		name       string
@@ -182,10 +122,7 @@ func TestGetMediaBatch_Unauthenticated_Denied(t *testing.T) {
 	}
 }
 
-// TestGetMediaBatch_SharedFolder_WithSyntheticMedia verifies that a share recipient
-// can query media in a shared folder. Uses direct media insertion to avoid
-// depending on image processing infrastructure.
-func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
+func TestGetMediaBatch_SharedFolder(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err)
 
@@ -216,32 +153,13 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 	// Create a folder
 	folder, _, err := adminClient.FolderAPI.CreateFolder(t.Context()).Request(openapi.CreateFolderBody{
 		ParentFolderID: homeID,
-		NewFolderName:  "synthetic-media-folder",
+		NewFolderName:  "shared-photos",
 	}).Execute()
 	require.NoError(t, err)
 
 	folderID := folder.GetId()
 
-	// Upload a small file into the folder to get a real file ID and content ID
-	uploadedFileID, contentID := uploadTestImage(t, coreSetup, adminClient, folderID)
-
-	// Directly insert a media document into MongoDB for this content ID.
-	// This bypasses image processing (which requires the agno Rust library)
-	// but tests the exact media query + share access control path.
-	syntheticMedia := &media_model.Media{
-		ContentID:  media_model.ContentID(contentID),
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{uploadedFileID},
-		Width:      1920,
-		Height:     1080,
-		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
-		Enabled:    true,
-	}
-
-	err = media_model.SaveMedia(coreSetup.ctx, syntheticMedia)
-	require.NoError(t, err)
+	uploadTestImage(t, coreSetup, adminClient, folderID)
 
 	// Verify admin can see the media
 	adminMediaBatch, resp, err := adminClient.MediaAPI.GetMedia(t.Context()).
@@ -251,7 +169,7 @@ func TestGetMediaBatch_SharedFolder_WithSyntheticMedia(t *testing.T) {
 		Execute()
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	require.Greater(t, adminMediaBatch.GetMediaCount(), int32(0), "admin should see the synthetic media")
+	require.Greater(t, adminMediaBatch.GetMediaCount(), int32(0), "admin should see the media")
 
 	// Share the folder with the viewer user
 	createdShare, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
@@ -351,34 +269,7 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 
 	folderID := folder.GetId()
 
-	// Upload a real image file
 	fileID, contentID := uploadTestImage(t, coreSetup, adminClient, folderID)
-
-	syntheticMedia := &media_model.Media{
-		ContentID:  media_model.ContentID(contentID),
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{fileID},
-		Width:      1920,
-		Height:     1080,
-		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
-		Enabled:    true,
-	}
-
-	err = media_model.SaveMedia(coreSetup.ctx, syntheticMedia)
-	require.NoError(t, err)
-
-	// Write a fake thumbnail cache file so FetchCacheImg can find it
-	thumbsDir := filepath.Join(coreSetup.cnf.CachePath, "thumbs")
-	cacheFileName := contentID + "-thumbnail.webp"
-	fakeThumbnail := []byte("fake-webp-thumbnail-bytes")
-
-	err = os.MkdirAll(thumbsDir, 0755)
-	require.NoError(t, err)
-
-	err = os.WriteFile(filepath.Join(thumbsDir, cacheFileName), fakeThumbnail, 0644)
-	require.NoError(t, err)
 
 	// Share the folder with the viewer
 	createdShare, _, err := adminClient.ShareAPI.CreateFileShare(t.Context()).Request(openapi.FileShareParams{
@@ -405,6 +296,8 @@ func TestGetMediaImage_SharedFolder_WithShareID(t *testing.T) {
 		Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
+	thumbsDir := filepath.Join(coreSetup.cnf.CachePath, "thumbs")
 
 	// Only the last page of the two page document is cached
 	err = media_model.SaveMedia(coreSetup.ctx, &media_model.Media{
@@ -485,33 +378,7 @@ func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {
 
 	folderID := folder.GetId()
 
-	// Upload image and create synthetic media
-	fileID, contentID := uploadTestImage(t, coreSetup, adminClient, folderID)
-
-	syntheticMedia := &media_model.Media{
-		ContentID:  media_model.ContentID(contentID),
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{fileID},
-		Width:      1920,
-		Height:     1080,
-		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
-		Enabled:    true,
-	}
-
-	err = media_model.SaveMedia(coreSetup.ctx, syntheticMedia)
-	require.NoError(t, err)
-
-	// Write a fake thumbnail cache file
-	thumbsDir := filepath.Join(coreSetup.cnf.CachePath, "thumbs")
-	cacheFileName := contentID + "-thumbnail.webp"
-
-	err = os.MkdirAll(thumbsDir, 0755)
-	require.NoError(t, err)
-
-	err = os.WriteFile(filepath.Join(thumbsDir, cacheFileName), []byte("fake-webp-bytes"), 0644)
-	require.NoError(t, err)
+	_, contentID := uploadTestImage(t, coreSetup, adminClient, folderID)
 
 	// As outsider (no share), attempt to fetch the media image
 	_, resp, err := outsiderClient.MediaAPI.GetMediaImage(t.Context(), contentID, "webp").
@@ -525,17 +392,7 @@ func TestGetMediaImage_NoShare_Forbidden(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 }
 
-// TestGetMediaByIDs_AnyOfDoesNotCorruptResponse is a regression test for a
-// historical response-corruption bug in getMediaByIDs. The bug: the original
-// any-of loop called the access-check helper for each backing file, and that
-// helper wrote ctx.Error (a 403) on failure. If the first file in the iteration
-// was one the requester could not access, the response was corrupted with a 403
-// before the loop continued to a file the requester CAN access.
-//
-// This test constructs a media record backed by two files - adminFileID (denied
-// for userB) first, userBFileID (allowed for userB) second - and asserts that
-// userB gets a 200 from GetMedia with the content ID. On unfixed code the test
-// fails with a 403.
+// A media with two files is open to a user who can only access the second one.
 func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
@@ -569,7 +426,7 @@ func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	adminFileID, contentID := uploadTestImage(t, coreSetup, adminClient, adminFolder.GetId())
+	_, contentID := uploadTestImage(t, coreSetup, adminClient, adminFolder.GetId())
 
 	// User B uploads an image into their own home folder.
 	userBUser, _, err := userBClient.UsersAPI.GetUser(t.Context()).Execute()
@@ -584,30 +441,8 @@ func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	userBFileID, _ := uploadTestImage(t, coreSetup, userBClient, userBFolder.GetId())
+	uploadTestImage(t, coreSetup, userBClient, userBFolder.GetId())
 
-	// Insert a synthetic media record that claims both files as backing files.
-	// adminFileID is listed first so the any-of loop tries the denied file first,
-	// which is the condition that triggers the response-corruption bug.
-	syntheticMedia := &media_model.Media{
-		ContentID:  media_model.ContentID(contentID),
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{adminFileID, userBFileID},
-		Width:      1920,
-		Height:     1080,
-		PageCount:  1,
-		CreateDate: time.Date(2024, 6, 25, 0, 0, 0, 0, time.UTC),
-		Enabled:    true,
-	}
-
-	err = media_model.SaveMedia(coreSetup.ctx, syntheticMedia)
-	require.NoError(t, err)
-
-	// User B fetches the media by content ID. The any-of semantics mean access via
-	// userBFileID should grant access to the media. The bug caused a 403 because
-	// the old inline loop wrote ctx.Error when adminFileID was denied, corrupting
-	// the response before the loop continued to userBFileID.
 	batch, resp, err := userBClient.MediaAPI.GetMedia(t.Context()).
 		MediaIDs([]string{contentID}).
 		Page(0).
@@ -618,7 +453,7 @@ func TestGetMediaByIDs_AnyOfDoesNotCorruptResponse(t *testing.T) {
 	assert.Equal(t, int32(1), batch.GetTotalMediaCount())
 }
 
-// uploadTestImage uploads IMG_3973.JPG into the given folder and returns its file ID and content ID.
+// uploadTestImage uploads a small picture into the given folder, and returns its file ID and content ID once it is indexed.
 func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient, folderID string) (string, string) {
 	t.Helper()
 
@@ -626,7 +461,7 @@ func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient,
 	require.NoError(t, err)
 
 	repoRoot := filepath.Dir(cwd)
-	imgPath := filepath.Join(repoRoot, "images", "testMedia", "IMG_3973.JPG")
+	imgPath := filepath.Join(repoRoot, "images", "testMedia", "tall.png")
 
 	imgStat, err := os.Stat(imgPath)
 	require.NoError(t, err)
@@ -642,7 +477,7 @@ func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient,
 	filesInfo, _, err := client.FilesAPI.AddFilesToUpload(t.Context(), uploadID).Request(openapi.NewFilesParams{
 		NewFiles: []openapi.NewFileParams{
 			{
-				NewFileName:    openapi.PtrString("IMG_3973.JPG"),
+				NewFileName:    openapi.PtrString("tall.png"),
 				ParentFolderID: openapi.PtrString(folderID),
 				FileSize:       openapi.PtrInt64(imgStat.Size()),
 				IsDir:          openapi.PtrBool(false),
@@ -681,6 +516,12 @@ func uploadTestImage(t *testing.T, setup setupResult, client *openapi.APIClient,
 
 	contentID := uploadedFile.GetContentID()
 	require.NotEmpty(t, contentID)
+
+	require.Eventually(t, func() bool {
+		media, err := media_model.GetMediaByContentID(setup.ctx, contentID)
+
+		return err == nil && slices.Contains(media.FileIDs, uploadedFileID)
+	}, 10*time.Second, 10*time.Millisecond, "the upload should be indexed")
 
 	return uploadedFileID, contentID
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
@@ -171,6 +172,9 @@ func TestGetRemotes(t *testing.T) {
 }
 
 func TestEnableTraceLogging(t *testing.T) {
+	// The log level belongs to the process, so without this the servers of the next tests log traces too
+	defer wlog.SetLogLevel(config.GetConfig().LogLevel)
+
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
 
