@@ -4190,12 +4190,6 @@
                 "parentFolderID"
             ],
             "properties": {
-                "children": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "newFolderName": {
                     "type": "string"
                 },
@@ -4478,9 +4472,6 @@
                     "description": "If the media is hidden from the timeline\nTODO - make this per user",
                     "type": "boolean"
                 },
-                "imported": {
-                    "type": "boolean"
-                },
                 "likedBy": {
                     "type": "array",
                     "items": {
@@ -4654,9 +4645,6 @@
                 "username"
             ],
             "properties": {
-                "admin": {
-                    "type": "boolean"
-                },
                 "autoActivate": {
                     "type": "boolean"
                 },
@@ -4821,9 +4809,6 @@
                     "type": "string"
                 },
                 "shareName": {
-                    "type": "string"
-                },
-                "shareType": {
                     "type": "string"
                 },
                 "timelineOnly": {
@@ -5029,9 +5014,6 @@
             "properties": {
                 "newName": {
                     "type": "string"
-                },
-                "newParentID": {
-                    "type": "string"
                 }
             }
         },
@@ -5060,9 +5042,6 @@
                 },
                 "permissionLevel": {
                     "type": "integer"
-                },
-                "token": {
-                    "type": "string"
                 },
                 "trashID": {
                     "type": "string"

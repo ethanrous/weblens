@@ -88,12 +88,6 @@ const (
 
 // Options specifies configuration options for task behavior.
 type Options struct {
-	// Persistent indicates whether the task should persist after completion.
-	// If true, the task's state and results will be saved in the pool to avoid recomputation.
-	// If false, the task will be removed from memory after it has completed, and if the same task is
-	// queued again (assuming the Unique flag is false), it will be recomputed from scratch.
-	Persistent bool
-
 	// Unique indicates whether the task should be unique in the queue.
 	// If true, duplicate tasks (based on metadata string) will not be added to the queue, and instead the existing
 	// task with matching metadata will be returned. Otherwise, multiple tasks with the same metadata can coexist in the queue.

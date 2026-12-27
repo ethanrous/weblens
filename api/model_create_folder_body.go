@@ -21,7 +21,6 @@ var _ MappedNullable = &CreateFolderBody{}
 
 // CreateFolderBody struct for CreateFolderBody
 type CreateFolderBody struct {
-	Children []string `json:"children,omitempty"`
 	NewFolderName string `json:"newFolderName"`
 	ParentFolderID string `json:"parentFolderID"`
 }
@@ -45,38 +44,6 @@ func NewCreateFolderBody(newFolderName string, parentFolderID string) *CreateFol
 func NewCreateFolderBodyWithDefaults() *CreateFolderBody {
 	this := CreateFolderBody{}
 	return &this
-}
-
-// GetChildren returns the Children field value if set, zero value otherwise.
-func (o *CreateFolderBody) GetChildren() []string {
-	if o == nil || IsNil(o.Children) {
-		var ret []string
-		return ret
-	}
-	return o.Children
-}
-
-// GetChildrenOk returns a tuple with the Children field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *CreateFolderBody) GetChildrenOk() ([]string, bool) {
-	if o == nil || IsNil(o.Children) {
-		return nil, false
-	}
-	return o.Children, true
-}
-
-// HasChildren returns a boolean if a field has been set.
-func (o *CreateFolderBody) HasChildren() bool {
-	if o != nil && !IsNil(o.Children) {
-		return true
-	}
-
-	return false
-}
-
-// SetChildren gets a reference to the given []string and assigns it to the Children field.
-func (o *CreateFolderBody) SetChildren(v []string) {
-	o.Children = v
 }
 
 // GetNewFolderName returns the NewFolderName field value
@@ -137,9 +104,6 @@ func (o CreateFolderBody) MarshalJSON() ([]byte, error) {
 
 func (o CreateFolderBody) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	if !IsNil(o.Children) {
-		toSerialize["children"] = o.Children
-	}
 	toSerialize["newFolderName"] = o.NewFolderName
 	toSerialize["parentFolderID"] = o.ParentFolderID
 	return toSerialize, nil

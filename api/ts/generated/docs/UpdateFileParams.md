@@ -6,7 +6,6 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **newName** | **string** |  | [optional] [default to undefined]
-**newParentID** | **string** |  | [optional] [default to undefined]
 
 ## Example
 
@@ -15,7 +14,6 @@ import { UpdateFileParams } from './api';
 
 const instance: UpdateFileParams = {
     newName,
-    newParentID,
 };
 ```
 

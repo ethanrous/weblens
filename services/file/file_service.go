@@ -40,16 +40,8 @@ var _ file_model.Service = &ServiceImpl{}
 
 // ServiceImpl implements the FileService interface for managing files and directories.
 type ServiceImpl struct {
-	contentIDCache map[string]*file_model.WeblensFileImpl
-	contentIDLock  sync.RWMutex
-	files          map[string]*file_model.WeblensFileImpl
-	treeLock       sync.RWMutex
-}
-
-// FolderCoverPair represents a mapping between a folder and its cover image.
-type FolderCoverPair struct {
-	FolderID  string `bson:"folderID"`
-	ContentID string `bson:"coverID"`
+	files    map[string]*file_model.WeblensFileImpl
+	treeLock sync.RWMutex
 }
 
 // NewFileService creates and initializes a new FileService instance.

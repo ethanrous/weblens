@@ -21,7 +21,6 @@ var _ MappedNullable = &NewUserParams{}
 
 // NewUserParams struct for NewUserParams
 type NewUserParams struct {
-	Admin *bool `json:"admin,omitempty"`
 	AutoActivate *bool `json:"autoActivate,omitempty"`
 	FullName string `json:"fullName"`
 	Password string `json:"password"`
@@ -48,38 +47,6 @@ func NewNewUserParams(fullName string, password string, username string) *NewUse
 func NewNewUserParamsWithDefaults() *NewUserParams {
 	this := NewUserParams{}
 	return &this
-}
-
-// GetAdmin returns the Admin field value if set, zero value otherwise.
-func (o *NewUserParams) GetAdmin() bool {
-	if o == nil || IsNil(o.Admin) {
-		var ret bool
-		return ret
-	}
-	return *o.Admin
-}
-
-// GetAdminOk returns a tuple with the Admin field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *NewUserParams) GetAdminOk() (*bool, bool) {
-	if o == nil || IsNil(o.Admin) {
-		return nil, false
-	}
-	return o.Admin, true
-}
-
-// HasAdmin returns a boolean if a field has been set.
-func (o *NewUserParams) HasAdmin() bool {
-	if o != nil && !IsNil(o.Admin) {
-		return true
-	}
-
-	return false
-}
-
-// SetAdmin gets a reference to the given bool and assigns it to the Admin field.
-func (o *NewUserParams) SetAdmin(v bool) {
-	o.Admin = &v
 }
 
 // GetAutoActivate returns the AutoActivate field value if set, zero value otherwise.
@@ -196,9 +163,6 @@ func (o NewUserParams) MarshalJSON() ([]byte, error) {
 
 func (o NewUserParams) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	if !IsNil(o.Admin) {
-		toSerialize["admin"] = o.Admin
-	}
 	if !IsNil(o.AutoActivate) {
 		toSerialize["autoActivate"] = o.AutoActivate
 	}

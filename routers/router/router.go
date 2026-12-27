@@ -53,8 +53,6 @@ func (r *Router) Mount(prefix string, h ...any) {
 	r.chi.With(r.middlewares...).With(parseMiddlewares(h[:len(h)-1]...)...).Mount(r.prefix+prefix, subRouter)
 }
 
-const requestContextKey = "requestContext"
-
 // Method registers a handler for the specified HTTP method and path with optional middleware.
 func (r *Router) Method(method, path string, h ...any) {
 	r.chi.With(r.middlewares...).With(parseMiddlewares(h[:len(h)-1]...)...).Method(method, r.prefix+path, parseHandlerFunc(h[len(h)-1]))

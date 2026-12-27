@@ -12,7 +12,6 @@ Name | Type | Description | Notes
 **HdirScore** | Pointer to **float32** | Similarity score from HDIR search | [optional] 
 **Height** | Pointer to **int32** |  | [optional] 
 **Hidden** | Pointer to **bool** | If the media is hidden from the timeline TODO - make this per user | [optional] 
-**Imported** | Pointer to **bool** |  | [optional] 
 **LikedBy** | Pointer to **[]string** |  | [optional] 
 **Location** | Pointer to **[]float32** |  | [optional] 
 **MimeType** | Pointer to **string** | Mime-type key of the media | [optional] 
@@ -238,31 +237,6 @@ SetHidden sets Hidden field to given value.
 `func (o *MediaInfo) HasHidden() bool`
 
 HasHidden returns a boolean if a field has been set.
-
-### GetImported
-
-`func (o *MediaInfo) GetImported() bool`
-
-GetImported returns the Imported field if non-nil, zero value otherwise.
-
-### GetImportedOk
-
-`func (o *MediaInfo) GetImportedOk() (*bool, bool)`
-
-GetImportedOk returns a tuple with the Imported field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetImported
-
-`func (o *MediaInfo) SetImported(v bool)`
-
-SetImported sets Imported field to given value.
-
-### HasImported
-
-`func (o *MediaInfo) HasImported() bool`
-
-HasImported returns a boolean if a field has been set.
 
 ### GetLikedBy
 

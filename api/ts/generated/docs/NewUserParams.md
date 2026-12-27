@@ -5,7 +5,6 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**admin** | **boolean** |  | [optional] [default to undefined]
 **autoActivate** | **boolean** |  | [optional] [default to undefined]
 **fullName** | **string** |  | [default to undefined]
 **password** | **string** |  | [default to undefined]
@@ -17,7 +16,6 @@ Name | Type | Description | Notes
 import { NewUserParams } from './api';
 
 const instance: NewUserParams = {
-    admin,
     autoActivate,
     fullName,
     password,

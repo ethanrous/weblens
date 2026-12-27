@@ -26,7 +26,6 @@ type UserInfo struct {
 	HomeID string `json:"homeID"`
 	IsOnline *bool `json:"isOnline,omitempty"`
 	PermissionLevel int32 `json:"permissionLevel"`
-	Token *string `json:"token,omitempty"`
 	TrashID string `json:"trashID"`
 	Username string `json:"username"`
 }
@@ -184,38 +183,6 @@ func (o *UserInfo) SetPermissionLevel(v int32) {
 	o.PermissionLevel = v
 }
 
-// GetToken returns the Token field value if set, zero value otherwise.
-func (o *UserInfo) GetToken() string {
-	if o == nil || IsNil(o.Token) {
-		var ret string
-		return ret
-	}
-	return *o.Token
-}
-
-// GetTokenOk returns a tuple with the Token field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *UserInfo) GetTokenOk() (*string, bool) {
-	if o == nil || IsNil(o.Token) {
-		return nil, false
-	}
-	return o.Token, true
-}
-
-// HasToken returns a boolean if a field has been set.
-func (o *UserInfo) HasToken() bool {
-	if o != nil && !IsNil(o.Token) {
-		return true
-	}
-
-	return false
-}
-
-// SetToken gets a reference to the given string and assigns it to the Token field.
-func (o *UserInfo) SetToken(v string) {
-	o.Token = &v
-}
-
 // GetTrashID returns the TrashID field value
 func (o *UserInfo) GetTrashID() string {
 	if o == nil {
@@ -281,9 +248,6 @@ func (o UserInfo) ToMap() (map[string]interface{}, error) {
 		toSerialize["isOnline"] = o.IsOnline
 	}
 	toSerialize["permissionLevel"] = o.PermissionLevel
-	if !IsNil(o.Token) {
-		toSerialize["token"] = o.Token
-	}
 	toSerialize["trashID"] = o.TrashID
 	toSerialize["username"] = o.Username
 	return toSerialize, nil

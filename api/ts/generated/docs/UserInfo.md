@@ -10,7 +10,6 @@ Name | Type | Description | Notes
 **homeID** | **string** |  | [default to undefined]
 **isOnline** | **boolean** |  | [optional] [default to undefined]
 **permissionLevel** | **number** |  | [default to undefined]
-**token** | **string** |  | [optional] [default to undefined]
 **trashID** | **string** |  | [default to undefined]
 **username** | **string** |  | [default to undefined]
 
@@ -25,7 +24,6 @@ const instance: UserInfo = {
     homeID,
     isOnline,
     permissionLevel,
-    token,
     trashID,
     username,
 };

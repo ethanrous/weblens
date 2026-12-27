@@ -26,7 +26,6 @@ func MediaToMediaInfo(m *media_model.Media) wlstructs.MediaInfo {
 		Hidden:     m.Hidden,
 		Enabled:    m.Enabled,
 		LikedBy:    m.LikedBy,
-		Imported:   m.IsImported(),
 	}
 }
 

@@ -20,7 +20,6 @@ var _ MappedNullable = &UpdateFileParams{}
 // UpdateFileParams struct for UpdateFileParams
 type UpdateFileParams struct {
 	NewName *string `json:"newName,omitempty"`
-	NewParentID *string `json:"newParentID,omitempty"`
 }
 
 // NewUpdateFileParams instantiates a new UpdateFileParams object
@@ -72,38 +71,6 @@ func (o *UpdateFileParams) SetNewName(v string) {
 	o.NewName = &v
 }
 
-// GetNewParentID returns the NewParentID field value if set, zero value otherwise.
-func (o *UpdateFileParams) GetNewParentID() string {
-	if o == nil || IsNil(o.NewParentID) {
-		var ret string
-		return ret
-	}
-	return *o.NewParentID
-}
-
-// GetNewParentIDOk returns a tuple with the NewParentID field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *UpdateFileParams) GetNewParentIDOk() (*string, bool) {
-	if o == nil || IsNil(o.NewParentID) {
-		return nil, false
-	}
-	return o.NewParentID, true
-}
-
-// HasNewParentID returns a boolean if a field has been set.
-func (o *UpdateFileParams) HasNewParentID() bool {
-	if o != nil && !IsNil(o.NewParentID) {
-		return true
-	}
-
-	return false
-}
-
-// SetNewParentID gets a reference to the given string and assigns it to the NewParentID field.
-func (o *UpdateFileParams) SetNewParentID(v string) {
-	o.NewParentID = &v
-}
-
 func (o UpdateFileParams) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -116,9 +83,6 @@ func (o UpdateFileParams) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	if !IsNil(o.NewName) {
 		toSerialize["newName"] = o.NewName
-	}
-	if !IsNil(o.NewParentID) {
-		toSerialize["newParentID"] = o.NewParentID
 	}
 	return toSerialize, nil
 }

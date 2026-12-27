@@ -573,7 +573,6 @@ func (wp *WorkerPool) newTaskPoolInternal() *Pool {
 		id:           tpID.String(),
 		tasks:        map[string]*Task{},
 		workerPool:   wp,
-		createdAt:    time.Now(),
 		erroredTasks: make([]*Task, 0),
 		waiterGate:   make(chan struct{}),
 		log:          wlog.FromContext(wp.ctx).With().Str("task_pool", tpID.String()).Logger(),

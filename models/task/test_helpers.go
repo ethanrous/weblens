@@ -98,7 +98,6 @@ func NewTestWorkerPool(numWorkers int) *WorkerPool {
 // testMetadata is a simple metadata implementation for testing.
 type testMetadata struct {
 	jobName            string
-	data               map[string]any
 	metaStringOverride string
 }
 
@@ -126,7 +125,6 @@ func (m *testMetadata) Verify() error {
 func NewTestMetadata(jobName string) Metadata {
 	return &testMetadata{
 		jobName: jobName,
-		data:    make(map[string]any),
 	}
 }
 

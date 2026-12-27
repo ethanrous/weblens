@@ -24,7 +24,6 @@ type Pool struct {
 	allQueuedFlag  atomic.Bool
 	canceled       atomic.Bool
 	completedTasks atomic.Int64
-	createdAt      time.Time
 	createdBy      *Task
 	erroredTasks   []*Task
 	exitLock       sync.Mutex
@@ -54,9 +53,6 @@ type PoolStatus struct {
 
 	// Percent to completion of all tasks
 	Progress float64
-
-	// How long the pool has been alive
-	Runtime time.Duration
 }
 
 // IsRoot returns true if this task pool has no parent or its parent is global.
@@ -166,7 +162,6 @@ func (tp *Pool) Status() PoolStatus {
 		Failed:   errorCount,
 		Total:    total,
 		Progress: progress,
-		Runtime:  time.Since(tp.createdAt),
 	}
 }
 

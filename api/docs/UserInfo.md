@@ -9,7 +9,6 @@ Name | Type | Description | Notes
 **HomeID** | **string** |  | 
 **IsOnline** | Pointer to **bool** |  | [optional] 
 **PermissionLevel** | **int32** |  | 
-**Token** | Pointer to **string** |  | [optional] 
 **TrashID** | **string** |  | 
 **Username** | **string** |  | 
 
@@ -136,31 +135,6 @@ and a boolean to check if the value has been set.
 
 SetPermissionLevel sets PermissionLevel field to given value.
 
-
-### GetToken
-
-`func (o *UserInfo) GetToken() string`
-
-GetToken returns the Token field if non-nil, zero value otherwise.
-
-### GetTokenOk
-
-`func (o *UserInfo) GetTokenOk() (*string, bool)`
-
-GetTokenOk returns a tuple with the Token field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetToken
-
-`func (o *UserInfo) SetToken(v string)`
-
-SetToken sets Token field to given value.
-
-### HasToken
-
-`func (o *UserInfo) HasToken() bool`
-
-HasToken returns a boolean if a field has been set.
 
 ### GetTrashID
 

@@ -24,7 +24,6 @@ class WeblensMedia implements MediaInfo {
     createDate: number = -1
     pageCount: number = -1
     hidden: boolean = false
-    imported: boolean = false
     likedBy: string[] = []
     hdirScore: number = 0
 

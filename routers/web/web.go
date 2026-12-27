@@ -31,8 +31,8 @@ func cacheMiddleware(addGzip bool, cacheTime int) router.PassthroughHandler {
 }
 
 // NewMemFs creates a new in-memory filesystem for serving UI assets.
-func NewMemFs(ctx context_service.AppContext, cnf config.Provider) *InMemoryFS {
-	memFs := &InMemoryFS{routes: make(map[string]*memFileReal), routesMu: &sync.RWMutex{}, proxyAddress: cnf.ProxyAddress, ctx: ctx}
+func NewMemFs(cnf config.Provider) *InMemoryFS {
+	memFs := &InMemoryFS{routes: make(map[string]*memFileReal), routesMu: &sync.RWMutex{}, proxyAddress: cnf.ProxyAddress}
 	memFs.loadIndex(cnf.UIPath)
 
 	return memFs

@@ -5,7 +5,6 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**children** | **Array&lt;string&gt;** |  | [optional] [default to undefined]
 **newFolderName** | **string** |  | [default to undefined]
 **parentFolderID** | **string** |  | [default to undefined]
 
@@ -15,7 +14,6 @@ Name | Type | Description | Notes
 import { CreateFolderBody } from './api';
 
 const instance: CreateFolderBody = {
-    children,
     newFolderName,
     parentFolderID,
 };

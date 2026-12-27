@@ -16,7 +16,6 @@ export default class User implements UserInfo {
     homeID: string = ''
     homeSize: number = 0
     permissionLevel: number = 0
-    token?: string
     trashID: string = ''
     trashSize: number = 0
     username: string = ''

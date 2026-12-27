@@ -4192,12 +4192,6 @@ const docTemplate = `{
                 "parentFolderID"
             ],
             "properties": {
-                "children": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "newFolderName": {
                     "type": "string"
                 },
@@ -4480,9 +4474,6 @@ const docTemplate = `{
                     "description": "If the media is hidden from the timeline\nTODO - make this per user",
                     "type": "boolean"
                 },
-                "imported": {
-                    "type": "boolean"
-                },
                 "likedBy": {
                     "type": "array",
                     "items": {
@@ -4656,9 +4647,6 @@ const docTemplate = `{
                 "username"
             ],
             "properties": {
-                "admin": {
-                    "type": "boolean"
-                },
                 "autoActivate": {
                     "type": "boolean"
                 },
@@ -4823,9 +4811,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "shareName": {
-                    "type": "string"
-                },
-                "shareType": {
                     "type": "string"
                 },
                 "timelineOnly": {
@@ -5031,9 +5016,6 @@ const docTemplate = `{
             "properties": {
                 "newName": {
                     "type": "string"
-                },
-                "newParentID": {
-                    "type": "string"
                 }
             }
         },
@@ -5062,9 +5044,6 @@ const docTemplate = `{
                 },
                 "permissionLevel": {
                     "type": "integer"
-                },
-                "token": {
-                    "type": "string"
                 },
                 "trashID": {
                     "type": "string"

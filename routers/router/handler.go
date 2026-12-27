@@ -49,7 +49,6 @@ func FromStdHandler(h http.Handler) HandlerFunc {
 	return func(ctx context_service.RequestContext) {
 		r := ctx.Req
 		r = r.WithContext(ctx)
-		// ctx.Req = ctx.Req.WithContext(context.WithValue(ctx.Req.Context(), requestContextKey, ctx))
 		h.ServeHTTP(ctx.W, r)
 	}
 }

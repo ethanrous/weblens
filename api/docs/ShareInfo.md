@@ -14,7 +14,6 @@ Name | Type | Description | Notes
 **Public** | Pointer to **bool** |  | [optional] 
 **ShareID** | Pointer to **string** |  | [optional] 
 **ShareName** | Pointer to **string** |  | [optional] 
-**ShareType** | Pointer to **string** |  | [optional] 
 **TimelineOnly** | Pointer to **bool** |  | [optional] 
 **Updated** | Pointer to **int64** |  | [optional] 
 **Wormhole** | Pointer to **bool** |  | [optional] 
@@ -287,31 +286,6 @@ SetShareName sets ShareName field to given value.
 `func (o *ShareInfo) HasShareName() bool`
 
 HasShareName returns a boolean if a field has been set.
-
-### GetShareType
-
-`func (o *ShareInfo) GetShareType() string`
-
-GetShareType returns the ShareType field if non-nil, zero value otherwise.
-
-### GetShareTypeOk
-
-`func (o *ShareInfo) GetShareTypeOk() (*string, bool)`
-
-GetShareTypeOk returns a tuple with the ShareType field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetShareType
-
-`func (o *ShareInfo) SetShareType(v string)`
-
-SetShareType sets ShareType field to given value.
-
-### HasShareType
-
-`func (o *ShareInfo) HasShareType() bool`
-
-HasShareType returns a boolean if a field has been set.
 
 ### GetTimelineOnly
 

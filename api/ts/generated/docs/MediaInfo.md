@@ -13,7 +13,6 @@ Name | Type | Description | Notes
 **hdirScore** | **number** | Similarity score from HDIR search | [optional] [default to undefined]
 **height** | **number** |  | [optional] [default to undefined]
 **hidden** | **boolean** | If the media is hidden from the timeline TODO - make this per user | [optional] [default to undefined]
-**imported** | **boolean** |  | [optional] [default to undefined]
 **likedBy** | **Array&lt;string&gt;** |  | [optional] [default to undefined]
 **location** | **Array&lt;number&gt;** |  | [optional] [default to undefined]
 **mimeType** | **string** | Mime-type key of the media | [optional] [default to undefined]
@@ -35,7 +34,6 @@ const instance: MediaInfo = {
     hdirScore,
     height,
     hidden,
-    imported,
     likedBy,
     location,
     mimeType,

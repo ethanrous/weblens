@@ -9,8 +9,8 @@ import (
 func RegisterJobs(workerPool *task.WorkerPool) {
 	workerPool.RegisterJob(job_model.ScanDirectoryTask, IndexDirectory, task.Options{Priority: task.PriorityMedium})
 	workerPool.RegisterJob(job_model.IndexFileTask, IndexFile, task.Options{Priority: task.PriorityHigh})
-	workerPool.RegisterJob(job_model.UploadFilesTask, HandleFileUploads, task.Options{Persistent: true, Unique: true, Priority: task.PriorityXHigh})
-	workerPool.RegisterJob(job_model.CreateZipTask, CreateZip, task.Options{Persistent: true, Unique: false, Priority: task.PriorityXHigh})
+	workerPool.RegisterJob(job_model.UploadFilesTask, HandleFileUploads, task.Options{Unique: true, Priority: task.PriorityXHigh})
+	workerPool.RegisterJob(job_model.CreateZipTask, CreateZip, task.Options{Unique: false, Priority: task.PriorityXHigh})
 	workerPool.RegisterJob(job_model.BackupTask, DoBackup)
 	workerPool.RegisterJob(job_model.CopyFileFromCoreTask, CopyFileFromCore)
 	workerPool.RegisterJob(job_model.RestoreCoreTask, RestoreCore)

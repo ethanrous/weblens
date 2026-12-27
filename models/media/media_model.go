@@ -46,9 +46,6 @@ const MediaCollectionKey = "media"
 // ErrMediaNotFound is returned when a requested media item does not exist.
 var ErrMediaNotFound = wlerrors.New("media not found")
 
-// ErrMediaAlreadyExists is returned when attempting to create a media that already exists.
-var ErrMediaAlreadyExists = wlerrors.New("media already exists")
-
 // ErrNotDisplayable is returned when media cannot be displayed.
 var ErrNotDisplayable = wlerrors.New("media is not displayable")
 
@@ -100,10 +97,6 @@ type Media struct {
 	// If the media disabled. This can happen when the backing file(s) are deleted,
 	// but the media stays behind because it can be re-used if needed.
 	Enabled bool `bson:"enabled"`
-
-	// If the media is imported into the databse yet. If not, we shouldn't ask about
-	// things like cache, dimensions, etc., as it might not have them.
-	imported bool
 }
 
 // SaveMedia upserts a media item by content ID. A saved media keeps its likes, its hidden flag, and the file IDs of other files with the same content.
@@ -402,15 +395,6 @@ func (m *Media) AddFile(f *file_model.WeblensFileImpl) {
 	m.FileIDs = slices_mod.AddToSet(m.FileIDs, f.ID())
 }
 
-// IsImported returns true if the media has been imported.
-func (m *Media) IsImported() bool {
-	if m == nil {
-		return false
-	}
-
-	return m.imported
-}
-
 // IsSufficentlyProcessed returns true if the media has been sufficiently processed; requireEmbed gates on hasImageEmbedding.
 func (m *Media) IsSufficentlyProcessed(requireEmbed bool, hasImageEmbedding bool) bool {
 	m.updateMu.RLock()
@@ -432,9 +416,6 @@ func (m *Media) IsSufficentlyProcessed(requireEmbed bool, hasImageEmbedding bool
 	return true
 }
 
-// ThumbnailHeight is the standard height for thumbnail images.
-const ThumbnailHeight float32 = 500
-
 // ContentID is a unique identifier for media content.
 type ContentID = string
 
@@ -443,7 +424,6 @@ type Quality string
 
 // Media quality constants.
 const (
-	None    Quality = ""
 	LowRes  Quality = "thumbnail"
 	HighRes Quality = "fullres"
 )

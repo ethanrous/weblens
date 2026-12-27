@@ -29,7 +29,6 @@ type ShareInfo struct {
 	Public *bool `json:"public,omitempty"`
 	ShareID *string `json:"shareID,omitempty"`
 	ShareName *string `json:"shareName,omitempty"`
-	ShareType *string `json:"shareType,omitempty"`
 	TimelineOnly *bool `json:"timelineOnly,omitempty"`
 	Updated *int64 `json:"updated,omitempty"`
 	Wormhole *bool `json:"wormhole,omitempty"`
@@ -372,38 +371,6 @@ func (o *ShareInfo) SetShareName(v string) {
 	o.ShareName = &v
 }
 
-// GetShareType returns the ShareType field value if set, zero value otherwise.
-func (o *ShareInfo) GetShareType() string {
-	if o == nil || IsNil(o.ShareType) {
-		var ret string
-		return ret
-	}
-	return *o.ShareType
-}
-
-// GetShareTypeOk returns a tuple with the ShareType field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *ShareInfo) GetShareTypeOk() (*string, bool) {
-	if o == nil || IsNil(o.ShareType) {
-		return nil, false
-	}
-	return o.ShareType, true
-}
-
-// HasShareType returns a boolean if a field has been set.
-func (o *ShareInfo) HasShareType() bool {
-	if o != nil && !IsNil(o.ShareType) {
-		return true
-	}
-
-	return false
-}
-
-// SetShareType gets a reference to the given string and assigns it to the ShareType field.
-func (o *ShareInfo) SetShareType(v string) {
-	o.ShareType = &v
-}
-
 // GetTimelineOnly returns the TimelineOnly field value if set, zero value otherwise.
 func (o *ShareInfo) GetTimelineOnly() bool {
 	if o == nil || IsNil(o.TimelineOnly) {
@@ -539,9 +506,6 @@ func (o ShareInfo) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.ShareName) {
 		toSerialize["shareName"] = o.ShareName
-	}
-	if !IsNil(o.ShareType) {
-		toSerialize["shareType"] = o.ShareType
 	}
 	if !IsNil(o.TimelineOnly) {
 		toSerialize["timelineOnly"] = o.TimelineOnly

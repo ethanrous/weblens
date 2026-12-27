@@ -22,8 +22,6 @@ type InMemoryFS struct {
 	routesMu *sync.RWMutex
 
 	proxyAddress string
-	uiPath       string
-	ctx          ctxservice.AppContext
 }
 
 // Open opens the named file from the in-memory filesystem, implementing the http.FileSystem interface.
@@ -142,8 +140,6 @@ func (fs *InMemoryFS) loadIndex(uiDir string) string {
 	if !fs.index.exists {
 		panic(wlerrors.Errorf("Could not find index file at %s", indexPath))
 	}
-
-	fs.uiPath = uiDir
 
 	return indexPath
 }

@@ -40,8 +40,6 @@ type MediaInfo struct {
 
 	// Similarity score from HDIR search
 	HDIRScore float64 `json:"hdirScore,omitempty"`
-
-	Imported bool `json:"imported"`
 } //	@Name	MediaInfo
 
 // MediaTypeInfo represents information about a specific media type.

@@ -62,10 +62,6 @@ definitions:
     type: object
   CreateFolderBody:
     properties:
-      children:
-        items:
-          type: string
-        type: array
       newFolderName:
         type: string
       parentFolderID:
@@ -264,8 +260,6 @@ definitions:
           If the media is hidden from the timeline
           TODO - make this per user
         type: boolean
-      imported:
-        type: boolean
       likedBy:
         items:
           type: string
@@ -377,8 +371,6 @@ definitions:
     type: object
   NewUserParams:
     properties:
-      admin:
-        type: boolean
       autoActivate:
         type: boolean
       fullName:
@@ -491,8 +483,6 @@ definitions:
       shareID:
         type: string
       shareName:
-        type: string
-      shareType:
         type: string
       timelineOnly:
         type: boolean
@@ -644,8 +634,6 @@ definitions:
     properties:
       newName:
         type: string
-      newParentID:
-        type: string
     type: object
   UserInfo:
     properties:
@@ -659,8 +647,6 @@ definitions:
         type: boolean
       permissionLevel:
         type: integer
-      token:
-        type: string
       trashID:
         type: string
       username:
