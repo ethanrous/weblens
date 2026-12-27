@@ -13,4 +13,4 @@ The file history: one `FileAction` for each change of a file. `services/journal`
 - `IncludeChildren` and a `Depth` of 1 mean direct children, not the whole tree below a folder.
 - `NewRestoreAction` gives the file a new ID. Call it before the file is added to the file service.
 - An upload saves its create action when it ends. Actions that were recorded before have no content ID, `FillContent` adds it.
-- `GetFileState` computes from all actions which files exist now. Backups use it.
+- `GetFileState` computes which files exist now, from all actions on these files. Backups use it. Do not collect all actions of a core first, that takes about 1 KB of memory for each.

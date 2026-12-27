@@ -2,6 +2,7 @@ package e2e_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"io/fs"
 	"net/http"
@@ -450,8 +451,13 @@ func TestBackupFilesInDirectories(t *testing.T) {
 		}
 	}
 
-	// A folder that is lost on the backup server is restored by the next backup
+	// A backup looks only at files that changed, so a file that is lost on the backup server stays lost until the first backup after a start
 	require.NoError(t, os.RemoveAll(backupFolder.ToAbsolute()))
+	launchBackupAndWait(t, backupSetup)
+	assert.NoFileExists(t, backupFolder.Child("test-file", false).ToAbsolute())
+
+	backupSetup, err = startTestServer(t.Context(), t.Name(), backupSetup.cnf)
+	require.NoError(t, err)
 	launchBackupAndWait(t, backupSetup)
 
 	// Verify that the file was copied to the backup server
@@ -686,12 +692,193 @@ func TestBackupFilesDeleted(t *testing.T) {
 	assert.Error(t, backupTask.ReadError())
 	assert.FileExists(t, outsideFile)
 
+	// It is not forgotten when nothing else changes
+	assert.Error(t, launchBackup(t, backupSetup).ReadError())
+
 	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "renamed-file").AsFile())
 	assert.ErrorIs(t, err, file.ErrFileNotFound)
 	assert.False(t, renamedFile.Exists())
 
 	_, err = backupSetup.ctx.FileService.GetFileByFilepath(backupSetup.ctx, file.BackupRootPath.Children(coreSetup.ctx.GetTowerID(), "admin", "new-file").AsFile())
 	assert.NoError(t, err)
+}
+
+// getFileStates returns the content on disk, the ID and the content ID of everything below a folder, by its path in the folder.
+func getFileStates(t *testing.T, folder *file.WeblensFileImpl) map[string][3]string {
+	t.Helper()
+
+	states := map[string][3]string{}
+	root := filepath.Clean(folder.GetPortablePath().ToAbsolute())
+
+	require.NoError(t, filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		content := []byte("a folder")
+		if err == nil && !entry.IsDir() {
+			content, err = os.ReadFile(path)
+		}
+
+		states[strings.TrimPrefix(path, root)] = [3]string{string(content)}
+
+		return err
+	}))
+
+	require.NoError(t, folder.RecursiveMap(func(f *file.WeblensFileImpl) error {
+		path := strings.TrimPrefix(filepath.Clean(f.GetPortablePath().ToAbsolute()), root)
+		states[path] = [3]string{states[path][0], f.ID(), f.GetContentID()}
+
+		return nil
+	}))
+
+	// The folder itself has another ID on each server
+	delete(states, "")
+
+	return states
+}
+
+func TestBackupChangedFiles(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+	ctx, files, coreID := coreSetup.ctx, coreSetup.ctx.FileService, coreSetup.ctx.LocalTowerID
+
+	home, err := files.GetFileByFilepath(ctx, file.UsersRootPath.Child("admin", true))
+	require.NoError(t, err)
+
+	backupFolder, err := backupSetup.ctx.FileService.GetFileByID(backupSetup.ctx, coreID)
+	require.NoError(t, err)
+
+	// All files have the same size
+	create := func(parent *file.WeblensFileImpl, name string) *file.WeblensFileImpl {
+		f, err := files.CreateFile(ctx, parent, name, []byte(primitive.NewObjectID().Hex()))
+		require.NoError(t, err)
+
+		return f
+	}
+
+	createFolder := func(name string) *file.WeblensFileImpl {
+		folder, err := files.CreateFolder(ctx, home, name)
+		require.NoError(t, err)
+
+		return folder
+	}
+
+	rename := func(f *file.WeblensFileImpl, name string) { require.NoError(t, files.RenameFile(ctx, f, name)) }
+
+	// After a backup of the changes, a backup that looks at all files has nothing to do
+	backupAndCompare := func() map[string][3]string {
+		t.Helper()
+		launchBackupAndWait(t, backupSetup)
+
+		states := getFileStates(t, backupFolder)
+
+		require.NoError(t, tower.SetBackupPosition(backupSetup.ctx, coreID, ""))
+		assert.Empty(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks())
+		require.Equal(t, getFileStates(t, backupFolder), states)
+
+		return states
+	}
+
+	backupAndCompareWithCore := func() {
+		t.Helper()
+		require.Equal(t, getFileStates(t, home.GetParent()), backupAndCompare())
+	}
+
+	one, two, moved, deleted, changed := create(home, "one"), create(home, "two"), create(home, "moved"), create(home, "deleted"), create(home, "changed")
+	folder, deletedFolder, target := createFolder("folder"), createFolder("deleted-folder"), createFolder("target")
+	create(folder, "in-folder")
+	create(deletedFolder, "in-deleted-folder")
+	backupAndCompareWithCore()
+
+	beforeDelete := time.Now()
+
+	// Two files swap their names
+	rename(one, "swap")
+	rename(two, "one")
+	rename(one, "two")
+
+	// New files take the paths of a deleted file and of a folder that moves
+	rename(moved, "moved-once")
+	require.NoError(t, files.DeleteFiles(ctx, deleted, deletedFolder))
+	create(home, "deleted")
+	require.NoError(t, files.MoveFiles(ctx, []*file.WeblensFileImpl{folder}, target))
+	create(createFolder("folder"), "in-new-folder")
+
+	_, err = changed.Write([]byte(primitive.NewObjectID().Hex()))
+	require.NoError(t, err)
+	changed.SetContentID("")
+	_, err = file.GenerateContentID(ctx, changed)
+	require.NoError(t, err)
+
+	action := history.NewCreateAction(ctx, changed)
+	require.NoError(t, history.SaveAction(ctx, &action))
+	backupAndCompareWithCore()
+
+	// A new file takes a path that is free since the last backup, and the deleted folder comes back
+	create(home, "moved")
+	require.NoError(t, files.RestoreFiles(ctx, []string{deletedFolder.ID()}, home, beforeDelete))
+	backupAndCompareWithCore()
+
+	// The next change of the moved file leaves the new file at its old path alone
+	rename(moved, "moved-twice")
+	require.NoError(t, files.DeleteFiles(ctx, folder))
+	backupAndCompareWithCore()
+
+	// A backup that stops before its files are done is repeated
+	servers, err := db.GetCollection[bson.M](backupSetup.ctx, db.BackupCollectionKey(tower.TowerCollectionKey))
+	require.NoError(t, err)
+	_, err = servers.InsertOne(ctx, bson.M{"towerID": coreID, "id": "unreadable", "row": "not a server"})
+	require.NoError(t, err)
+	create(home, "created")
+	require.Error(t, launchBackup(t, backupSetup).ReadError())
+
+	_, err = servers.DeleteOne(ctx, bson.M{"id": "unreadable"})
+	require.NoError(t, err)
+	backupAndCompareWithCore()
+
+	// Also if it stops as soon as it has the documents
+	create(home, "created-too")
+
+	_, err = tower_service.BackUpDocuments(backupSetup.ctx, coreID)
+	require.NoError(t, err)
+	backupAndCompareWithCore()
+
+	// The core loses the content of a new file, which is at the path of a deleted one. The next backup copies it when it is back, or frees its path when it is deleted.
+	for i, old := range []*file.WeblensFileImpl{one, two} {
+		require.NoError(t, files.DeleteFiles(ctx, old))
+		lost := create(home, old.Name())
+		lostPath := lost.GetPortablePath().ToAbsolute()
+		require.NoError(t, os.Rename(lostPath, lostPath+"-elsewhere"))
+		launchBackupAndWait(t, backupSetup)
+		require.NoError(t, os.Rename(lostPath+"-elsewhere", lostPath))
+
+		if i == 1 {
+			require.NoError(t, files.DeleteFiles(ctx, lost))
+		}
+
+		backupAndCompareWithCore()
+	}
+
+	// The history can have gaps: a folder moves without the file in it, and a new file is at the path of another one
+	leftBehind := create(target, "left-behind")
+
+	backupAndCompareWithCore()
+
+	move := history.NewMoveAction(ctx, target.GetPortablePath(), home.GetPortablePath().Child("new-target", true), target)
+	require.NoError(t, history.SaveAction(ctx, &move))
+	assert.Equal(t, target.ID(), backupAndCompare()["/admin/new-target"][1])
+
+	leftBehind.SetID("new-id")
+
+	action = history.NewCreateAction(ctx, leftBehind)
+	require.NoError(t, history.SaveAction(ctx, &action))
+	assert.Equal(t, "new-id", backupAndCompare()["/admin/target/left-behind"][1])
+
+	// A disk that ignores the case of names has one place for both files. The one that stays keeps it.
+	for _, newAction := range []func(context.Context, *file.WeblensFileImpl) history.FileAction{history.NewCreateAction, history.NewDeleteAction} {
+		action = newAction(ctx, leftBehind)
+		action.FileID, action.Filepath = "similar", target.GetPortablePath().Child("LEFT-BEHIND", false)
+		require.NoError(t, history.SaveAction(ctx, &action))
+		launchBackupAndWait(t, backupSetup)
+	}
+
+	assert.NotEmpty(t, backupAndCompare()["/admin/target/left-behind"][0])
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {

@@ -107,23 +107,24 @@ func GetBackupDocuments(ctx context.Context, collection string, ids []string) (j
 	return nil, wlerrors.Statusf(http.StatusBadRequest, "the core cannot back up %s", collection)
 }
 
-// BackUpDocuments copies the documents of a core that changed since the last backup to this server.
-func BackUpDocuments(ctx context.Context, coreID string) error {
+// BackUpDocuments copies the documents of a core that changed since the last backup to this server, and returns what changed.
+// The next call returns the same changes again, until the caller saves their position.
+func BackUpDocuments(ctx context.Context, coreID string) (changes wlstructs.BackupChanges, err error) {
 	core, err := tower_model.GetTowerByID(ctx, coreID)
 	if err != nil {
-		return err
+		return changes, err
 	}
 
 	client, err := getAPIClient(ctx, core, clientOpts{})
 	if err != nil {
-		return err
+		return changes, err
 	}
 
 	_, resp, err := client.TowersAPI.GetBackupChanges(ctx).Position(core.BackupPosition).Collections(backupCollectionNames()).Execute()
 
-	changes, err := readResponse[wlstructs.BackupChanges](ctx, resp, err)
+	changes, err = readResponse[wlstructs.BackupChanges](ctx, resp, err)
 	if err != nil {
-		return err
+		return changes, err
 	}
 
 	for _, c := range backupCollections {
@@ -133,7 +134,7 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 		if changes.IsFull {
 			stored, err := db.GetBackupIDs(ctx, c.name, coreID)
 			if err != nil {
-				return err
+				return changes, err
 			}
 
 			ids = set.New(append(ids, stored...)...).ToSlice()
@@ -144,15 +145,15 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 
 			documents, err := readResponse[json.RawMessage](ctx, resp, err)
 			if err != nil {
-				return err
+				return changes, err
 			}
 
 			err = c.save(ctx, coreID, chunk, documents)
 			if err != nil {
-				return err
+				return changes, err
 			}
 		}
 	}
 
-	return tower_model.SetBackupPosition(ctx, coreID, changes.Position)
+	return changes, nil
 }

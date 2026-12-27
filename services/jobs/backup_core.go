@@ -13,10 +13,12 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlstructs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
@@ -158,14 +160,14 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
-	err = tower_service.BackUpDocuments(tsk.Ctx, meta.Core.TowerID)
+	changes, err := tower_service.BackUpDocuments(tsk.Ctx, meta.Core.TowerID)
 	if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
-	err = backUpFiles(ctx, tsk, meta.Core)
+	err = backUpFiles(ctx, tsk, meta.Core, changes)
 	if err != nil {
 		tsk.Fail(err)
 
@@ -176,13 +178,13 @@ func DoBackup(tsk *task.Task) {
 }
 
 // backUpFiles brings the files on disk in line with the stored history of the core, and reports the finished backup.
-func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance) error {
+func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, changes wlstructs.BackupChanges) error {
 	remoteDataDir, err := ctx.FileService.InitBackupDirectory(tsk.Ctx, core)
 	if err != nil {
 		return err
 	}
 
-	err = syncFiles(ctx, tsk, core, remoteDataDir)
+	err = syncFiles(ctx, tsk, core, remoteDataDir, changes)
 	if err != nil {
 		return err
 	}
@@ -219,8 +221,8 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 }
 
 // syncFiles brings the backup on disk in line with the history of the core.
-func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, coreFolder *file_model.WeblensFileImpl) error {
-	files, past, errs, err := file_service.GetCoreFiles(ctx, core)
+func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, coreFolder *file_model.WeblensFileImpl, changes wlstructs.BackupChanges) error {
+	files, past, changed, errs, err := file_service.GetCoreFiles(ctx, core, coreFolder, changes)
 	if err != nil {
 		return err
 	}
@@ -232,21 +234,29 @@ func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 		}
 	}
 
-	missing := map[string][]history_model.FileState{}
+	toCopy := map[string][]history_model.FileState{}
 	complete := make([]history_model.FileState, 0, len(files))
 
 	for _, f := range files {
+		if !f.Path.IsDir() && f.ContentID == "" && f.Size != 0 {
+			tsk.Log().Warn().Msgf("File [%s] is not backed up, the core has no content ID for it", f.Path)
+
+			continue
+		}
+
 		placed, err := file_service.PlaceBackup(ctx, f)
 		if err != nil {
 			errs = append(errs, err)
 		} else if placed {
 			complete = append(complete, f)
 		} else {
-			missing[f.ContentID] = append(missing[f.ContentID], f)
+			toCopy[f.ContentID] = append(toCopy[f.ContentID], f)
 		}
 	}
 
-	copyTasks, err := copyFiles(ctx, tsk, core, missing)
+	onlyCopiesLeft := len(errs) == 0
+
+	copyTasks, err := copyFiles(ctx, tsk, core, toCopy)
 	if err != nil {
 		return err
 	}
@@ -270,9 +280,17 @@ func syncFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.
 		return isLost
 	})
 
-	err = file_service.RefreshBackupTree(ctx, coreFolder, complete)
+	err = file_service.RefreshBackupTree(ctx, coreFolder, changed, complete)
 	if err != nil {
 		errs = append(errs, err)
+	} else if onlyCopiesLeft {
+		file_service.SetMissingFiles(ctx, core, slices.DeleteFunc(files, set.New(complete...).Has))
+	}
+
+	// The next backup gets the same changes again if this one stops before here
+	err = tower_model.SetBackupPosition(tsk.Ctx, core.TowerID, changes.Position)
+	if err != nil {
+		return err
 	}
 
 	if len(errs) == 0 {

@@ -35,8 +35,17 @@ var IndexModels = []mongo.IndexModel{
 	},
 }
 
+// BackupIndexModels defines MongoDB indexes for the history of the cores that this server backs up.
+var BackupIndexModels = []mongo.IndexModel{
+	{
+		Keys:    bson.D{{Key: "towerID", Value: 1}, {Key: "row.fileID", Value: 1}},
+		Options: options.Index().SetName(fileIDIndexKey),
+	},
+}
+
 func init() {
 	db.RegisterIndexes(FileHistoryCollectionKey, IndexModels)
+	db.RegisterIndexes(db.BackupCollectionKey(FileHistoryCollectionKey), BackupIndexModels)
 }
 
 // FileHistoryCollectionKey is the MongoDB collection name for storing file history.

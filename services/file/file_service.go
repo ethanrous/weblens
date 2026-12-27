@@ -40,6 +40,9 @@ type ServiceImpl struct {
 	contentIDLock  sync.RWMutex
 	files          map[string]*file_model.WeblensFileImpl
 	treeLock       sync.RWMutex
+
+	// The files that the last backup of a core could not copy, by core ID. The next backup of a core without an entry looks at all files.
+	missingFiles sync.Map
 }
 
 // FolderCoverPair represents a mapping between a folder and its cover image.

@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -248,7 +249,7 @@ func TestGetFileState(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			files, past := history.GetFileState(tt.actions)
+			files, past := history.GetFileState(slices.Values(tt.actions), func(wlfs.Filepath) bool { return true })
 
 			filePaths := []string{}
 			for _, f := range files {

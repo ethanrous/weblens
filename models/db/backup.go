@@ -35,21 +35,39 @@ func BackupCollectionKey(collection string) string {
 	return "backup." + collection
 }
 
-// find returns the documents that match the filter, with the fields that the options select for T.
-func find[T any](ctx context.Context, collection string, filter bson.M, opts *options.FindOptions) (results []T, err error) {
+// forEach calls do with each document that matches the filter, with the fields that the options select for T.
+func forEach[T any](ctx context.Context, collection string, filter bson.M, opts *options.FindOptions, do func(T)) error {
 	col, err := GetCollection[T](ctx, collection)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	cursor, err := col.Find(ctx, filter, opts)
 	if err != nil {
-		return nil, WrapError(err, "failed to find documents of collection [%s]", collection)
+		return WrapError(err, "failed to find documents of collection [%s]", collection)
 	}
 
-	err = cursor.All(ctx, &results)
+	defer cursor.Close(ctx) //nolint:errcheck
 
-	return results, WrapError(err, "failed to read documents of collection [%s]", collection)
+	for cursor.Next(ctx) {
+		var document T
+
+		err = cursor.Decode(&document)
+		if err != nil {
+			return WrapError(err, "failed to decode a document of collection [%s]", collection)
+		}
+
+		do(document)
+	}
+
+	return WrapError(cursor.Err(), "failed to read documents of collection [%s]", collection)
+}
+
+func find[T any](ctx context.Context, collection string, filter bson.M, opts *options.FindOptions) ([]T, error) {
+	results := []T{}
+	err := forEach(ctx, collection, filter, opts, func(document T) { results = append(results, document) })
+
+	return results, err
 }
 
 // SaveBackup saves the rows of a core and deletes those IDs that have no row.
@@ -77,7 +95,24 @@ func SaveBackup[T any](ctx context.Context, collection, towerID string, ids []st
 
 // GetBackup returns the documents that this server has of a core. Those with an ObjectID come in the order in which they were made.
 func GetBackup[T any](ctx context.Context, collection, towerID string) ([]*T, error) {
-	rows, err := find[BackupRow[*T]](ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID}, options.Find().SetSort(bson.M{"id": 1}))
+	documents := []*T{}
+	err := ForEachBackup(ctx, collection, towerID, func(document *T) { documents = append(documents, document) })
+
+	return documents, err
+}
+
+// ForEachBackup calls do with each document that GetBackup returns, and keeps none of them in memory.
+func ForEachBackup[T any](ctx context.Context, collection, towerID string, do func(*T)) error {
+	return forEach(ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID}, options.Find().SetSort(bson.M{"id": 1}), func(r BackupRow[*T]) { do(r.Row) })
+}
+
+// GetBackupWhere returns the documents that this server has of a core and that have one of the given values in a field, in any order.
+func GetBackupWhere[T any](ctx context.Context, collection, towerID, field string, values []string) ([]*T, error) {
+	if len(values) == 0 {
+		return []*T{}, nil
+	}
+
+	rows, err := find[BackupRow[*T]](ctx, BackupCollectionKey(collection), bson.M{"towerID": towerID, field: bson.M{"$in": values}}, options.Find())
 
 	return wlslices.Map(rows, func(r BackupRow[*T]) *T { return r.Row }), err
 }

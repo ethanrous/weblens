@@ -150,5 +150,7 @@ func TestBackUpDocuments_UnreachableCore(t *testing.T) {
 	appCtx.DB = dbCtx.Value(db.DatabaseContextKey).(*mongo.Database)
 
 	require.NoError(t, tower_model.SaveTower(appCtx, &tower_model.Instance{TowerID: "core", Name: "core", Role: tower_model.RoleCore, Address: "http://127.0.0.1:1"}))
-	require.ErrorIs(t, tower.BackUpDocuments(appCtx, "core"), syscall.ECONNREFUSED)
+
+	_, err := tower.BackUpDocuments(appCtx, "core")
+	require.ErrorIs(t, err, syscall.ECONNREFUSED)
 }

@@ -1,12 +1,17 @@
 package history
 
 import (
+	"bytes"
+	"context"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlslices"
 )
 
 // FileState is a file or folder that exists according to the file history.
@@ -24,14 +29,33 @@ type PastPath struct {
 	ContentIDs []string
 }
 
+// GetBackupActions returns all actions of a core on the given files, and on the files that the given actions belong to.
+func GetBackupActions(ctx context.Context, coreID string, fileIDs, actionIDs []string) ([]*FileAction, error) {
+	changed, err := db.GetBackupWhere[FileAction](ctx, FileHistoryCollectionKey, coreID, "id", actionIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	fileIDs = append(fileIDs, wlslices.Map(changed, func(a *FileAction) string { return a.FileID })...)
+	actions, err := db.GetBackupWhere[FileAction](ctx, FileHistoryCollectionKey, coreID, "row.fileID", fileIDs)
+
+	// To sort them, MongoDB would read all actions of the core in the order of their IDs
+	slices.SortFunc(actions, func(a, b *FileAction) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+
+	return actions, err
+}
+
 // GetFileState returns the files and folders that exist after the given actions, parents first, and the paths that are no longer in use, children first.
+// The actions come in the order in which they were made, and only the latest one of each file stays in memory. There can be many past paths, so only those that keepPath returns true for are returned.
 // Of several files that claim the same path, or a path inside of each other, only the newest one exists.
-func GetFileState(actions []*FileAction) ([]FileState, []PastPath) {
+func GetFileState(actions iter.Seq[*FileAction], keepPath func(wlfs.Filepath) bool) ([]FileState, []PastPath) {
 	latest := map[string]*FileAction{}
 	contentIDs := map[string]string{}
 	deleted := set.New[string]()
+	// The IDs of the files that had a path
+	owners := map[wlfs.Filepath][]string{}
 
-	for _, a := range actions {
+	for a := range actions {
 		if a.ContentID != "" {
 			contentIDs[a.FileID] = a.ContentID
 		}
@@ -40,10 +64,18 @@ func GetFileState(actions []*FileAction) ([]FileState, []PastPath) {
 
 		if a.ActionType == FileDelete {
 			deleted.Add(a.FileID)
+			delete(latest, a.FileID)
 		} else if last == nil || a.Timestamp.After(last.Timestamp) ||
 			// Actions of one event have the same time, and each one starts where the one before it ends
 			a.Timestamp.Equal(last.Timestamp) && a.GetOriginPath() == last.GetDestinationPath() {
 			latest[a.FileID] = a
+		}
+
+		for _, path := range []wlfs.Filepath{a.GetOriginPath().AsFile(), a.GetDestinationPath().AsFile()} {
+			fileIDs, isKept := owners[path]
+			if isKept || keepPath(path) {
+				owners[path] = wlslices.AddToSet(fileIDs, a.FileID)
+			}
 		}
 	}
 
@@ -76,20 +108,9 @@ func GetFileState(actions []*FileAction) ([]FileState, []PastPath) {
 
 	past := map[wlfs.Filepath]PastPath{}
 
-	for _, a := range actions {
-		for _, path := range []wlfs.Filepath{a.GetOriginPath(), a.GetDestinationPath()} {
-			if _, used := files[path.AsFile()]; used {
-				continue
-			}
-
-			p := past[path.AsFile()]
-			p.Path = path
-
-			if contentID := contentIDs[a.FileID]; contentID != "" && !slices.Contains(p.ContentIDs, contentID) {
-				p.ContentIDs = append(p.ContentIDs, contentID)
-			}
-
-			past[path.AsFile()] = p
+	for path, fileIDs := range owners {
+		if _, used := files[path]; !used {
+			past[path] = PastPath{Path: path, ContentIDs: wlslices.Map(fileIDs, func(fileID string) string { return contentIDs[fileID] })}
 		}
 	}
 
