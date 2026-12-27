@@ -14,10 +14,4 @@ while IFS=$'\t' read -r mongo_stack compose_file; do
     cleanup_mongo --stack-name "$mongo_stack"
 done < <(docker compose ls --all --format json | jq -r '.[] | (.Name | capture("^weblens-(?<stack>.+)-mongo$").stack) + "\t" + .ConfigFiles')
 
-if is_embed_running; then
-    stop_embed
-elif is_embed_running --containerized false; then
-    stop_embed
-else
-    echo "Embed service is not running."
-fi
+stop_embed

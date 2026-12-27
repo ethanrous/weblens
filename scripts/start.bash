@@ -118,6 +118,7 @@ fi
 
 export WEBLENS_DEBUG_BIN="$WEBLENS_ROOT/_build/bin/weblens_debug-$namespace"
 export WEBLENS_PORT="${weblens_port:-$default_port}"
+export WEBLENS_EMBED_URI="http://127.0.0.1:5500"
 export WEBLENS_DATA_PATH="$WEBLENS_ROOT/_build/fs/$stack_name/data"
 export WEBLENS_CACHE_PATH="$WEBLENS_ROOT/_build/fs/$stack_name/cache"
 export WEBLENS_UI_PATH=./weblens-vue/weblens-nuxt/.output/public
@@ -143,14 +144,13 @@ fi
 WEBLENS_MONGODB_URI="mongodb://127.0.0.1:$(get_mongo_port "$stack_name")/?directConnection=true"
 export WEBLENS_MONGODB_URI
 
-if [[ "$use_embed" == true ]]; then
-    export WEBLENS_EMBED_URI="http://127.0.0.1:5500"
-
-    if is_embed_running --containerized false; then
-        echo "Embed service is already running."
-    else
-        show_as_subtask "Launching embed service" --color orange -- launch_embed --containerized false
-    fi
+if [[ "$use_embed" == false ]]; then
+    # Nothing listens there, so the server treats the sidecar as unavailable
+    WEBLENS_EMBED_URI="http://127.0.0.1:1"
+elif is_embed_running; then
+    echo "Embed service is already running."
+else
+    show_as_subtask "Launching embed service" --color orange -- launch_embed
 fi
 
 web_port=$WEBLENS_PORT

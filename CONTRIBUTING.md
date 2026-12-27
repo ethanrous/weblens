@@ -22,7 +22,7 @@ just dev
 
 The first run downloads the image processing library and the MongoDB image, installs the dependencies and builds the web app, this can take a couple of minutes. MongoDB runs in a container, everything else runs on your machine. The web app is on `http://core.localhost:3000`, and the API on port 8080. Both follow your changes to the code.
 
-The first run also downloads the model for semantic search, about 2 GB. Everything else works without it, and `_build/logs/embed.log` shows when it is ready. With `--no-embed`, the server runs without it.
+The first run also downloads the model for semantic search, about 2 GB. Everything else works without it, and `_build/logs/embed.log` shows when it is ready. Turn semantic search on with "Enable Embedding" in Settings > Developer. With `--no-embed`, the server runs without it.
 
 Run `just` to list all commands, and `just dev --help` for the options of the server.
 
