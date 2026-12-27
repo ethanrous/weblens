@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -19,7 +18,6 @@ import (
 	"github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mongodb.org/mongo-driver/mongo"
 )
 
 func TestInitialize_Validation(t *testing.T) {
@@ -122,10 +120,7 @@ func TestDownloadContentFromCore(t *testing.T) {
 }
 
 func TestBackUpDocuments_UnreachableCore(t *testing.T) {
-	dbCtx := db.SetupTestDB(t, tower_model.TowerCollectionKey)
-	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(dbCtx, wlog.NewZeroLogger()))
-	appCtx.DB = dbCtx.Value(db.DatabaseContextKey).(*mongo.Database)
-
-	require.NoError(t, tower_model.SaveTower(appCtx, &tower_model.Instance{TowerID: "core", Name: "core", Role: tower_model.RoleCore, Address: "http://127.0.0.1:1"}))
-	require.ErrorIs(t, tower.BackUpDocuments(appCtx, "core"), syscall.ECONNREFUSED)
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(t.Context(), wlog.NewZeroLogger()))
+	core := tower_model.Instance{TowerID: "core", Address: "http://127.0.0.1:1"}
+	require.ErrorIs(t, tower.BackUpDocuments(appCtx, core), syscall.ECONNREFUSED)
 }

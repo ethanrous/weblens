@@ -33,7 +33,7 @@ func Routes(cnf config.Provider) *router.Router {
 	)
 
 	// Upload chunks are larger than any other body, so they do not have the limit below
-	r.Put("/upload/{uploadID}/file/{fileID}", router.RequireSignIn, router.RequireCoreTower, file_api.HandleUploadChunk)
+	r.Put("/upload/{uploadID}/file/{fileID}", router.RequireSignIn, file_api.HandleUploadChunk)
 
 	r.Use(router.LimitBody)
 
@@ -139,7 +139,7 @@ func Routes(cnf config.Provider) *router.Router {
 			r.Get("", file_api.GetUploadResult)
 			r.Post("", router.WithBody(file_api.NewFileUpload))
 		})
-	}, router.RequireSignIn, router.RequireCoreTower)
+	}, router.RequireSignIn)
 
 	// Takeout
 	r.Post("/takeout", router.RequireSignIn, router.WithBody(file_api.CreateTakeout))
@@ -194,7 +194,7 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Get("", user_api.GetMyTokens)
 		r.Post("", router.WithBody(user_api.CreateAPIKey))
 		r.Delete("/{tokenID}", user_api.DeleteToken)
-	}, router.RequireSignIn, router.RequireCoreTower)
+	}, router.RequireSignIn)
 
 	// Servers
 	r.Group("/tower", func() {
@@ -213,10 +213,10 @@ func Routes(cnf config.Provider) *router.Router {
 			r.Post("/backup/documents", router.RequireOwner, router.WithBody(backup_api.GetDocuments))
 			r.Get("/backup/content/{contentID}", router.RequireOwner, backup_api.GetContent)
 
-			r.Post("/{serverID}/backup", backup_api.LaunchBackup)
+			r.Post("/{serverID}/backup", router.RequireOwner, backup_api.LaunchBackup)
 
 			r.Post("/trace", tower_api.EnableTraceLogging)
-			r.Delete("/{serverID}", tower_api.DeleteRemote)
+			r.Delete("/{serverID}", router.RequireOwner, tower_api.DeleteRemote)
 
 			r.Delete("/cache", tower_api.FlushCache)
 		}, router.RequireAdmin)

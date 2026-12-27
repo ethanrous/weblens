@@ -1,6 +1,6 @@
 # routers/api/v1
 
-The REST API. `api.go` has the route table, each subdirectory has the handlers of one domain. The middleware and the guards (`RequireSignIn`, `RequireAdmin`, `RequireOwner`, `RequireCoreTower`) are in `routers/router/middleware.go`.
+The REST API. `api.go` has the route table, each subdirectory has the handlers of one domain. The middleware and the guards (`RequireSignIn`, `RequireAdmin`, `RequireOwner`) are in `routers/router/middleware.go`.
 
 - `Use` only applies to the routes after it. Add new routes below `r.Use(router.LimitBody)`.
 - The guards of a `Group` come after its function, as the last arguments.

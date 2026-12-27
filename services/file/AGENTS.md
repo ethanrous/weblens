@@ -12,8 +12,8 @@ The file service: every change to a file goes through it, because it has to reac
 - `GetChildren` adds files that were put on the disk outside of Weblens to the history. `GetFileByFilepath` skips files without a history entry.
 - The callback of a transaction can run twice, see `models/AGENTS.md`. `DeleteFiles` removes files from the disk and the tree only after its transaction.
 - `SkipJournalKey` in the context turns off history entries. Any bool does that, also `false`.
-- Deleted content stays in the `RESTORE` tree as a hard link. The name is the content ID, on a backup server below a folder with the tower ID of the core.
+- Deleted content stays in the `RESTORE` tree as a hard link. The name is the content ID. The content of a core that this server backs up is below a folder with the tower ID of the core.
 - Of the `CACHES` tree, only the zips are in memory. `GetMediaCacheByFilename` returns a file without a parent. `DeleteCacheFile` handles both.
-- A backup server has only the content of the files of a core, no names or folders. `StoreContent` hashes a download under a temporary name and only renames it if it has the wanted content ID. So the name of a file is always right, and several backups can run at the same time.
+- Of the files of a core, a backup server has only the content, no names or folders. `StoreContent` hashes a download under a temporary name and only renames it if it has the wanted content ID. So the name of a file is always right, and several backups can run at the same time.
 - `GetContentPath` finds a content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.

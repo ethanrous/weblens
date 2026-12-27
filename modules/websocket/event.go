@@ -33,6 +33,9 @@ const (
 	// connection made, and only sends updates to that specific user when needed
 	UserSubscribe SubscriptionType = "userSubscribe"
 
+	// TowerSubscribe sends to a core that this server backs up. The key is the ID of the core.
+	TowerSubscribe SubscriptionType = "towerSubscribe"
+
 	SystemSubscribe SubscriptionType = "systemSubscribe"
 
 	FolderSubscribe SubscriptionType = "folderSubscribe"
@@ -45,7 +48,6 @@ const SystemSubscriberKey = "WEBLENS"
 // All Websocket event tags. These are used to identify the type of content being sent *to* the client.
 const (
 	BackupCompleteEvent          WsEvent = "backupComplete"
-	BackupStartedEvent           WsEvent = "backupStarted"
 	BackupFailedEvent            WsEvent = "backupFailed"
 	BackupProgressEvent          WsEvent = "backupProgress"
 	ErrorEvent                   WsEvent = "error"
@@ -77,7 +79,6 @@ const (
 	TaskCompleteEvent            WsEvent = "taskComplete"
 	TaskCreatedEvent             WsEvent = "taskCreated"
 	TaskFailedEvent              WsEvent = "taskFailure"
-	WeblensLoadedEvent           WsEvent = "weblensLoaded"
 	ZipProgressEvent             WsEvent = "createZipProgress"
 
 	// FlushEvent is used to flush the pending websocket notifications, typically after a large amount of data has been sent.

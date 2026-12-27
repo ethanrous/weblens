@@ -11,7 +11,7 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-// ResetTower resets the local tower to its initial state, ends all sessions, deletes all API keys and disconnects all clients.
+// ResetTower resets the local tower to its initial state, ends all sessions, deletes all API keys, removes all remotes and disconnects all clients.
 // The owner becomes an admin, because the next setup makes a new owner.
 func ResetTower(ctx context.Context) error {
 	err := session_model.DeleteAll(ctx)
@@ -29,7 +29,7 @@ func ResetTower(ctx context.Context) error {
 		return err
 	}
 
-	_, err = tower_model.ResetLocal(ctx)
+	err = tower_model.ResetLocal(ctx)
 	if err != nil {
 		return err
 	}
@@ -40,6 +40,7 @@ func ResetTower(ctx context.Context) error {
 	}
 
 	appCtx.ClearCache()
+	appCtx.ClientService.ReconnectCores()
 
 	return appCtx.ClientService.DisconnectAll(ctx)
 }

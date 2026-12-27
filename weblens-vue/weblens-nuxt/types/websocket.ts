@@ -14,7 +14,6 @@ export interface WsMessage<T = any> {
 
 export enum WsEvent {
     BackupCompleteEvent = 'backupComplete',
-    BackupStartedEvent = 'backupStarted',
     BackupFailedEvent = 'backupFailed',
     BackupProgressEvent = 'backupProgress',
     ErrorEvent = 'error',
@@ -46,7 +45,6 @@ export enum WsEvent {
     TaskCompleteEvent = 'taskComplete',
     TaskCreatedEvent = 'taskCreated',
     TaskFailedEvent = 'taskFailure',
-    WeblensLoadedEvent = 'weblensLoaded',
     ZipProgressEvent = 'createZipProgress',
 }
 

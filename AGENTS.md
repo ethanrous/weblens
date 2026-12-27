@@ -21,7 +21,7 @@ Self-hosted file management and photo server.
 | Background jobs and the task system (`models/task`) | `services/jobs/` |
 | Media rows, media types, thumbnails (`services/media`) | `models/media/` |
 | Semantic search (`models/embedding`) | `services/embed/`, `embed/` |
-| Server setup, core and backup servers | `services/tower/` |
+| Server setup, servers that back up others | `services/tower/` |
 | Routes, access checks, Swagger (`routers/router`, `services/auth`) | `routers/api/v1/` |
 | Websocket messages (`services/notify`) | `routers/api/v1/websocket/` |
 | Portable paths, errors, configuration | `modules/wlfs/`, `modules/wlerrors/`, `modules/config/` |
@@ -33,7 +33,7 @@ Self-hosted file management and photo server.
 ```bash
 just                                      # List all recipes
 just dev                                  # Dev server (air + nuxt dev), MongoDB and the embed sidecar
-just dev --namespace backup               # A second server of the same checkout, see CONTRIBUTING.md
+just dev --namespace backup --no-embed    # A second server of the same checkout, see CONTRIBUTING.md
 just down                                 # Stop the databases of this checkout and the embed sidecar
 just lint                                 # golangci-lint + pnpm lint
 just swag                                 # Regenerate Swagger docs and the Go and TypeScript clients

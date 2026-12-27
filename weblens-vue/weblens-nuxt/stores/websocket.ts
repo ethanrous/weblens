@@ -44,6 +44,8 @@ const useWebsocketStore = defineStore('websocket', () => {
 
     watch(status, (newStatus) => {
         if (newStatus !== 'OPEN') {
+            // Without events, the progress stands still. After a reconnect, the server sends the state of its own backups again.
+            useRemotesStore().backups.clear()
             return
         }
 

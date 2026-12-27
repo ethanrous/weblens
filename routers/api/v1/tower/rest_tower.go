@@ -6,11 +6,12 @@ import (
 
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
 	"github.com/ethanrous/weblens/modules/wlstructs"
-	"github.com/ethanrous/weblens/routers/api/v1/websocket"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/embed"
+	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/reshape"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/rs/zerolog"
@@ -81,7 +82,9 @@ func GetRemotes(ctx context_service.RequestContext) {
 
 	serverInfos := make([]wlstructs.TowerInfo, 0, len(remotes))
 	for _, r := range remotes {
-		serverInfos = append(serverInfos, reshape.TowerToTowerInfo(ctx, r))
+		if r.IsCore() || r.IsBackup() {
+			serverInfos = append(serverInfos, reshape.TowerToTowerInfo(ctx, r))
+		}
 	}
 
 	ctx.JSON(http.StatusOK, serverInfos)
@@ -91,7 +94,7 @@ func GetRemotes(ctx context_service.RequestContext) {
 //
 //	@ID			CreateRemote
 //
-//	@Summary	Create a new remote
+//	@Summary	Create a new remote, and start a backup of a new core
 //	@Tags		Towers
 //
 //	@Security	SessionAuth[owner]
@@ -103,68 +106,29 @@ func GetRemotes(ctx context_service.RequestContext) {
 //	@Failure		401
 //	@Router		/tower/remote [post]
 func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServerParams) {
-	newRole := tower_model.Role(params.Role)
+	var err error
 
-	switch newRole {
+	remote := tower_model.Instance{TowerID: params.ID, Name: params.Name, Role: tower_model.Role(params.Role), IncomingKey: params.UsingKey}
+
+	switch remote.Role {
 	case tower_model.RoleCore:
-		{
-			core := tower_model.Instance{Address: params.CoreAddress, OutgoingKey: params.UsingKey}
-
-			err := tower_service.AttachToCore(ctx, core)
-			if err != nil {
-				ctx.Error(http.StatusInternalServerError, err)
-
-				return
-			}
-
-			towerInfo, err := tower_service.Ping(ctx, core)
-			if err != nil {
-				ctx.Error(http.StatusBadRequest, err)
-
-				return
-			}
-
-			core = reshape.APITowerInfoToTower(*towerInfo)
-			core.Address = params.CoreAddress
-			core.OutgoingKey = params.UsingKey
-
-			err = tower_model.SaveTower(ctx, &core)
-			if err != nil {
-				ctx.Error(http.StatusInternalServerError, err)
-
-				return
-			}
-
-			err = websocket.ConnectCore(ctx, &core)
-			if err != nil {
-				ctx.Error(http.StatusInternalServerError, err)
-
-				return
-			}
+		remote, err = tower_service.AddCore(ctx, params.CoreAddress, params.UsingKey)
+		if err == nil {
+			_, err = jobs.BackupOne(ctx, remote)
 		}
 	case tower_model.RoleBackup:
-		{
-			newRemote := tower_model.Instance{
-				TowerID:     params.ID,
-				Name:        params.Name,
-				IncomingKey: params.UsingKey,
-				Role:        tower_model.RoleBackup,
-			}
-
-			err := tower_model.SaveTower(ctx, &newRemote)
-			if err != nil {
-				ctx.Error(http.StatusInternalServerError, err)
-
-				return
-			}
-		}
+		err = tower_model.SaveTower(ctx, &remote)
 	default:
-		ctx.Error(http.StatusBadRequest, errors.New("invalid role"))
+		err = wlerrors.Statusf(http.StatusBadRequest, "invalid role [%s]", params.Role)
+	}
+
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
 
-	ctx.Status(http.StatusCreated)
+	ctx.JSON(http.StatusCreated, reshape.TowerToTowerInfo(ctx, remote))
 }
 
 // DeleteRemote godoc
@@ -174,24 +138,30 @@ func AttachRemote(ctx context_service.RequestContext, params wlstructs.NewServer
 //	@Summary	Delete a remote
 //	@Tags		Towers
 //
-//	@Security	SessionAuth[admin]
-//	@Security	ApiKeyAuth[admin]
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
 //
 //	@Param		serverID	path	string	true	"Server ID to delete"
+//	@Param		role		query	string	false	"What the server is for this one, if they back up each other"	Enums(core, backup)
 //	@Success	200
-//	@Success	400
-//	@Success	404
+//	@Failure		404
 //	@Router		/tower/{serverID} [delete]
 func DeleteRemote(ctx context_service.RequestContext) {
-	err := tower_model.DeleteTowerByID(ctx, ctx.Path("serverID"))
-	if errors.Is(err, tower_model.ErrTowerNotFound) {
-		ctx.Error(http.StatusNotFound, err)
+	remote, err := tower_model.GetRemote(ctx, ctx.Path("serverID"), tower_model.Role(ctx.Query("role")))
+	if err == nil {
+		err = tower_model.RemoveRemote(ctx, remote)
+	}
 
-		return
-	} else if err != nil {
+	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
+	}
+
+	if remote.IsCore() {
+		ctx.ClientService.ReconnectCores()
+	} else {
+		ctx.ClientService.DisconnectRemote(ctx, remote)
 	}
 
 	ctx.Status(http.StatusOK)

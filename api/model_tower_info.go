@@ -24,7 +24,7 @@ type TowerInfo struct {
 	BackupSize int64 `json:"backupSize"`
 	// BuildVersion is the build version of the running server binary, sourced from WEBLENS_BUILD_VERSION or the embedded VCS revision.
 	BuildVersion *string `json:"buildVersion,omitempty"`
-	// Address of the remote server, only if the instance is a core. Not set for any remotes/backups on core server, as it IS the core
+	// Address of a remote that this server backs up
 	CoreAddress string `json:"coreAddress"`
 	// EmbedAvailable reports whether the embedding service is reachable; only populated for the local server.
 	EmbedAvailable *bool `json:"embedAvailable,omitempty"`
@@ -35,7 +35,7 @@ type TowerInfo struct {
 	Online bool `json:"online"`
 	// Role the server is currently reporting. This is used to determine if the server is online (and functional) or not
 	ReportedRole string `json:"reportedRole"`
-	// Core or Backup
+	// core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server
 	Role string `json:"role"`
 	Started bool `json:"started"`
 	UserCount int32 `json:"userCount"`

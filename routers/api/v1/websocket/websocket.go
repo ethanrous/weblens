@@ -98,8 +98,8 @@ func Connect(ctx context_service.RequestContext) {
 
 	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
 
-	// Towers authenticate with the token of an admin
-	if ctx.Remote.TowerID != "" && ctx.Requester.IsAdmin() {
+	// Towers authenticate with the token of the owner
+	if ctx.Remote.TowerID != "" && ctx.Requester.IsOwner() {
 		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
 
 		return
@@ -228,18 +228,11 @@ func handleActionSubscribe(msg websocket_mod.WsResponseInfo, ctx context_service
 func handleScanDirectory(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo, c *client_model.WsClient) error {
 	scanInfo := reshape.GetScanInfo(msg)
 
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	if local.Role == tower_model.RoleBackup {
-		return tower_model.ErrTowerIsBackup
-	}
-
 	var share *share_model.FileShare
 
 	if scanInfo.ShareID != "" {
+		var err error
+
 		share, err = share_model.GetShareByID(ctx, share_model.IDFromString(scanInfo.ShareID))
 		if err != nil {
 			return err
@@ -357,24 +350,13 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 				return wlerrors.New("only an admin can refresh a tower")
 			}
 
-			ctx.Log().Debug().Msgf("Received refresh tower request from web client %+v", msg)
-			towerInfo := reshape.GetTowerInfo(msg)
-
-			remoteTower, err := tower_model.GetTowerByID(ctx, towerInfo.TowerID)
-			if err != nil {
-				return wlerrors.Errorf("could not find tower T[%s] to refresh: %w", towerInfo.TowerID, err)
-			}
-
-			ok := ctx.ClientService.PushTowerUpdate(remoteTower)
-			if !ok {
-				ctx.Log().Warn().Msgf("Connection to tower [%s] was not retried", remoteTower.TowerID)
-			}
+			ctx.ClientService.ReconnectCores()
 		}
 
 	case "":
-		// Towers authenticate with the token of an admin
-		if msg.EventTag == websocket_mod.BackupCompleteEvent && ctx.Remote.IsBackup() && ctx.Requester.IsAdmin() {
-			return recordBackup(ctx, msg)
+		// Towers authenticate with the token of the owner
+		if ctx.Remote.IsBackup() && ctx.Requester.IsOwner() {
+			return handleBackupEvent(ctx, msg)
 		}
 	default:
 		{
@@ -385,12 +367,45 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 	return nil
 }
 
+// handleBackupEvent passes an event about a backup of this server on to the owner, and stores the time of a finished backup.
+func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) error {
+	switch msg.EventTag {
+	case websocket_mod.BackupProgressEvent, websocket_mod.BackupFailedEvent:
+	case websocket_mod.BackupCompleteEvent:
+		err := recordBackup(ctx, msg)
+		if err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+
+	jobs.NotifyOwner(ctx.AppContext, websocket_mod.WsResponseInfo{
+		EventTag: msg.EventTag,
+		Content: websocket_mod.WsData{
+			"backupServerID":   ctx.Remote.TowerID,
+			"totalBytesCopied": msg.Content["totalBytesCopied"],
+			"totalBytesToCopy": msg.Content["totalBytesToCopy"],
+			"error":            msg.Content["error"],
+		},
+		// The clock of the backup server can be different
+		TaskStartTime: time.Now().UnixMilli() - (msg.ConstructedTime - msg.TaskStartTime),
+	})
+
+	return nil
+}
+
 // recordBackup stores the time of a finished backup on both the backup tower that made it and the local core.
 func recordBackup(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) error {
 	backupSize, _ := msg.Content["backupSize"].(float64)
 
-	for _, towerID := range []string{ctx.Remote.TowerID, ctx.LocalTowerID} {
-		err := tower_model.SetLastBackup(ctx, towerID, time.Now(), int64(backupSize))
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, tower := range []tower_model.Instance{ctx.Remote, local} {
+		err := tower_model.SetLastBackup(ctx, tower, time.Now(), int64(backupSize))
 		if err != nil {
 			return err
 		}
@@ -408,30 +423,19 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 		return wlerrors.New("permissions changed during connect")
 	}
 
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
+	if !user.IsOwner() || c.GetInstance() != nil {
+		return nil
 	}
 
-	if local.IsBackup() {
-		for _, backupTask := range ctx.TaskService.GetTasksByJobName(job.BackupTask) {
-			// Finished backup tasks stay in the task map, so skip them: a new client should only
-			// receive progress for a backup that is still running, not a stale completed one.
-			if complete, _ := backupTask.Status(); complete {
-				continue
-			}
+	for _, backupTask := range ctx.TaskService.GetTasksByJobName(job.BackupTask) {
+		// Finished backup tasks stay in the task map. The owner sees the result of a complete one in the list of servers.
+		if _, status := backupTask.Status(); status == task_model.TaskSuccess || len(backupTask.GetResults()) == 0 {
+			continue
+		}
 
-			r := backupTask.GetResults()
-			if len(r) == 0 {
-				continue
-			}
-
-			notif := notify.NewTaskNotification(backupTask, websocket_mod.BackupProgressEvent, r)
-
-			err := c.Send(notif)
-			if err != nil {
-				return err
-			}
+		err := c.Send(jobs.NewBackupStateNotification(backupTask))
+		if err != nil {
+			return err
 		}
 	}
 

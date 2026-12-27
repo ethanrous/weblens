@@ -109,13 +109,8 @@ func GetBackupDocuments(ctx context.Context, collection string, ids []string) (j
 }
 
 // BackUpDocuments copies the documents of a core that changed since the last backup to this server.
-func BackUpDocuments(ctx context.Context, coreID string) error {
-	core, err := tower_model.GetTowerByID(ctx, coreID)
-	if err != nil {
-		return err
-	}
-
-	client, err := getAPIClient(ctx, core, clientOpts{})
+func BackUpDocuments(ctx context.Context, core tower_model.Instance) error {
+	client, err := getAPIClient(ctx, core)
 	if err != nil {
 		return err
 	}
@@ -138,7 +133,7 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 
 		// A row that the core no longer has comes back without a document, so it is deleted
 		if changes.IsFull {
-			stored, err := db.GetBackupIDs(ctx, c.name, coreID)
+			stored, err := db.GetBackupIDs(ctx, c.name, core.TowerID)
 			if err != nil {
 				return err
 			}
@@ -154,7 +149,7 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 				return err
 			}
 
-			err = c.save(ctx, coreID, chunk, documents)
+			err = c.save(ctx, core.TowerID, chunk, documents)
 			if err != nil {
 				return err
 			}

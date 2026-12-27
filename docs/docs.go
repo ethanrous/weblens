@@ -2882,7 +2882,7 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Create a new remote",
+                "summary": "Create a new remote, and start a backup of a new core",
                 "operationId": "CreateRemote",
                 "parameters": [
                     {
@@ -3032,12 +3032,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "SessionAuth": [
-                            "admin"
+                            "owner"
                         ]
                     },
                     {
                         "ApiKeyAuth": [
-                            "admin"
+                            "owner"
                         ]
                     }
                 ],
@@ -3053,14 +3053,21 @@ const docTemplate = `{
                         "name": "serverID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "enum": [
+                            "core",
+                            "backup"
+                        ],
+                        "type": "string",
+                        "description": "What the server is for this one, if they back up each other",
+                        "name": "role",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK"
-                    },
-                    "400": {
-                        "description": "Bad Request"
                     },
                     "404": {
                         "description": "Not Found"
@@ -3073,12 +3080,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "SessionAuth": [
-                            "admin"
+                            "owner"
                         ]
                     },
                     {
                         "ApiKeyAuth": [
-                            "admin"
+                            "owner"
                         ]
                     }
                 ],
@@ -3090,10 +3097,20 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Server ID of the tower to back up",
+                        "description": "Server ID of a core to back up, or of a backup server to ask for a backup",
                         "name": "serverID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "enum": [
+                            "core",
+                            "backup"
+                        ],
+                        "type": "string",
+                        "description": "What the server is for this one, if they back up each other",
+                        "name": "role",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -4738,7 +4755,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "coreAddress": {
-                    "description": "Address of the remote server, only if the instance is a core.\nNot set for any remotes/backups on core server, as it IS the core",
+                    "description": "Address of a remote that this server backs up",
                     "type": "string"
                 },
                 "embedAvailable": {
@@ -4766,7 +4783,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
-                    "description": "Core or Backup",
+                    "description": "core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server",
                     "type": "string"
                 },
                 "started": {

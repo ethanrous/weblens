@@ -10,6 +10,7 @@ import (
 	"time"
 
 	auth_model "github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	job_model "github.com/ethanrous/weblens/models/job"
 	session_model "github.com/ethanrous/weblens/models/session"
@@ -27,6 +28,9 @@ var ErrBadAuthHeader = wlerrors.Statusf(http.StatusBadRequest, "invalid auth hea
 
 // ErrMustAuthenticate is returned when authentication is required but not provided.
 var ErrMustAuthenticate = wlerrors.Statusf(http.StatusUnauthorized, "user must authenticate to access this resource")
+
+// ErrUnknownAPIKey is returned for an API key that does not exist.
+var ErrUnknownAPIKey = wlerrors.Statusf(http.StatusUnauthorized, "unknown API key")
 
 // ErrUserNotActive is returned when valid credentials belong to a deactivated user.
 var ErrUserNotActive = wlerrors.Statusf(http.StatusUnauthorized, "user is not active")
@@ -268,12 +272,12 @@ func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.
 
 	_, err := fmt.Sscanf(authHeader, "Bearer %s", &tokenStr)
 	if err != nil {
-		return nil, "", wlerrors.WrapStatus(http.StatusInternalServerError, err)
+		return nil, "", wlerrors.WithStack(ErrUnknownAPIKey)
 	}
 
 	tokenByteSlice, err := base64.StdEncoding.DecodeString(tokenStr)
 	if err != nil {
-		return nil, "", wlerrors.WrapStatus(http.StatusInternalServerError, err)
+		return nil, "", wlerrors.WithStack(ErrUnknownAPIKey)
 	}
 
 	var tokenBytes [32]byte
@@ -281,7 +285,9 @@ func GetUserFromAuthHeader(ctx context.Context, authHeader string) (*user_model.
 	copy(tokenBytes[:], tokenByteSlice)
 
 	token, err := auth_model.GetToken(ctx, tokenBytes)
-	if err != nil {
+	if db.IsNotFound(err) {
+		return nil, "", wlerrors.WithStack(ErrUnknownAPIKey)
+	} else if err != nil {
 		return nil, "", err
 	}
 

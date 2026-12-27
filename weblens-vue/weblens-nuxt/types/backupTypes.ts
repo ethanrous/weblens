@@ -1,56 +1,28 @@
-import type { WsMessage } from './websocket'
+import { WsEvent, type WsMessage } from './websocket'
 
-export interface BackupInfoWSMsg {
-    backupSize: number
-    totalBytesCopied: number
-    totalBytesToCopy: number
-    totalTime: number
-    taskStartTime: number
+export interface Backup {
+    bytesCopied: number
+    bytesTotal: number
+    startTime: number
+    ended: boolean
+    error?: string
 }
 
-export class BackupInfo {
-    TowerID: string = ''
-    BytesSoFar: number = 0
-    TotalBytes: number = 0
-    StartTime: number = 0
-    EndTime: number = 0
-    Completed: boolean = false
+export interface BackupWsMsg {
+    // The core that this server backs up, or the server that backs up this one
+    coreID?: string
+    backupServerID?: string
+    totalBytesCopied?: number
+    totalBytesToCopy?: number
+    error?: string
+}
 
-    static fromWsMsg(towerID: string, msg: WsMessage<BackupInfoWSMsg>): BackupInfo {
-        const info = new BackupInfo()
-        info.TowerID = towerID
-        info.BytesSoFar = msg.content.totalBytesCopied
-        info.TotalBytes = msg.content.totalBytesToCopy
-        info.StartTime = msg.taskStartTime || 0
-        info.EndTime = info.Completed ? info.StartTime + msg.content.totalTime : 0
-        info.Completed = msg.content.totalBytesCopied >= msg.content.totalBytesToCopy
-        return info
-    }
-
-    clone(): BackupInfo {
-        const copy = new BackupInfo()
-        copy.TowerID = this.TowerID
-        copy.BytesSoFar = this.BytesSoFar
-        copy.TotalBytes = this.TotalBytes
-        copy.StartTime = this.StartTime
-        copy.EndTime = this.EndTime
-        copy.Completed = this.Completed
-        return copy
-    }
-
-    merge(other: BackupInfo) {
-        if (this.TowerID !== other.TowerID) {
-            throw new Error('Cannot merge BackupInfo with different TowerIDs')
-        }
-        this.BytesSoFar = other.BytesSoFar
-        this.TotalBytes = other.TotalBytes
-        this.StartTime = other.StartTime
-        this.EndTime = other.EndTime
-        this.Completed = this.Completed || other.Completed
-    }
-
-    complete(endTime: number) {
-        this.Completed = true
-        this.EndTime = endTime
+export function backupFromWsMsg(msg: WsMessage<BackupWsMsg>): Backup {
+    return {
+        bytesCopied: msg.content.totalBytesCopied ?? 0,
+        bytesTotal: msg.content.totalBytesToCopy ?? 0,
+        startTime: msg.taskStartTime ?? 0,
+        ended: msg.eventTag === WsEvent.BackupCompleteEvent || msg.eventTag === WsEvent.BackupFailedEvent,
+        error: msg.content.error,
     }
 }

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ethanrous/weblens/models/client"
 	file_model "github.com/ethanrous/weblens/models/file"
 	share_model "github.com/ethanrous/weblens/models/share"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -321,11 +320,6 @@ func (c RequestContext) Bytes(code int, data []byte) {
 	if err != nil {
 		c.Log().Error().Stack().Err(err).Msg("Failed to write response to http request")
 	}
-}
-
-// Client returns the websocket client for the current user.
-func (c RequestContext) Client() *client.WsClient {
-	return c.ClientService.GetClientByUsername(c.Requester.Username)
 }
 
 func (c RequestContext) Write(b []byte) (int, error) {

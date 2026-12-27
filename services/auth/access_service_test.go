@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	task_model "github.com/ethanrous/weblens/models/task"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/services/auth"
 	"github.com/stretchr/testify/assert"
@@ -318,17 +320,23 @@ func TestGetUserFromAuthHeader_InvalidFormat(t *testing.T) {
 	tests := []struct {
 		name   string
 		header string
+		status int
 	}{
-		{"empty header", ""},
-		{"no bearer prefix", "sometoken"},
-		{"short header", "Bear"},
-		{"wrong prefix", "Basic sometoken"},
+		{"empty header", "", http.StatusBadRequest},
+		{"no bearer prefix", "sometoken", http.StatusBadRequest},
+		{"short header", "Bear", http.StatusBadRequest},
+		{"wrong prefix", "Basic sometoken", http.StatusBadRequest},
+		{"no key", "Bearer ", http.StatusUnauthorized},
+		{"key that is not base64", "Bearer wrong", http.StatusUnauthorized},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, _, err := auth.GetUserFromAuthHeader(ctx, tt.header)
 			assert.Error(t, err)
+
+			status, _ := wlerrors.AsStatus(err, 0)
+			assert.Equal(t, tt.status, status)
 		})
 	}
 }

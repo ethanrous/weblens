@@ -299,8 +299,11 @@ func TestSetUserAdmin(t *testing.T) {
 	apiKey, _, err := userClient.APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "tower-api-key"}).Execute()
 	require.NoError(t, err)
 
+	backup := &tower.Instance{TowerID: "backup", Name: "backup", Role: tower.RoleBackup, IncomingKey: apiKey.GetToken()}
+	require.NoError(t, tower.SaveTower(coreSetup.ctx, backup))
+
 	towerClient := getAPIClientFromConfig(coreSetup.cnf, apiKey.GetToken())
-	towerClient.GetConfig().AddDefaultHeader(tower_service.TowerIDHeader, coreSetup.ctx.LocalTowerID)
+	towerClient.GetConfig().AddDefaultHeader(tower_service.TowerIDHeader, backup.TowerID)
 	openSockets(t, coreSetup, userClient, towerClient)
 
 	// Remove admin status

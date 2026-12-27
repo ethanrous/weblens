@@ -445,7 +445,7 @@ interface TowerInfo {
      */
     'buildVersion'?: string;
     /**
-     * Address of the remote server, only if the instance is a core. Not set for any remotes/backups on core server, as it IS the core
+     * Address of a remote that this server backs up
      */
     'coreAddress': string;
     /**
@@ -462,7 +462,7 @@ interface TowerInfo {
      */
     'reportedRole': string;
     /**
-     * Core or Backup
+     * core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server
      */
     'role': string;
     'started': boolean;
@@ -2726,7 +2726,7 @@ declare class TagsApi extends BaseAPI {
 declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     /**
      *
-     * @summary Create a new remote
+     * @summary Create a new remote, and start a backup of a new core
      * @param {NewServerParams} request New Server Params
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2736,10 +2736,11 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
      *
      * @summary Delete a remote
      * @param {string} serverID Server ID to delete
+     * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    deleteRemote: (serverID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    deleteRemote: (serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Enable trace logging
@@ -2829,11 +2830,12 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     /**
      *
      * @summary Launch backup on a tower
-     * @param {string} serverID Server ID of the tower to back up
+     * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+     * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    launchBackup: (serverID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    launchBackup: (serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Reset tower
@@ -2848,7 +2850,7 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
 declare const TowersApiFp: (configuration?: Configuration) => {
     /**
      *
-     * @summary Create a new remote
+     * @summary Create a new remote, and start a backup of a new core
      * @param {NewServerParams} request New Server Params
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2858,10 +2860,11 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      *
      * @summary Delete a remote
      * @param {string} serverID Server ID to delete
+     * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    deleteRemote(serverID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
      *
      * @summary Enable trace logging
@@ -2953,11 +2956,12 @@ declare const TowersApiFp: (configuration?: Configuration) => {
     /**
      *
      * @summary Launch backup on a tower
-     * @param {string} serverID Server ID of the tower to back up
+     * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+     * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    launchBackup(serverID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
      *
      * @summary Reset tower
@@ -2972,7 +2976,7 @@ declare const TowersApiFp: (configuration?: Configuration) => {
 declare const TowersApiFactory: (configuration?: Configuration, basePath?: string, axios?: AxiosInstance) => {
     /**
      *
-     * @summary Create a new remote
+     * @summary Create a new remote, and start a backup of a new core
      * @param {NewServerParams} request New Server Params
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2982,10 +2986,11 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      *
      * @summary Delete a remote
      * @param {string} serverID Server ID to delete
+     * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    deleteRemote(serverID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
      *
      * @summary Enable trace logging
@@ -3077,11 +3082,12 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
     /**
      *
      * @summary Launch backup on a tower
-     * @param {string} serverID Server ID of the tower to back up
+     * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+     * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    launchBackup(serverID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
      *
      * @summary Reset tower
@@ -3096,7 +3102,7 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
 declare class TowersApi extends BaseAPI {
     /**
      *
-     * @summary Create a new remote
+     * @summary Create a new remote, and start a backup of a new core
      * @param {NewServerParams} request New Server Params
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -3106,10 +3112,11 @@ declare class TowersApi extends BaseAPI {
      *
      * @summary Delete a remote
      * @param {string} serverID Server ID to delete
+     * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    deleteRemote(serverID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
      *
      * @summary Enable trace logging
@@ -3201,11 +3208,12 @@ declare class TowersApi extends BaseAPI {
     /**
      *
      * @summary Launch backup on a tower
-     * @param {string} serverID Server ID of the tower to back up
+     * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+     * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    launchBackup(serverID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
      *
      * @summary Reset tower
@@ -3214,6 +3222,16 @@ declare class TowersApi extends BaseAPI {
      */
     resetTower(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
 }
+declare const DeleteRemoteRoleEnum: {
+    readonly Core: "core";
+    readonly Backup: "backup";
+};
+type DeleteRemoteRoleEnum = typeof DeleteRemoteRoleEnum[keyof typeof DeleteRemoteRoleEnum];
+declare const LaunchBackupRoleEnum: {
+    readonly Core: "core";
+    readonly Backup: "backup";
+};
+type LaunchBackupRoleEnum = typeof LaunchBackupRoleEnum[keyof typeof LaunchBackupRoleEnum];
 /**
  * UsersApi - axios parameter creator
  */
@@ -3636,4 +3654,4 @@ type WLAPI = {
 };
 declare function WeblensAPIFactory(apiEndpoint: string): WLAPI;
 
-export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };
+export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, DeleteRemoteRoleEnum, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, LaunchBackupRoleEnum, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };

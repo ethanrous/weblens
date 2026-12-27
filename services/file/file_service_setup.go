@@ -116,7 +116,12 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		}
 	}
 
-	if tower_model.Role(cnf.InitRole) == tower_model.RoleCore {
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	if local.Role != tower_model.RoleUninitialized {
 		appCtx = appCtx.WithValue(doFileCreationContextKey{}, true)
 
 		err := file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))

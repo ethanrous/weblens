@@ -172,17 +172,6 @@ const useLocationStore = defineStore('location', () => {
             return navigateTo('/login')
         }
 
-        // Handle backup tower redirection
-        if (towerRole === TowerRole.BACKUP) {
-            // If not logged in, redirect to login page
-            if (!isLoggedIn) return navigateTo('/login')
-
-            // If logged in, redirect to backup page
-            if (route.value.path.startsWith('/files')) return navigateTo('/backup')
-
-            return
-        }
-
         const noSlashRoute = route.value.path.replaceAll('/', '')
         if (isLoggedIn && (noSlashRoute === '' || noSlashRoute === 'files' || noSlashRoute === 'login')) {
             return homeOrReturnTo()
@@ -273,14 +262,6 @@ const useLocationStore = defineStore('location', () => {
         setQueryParam('rewindTo', tsString)
     }
 
-    const activeTowerID = computed(() => {
-        return (route.value.params.towerID as string | undefined) ?? ''
-    })
-
-    async function setActiveTowerID(towerID: string | null) {
-        return navigateTo({ path: '/backup' + (towerID ? '/' + towerID : '') })
-    }
-
     const search = computed({
         get: () => getQueryParam('search') ?? '',
         set: (value) => setQueryParam('search', value),
@@ -317,9 +298,6 @@ const useLocationStore = defineStore('location', () => {
         inShareRoot,
 
         activeTagID,
-
-        activeTowerID,
-        setActiveTowerID,
 
         activeFolderID,
         isInTimeline,

@@ -171,9 +171,9 @@ func TestHistoryOfOtherTowers(t *testing.T) {
 	path := wlfs.BuildFilePath("USERS", "alice/a.txt")
 
 	for _, instance := range []tower.Instance{
-		{TowerID: "local", Name: "local", Role: tower.RoleBackup, IsThisTower: true},
+		{TowerID: "local", Name: "local", Role: tower.RoleCore, IsThisTower: true},
 		{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
-		{TowerID: "other", Name: "other", Role: tower.RoleCore},
+		{TowerID: "other", Name: "removed core", Role: tower.RoleCore},
 	} {
 		require.NoError(t, tower.SaveTower(ctx, &instance))
 	}

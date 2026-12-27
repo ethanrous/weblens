@@ -4,7 +4,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 
 |Method | HTTP request | Description|
 |------------- | ------------- | -------------|
-|[**createRemote**](#createremote) | **POST** /tower/remote | Create a new remote|
+|[**createRemote**](#createremote) | **POST** /tower/remote | Create a new remote, and start a backup of a new core|
 |[**deleteRemote**](#deleteremote) | **DELETE** /tower/{serverID} | Delete a remote|
 |[**enableTraceLogging**](#enabletracelogging) | **POST** /tower/trace | Enable trace logging|
 |[**flushCache**](#flushcache) | **DELETE** /tower/cache | Flush Cache|
@@ -89,9 +89,11 @@ const configuration = new Configuration();
 const apiInstance = new TowersApi(configuration);
 
 let serverID: string; //Server ID to delete (default to undefined)
+let role: 'core' | 'backup'; //What the server is for this one, if they back up each other (optional) (default to undefined)
 
 const { status, data } = await apiInstance.deleteRemote(
-    serverID
+    serverID,
+    role
 );
 ```
 
@@ -100,6 +102,7 @@ const { status, data } = await apiInstance.deleteRemote(
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
 | **serverID** | [**string**] | Server ID to delete | defaults to undefined|
+| **role** | [**&#39;core&#39; | &#39;backup&#39;**]**Array<&#39;core&#39; &#124; &#39;backup&#39;>** | What the server is for this one, if they back up each other | (optional) defaults to undefined|
 
 
 ### Return type
@@ -120,7 +123,6 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | OK |  -  |
-|**400** | Bad Request |  -  |
 |**404** | Not Found |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -682,10 +684,12 @@ import {
 const configuration = new Configuration();
 const apiInstance = new TowersApi(configuration);
 
-let serverID: string; //Server ID of the tower to back up (default to undefined)
+let serverID: string; //Server ID of a core to back up, or of a backup server to ask for a backup (default to undefined)
+let role: 'core' | 'backup'; //What the server is for this one, if they back up each other (optional) (default to undefined)
 
 const { status, data } = await apiInstance.launchBackup(
-    serverID
+    serverID,
+    role
 );
 ```
 
@@ -693,7 +697,8 @@ const { status, data } = await apiInstance.launchBackup(
 
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
-| **serverID** | [**string**] | Server ID of the tower to back up | defaults to undefined|
+| **serverID** | [**string**] | Server ID of a core to back up, or of a backup server to ask for a backup | defaults to undefined|
+| **role** | [**&#39;core&#39; | &#39;backup&#39;**]**Array<&#39;core&#39; &#124; &#39;backup&#39;>** | What the server is for this one, if they back up each other | (optional) defaults to undefined|
 
 
 ### Return type

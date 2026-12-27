@@ -1,4 +1,5 @@
-import { test, expect, DEFAULT_ADMIN_USERNAME } from './fixtures'
+import { startTestBackend, stopTestBackend } from './backend-manager'
+import { test, expect, adminAPI, createUser, login, DEFAULT_ADMIN_USERNAME } from './fixtures'
 
 test.describe('Settings Page', () => {
     test.beforeEach(async ({ page, login: _login }) => {
@@ -16,6 +17,7 @@ test.describe('Settings Page', () => {
         await expect(page.getByRole('button', { name: 'Account' })).toBeVisible()
         await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible()
         await expect(page.getByRole('button', { name: 'Users' })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Backups' })).toBeVisible()
         await expect(page.getByRole('button', { name: 'Developer' })).toBeVisible()
         await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible()
 
@@ -158,6 +160,71 @@ test.describe('Settings Page', () => {
 
         // The new user should appear in the users table
         await expect(page.getByText('test_user_e2e')).toBeVisible({ timeout: 15000 })
+    })
+
+    test('should back up another server', async ({ page, baseURL, browser }, testInfo) => {
+        test.slow()
+
+        await page.getByRole('button', { name: 'Backups' }).click()
+        await page.waitForURL('**/settings/backups')
+
+        const add = async (address: string, key: string) => {
+            await page.getByPlaceholder('Server Address').fill(address)
+            await page.getByPlaceholder('API Key').fill(key)
+            await page.getByRole('button', { name: 'Add Server' }).click()
+        }
+
+        await add('http://localhost:1', 'key')
+        await expect(page.getByText('no Weblens server answers')).toBeVisible()
+
+        const core = await startTestBackend(testInfo.parallelIndex + 100, `${testInfo.retry}_core_to_back_up`)
+        try {
+            const api = await adminAPI(`${core.baseURL}/api/v1`)
+            const { data: key } = await api.keys.createAPIKey({ name: 'backup' })
+
+            const corePage = await browser.newPage({ baseURL: core.baseURL })
+            await login(corePage)
+            await corePage.goto('/settings/backups')
+
+            await add(core.baseURL, key.token!)
+            await expect(page.getByText('Connected')).toBeVisible()
+            await expect(page.getByText(/\d+ sec\. ago/)).toBeVisible()
+            await expect(page.getByText(core.baseURL)).toBeVisible()
+            await expect(page.getByText(baseURL!)).not.toBeVisible()
+
+            // The core shows the backup too
+            await expect(corePage.getByText('Connected')).toBeVisible()
+            await expect(corePage.getByText(/\d+ sec\. ago/)).toBeVisible()
+
+            await page
+                .locator('[data-flavor="danger"]')
+                .filter({ has: page.locator('.tabler-icon-trash') })
+                .click()
+            await page.getByRole('button', { name: 'Confirm' }).click()
+            await expect(page.getByText(core.baseURL)).not.toBeVisible()
+        } finally {
+            await stopTestBackend(core)
+        }
+    })
+
+    test('should show admin pages only to users who may use them', async ({ page, api }) => {
+        await createUser(api, 'basic_user', 'testpass123')
+        await createUser(api, 'admin_user', 'testpass123')
+        await api.users.setUserAdmin('admin_user', true)
+
+        for (const [username, shown, hidden] of [
+            ['basic_user', [], ['Users', 'Backups', 'Developer']],
+            ['admin_user', ['Users', 'Developer'], ['Backups']],
+        ] as [string, string[], string[]][]) {
+            await page.getByRole('button', { name: 'Log Out' }).click()
+            await page.waitForURL('**/login')
+            await login(page, username, 'testpass123')
+            await page.goto('/settings/backups')
+            await page.waitForURL('**/settings/account')
+
+            for (const name of shown) await expect(page.getByRole('button', { name })).toBeVisible()
+            for (const name of hidden) await expect(page.getByRole('button', { name })).toHaveCount(0)
+        }
     })
 
     test('should display developer page controls', async ({ page }) => {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +100,7 @@ func TestInitializeTowerSessionError(t *testing.T) {
 			assertRemoteCount := func(s setupResult, count int) {
 				remotes, err := tower.GetRemotes(s.ctx)
 				require.NoError(t, err)
-				assert.Len(t, remotes, count)
+				assert.Len(t, slices.DeleteFunc(remotes, func(r tower.Instance) bool { return !r.IsCore() && !r.IsBackup() }), count)
 			}
 
 			client := getAPIClientFromConfig(setup.cnf, "")

@@ -1,5 +1,11 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test'
-import { FilesApiFactory, FolderApiFactory, ShareApiFactory, UsersApiFactory } from '@ethanrous/weblens-api'
+import {
+    APIKeysApiFactory,
+    FilesApiFactory,
+    FolderApiFactory,
+    ShareApiFactory,
+    UsersApiFactory,
+} from '@ethanrous/weblens-api'
 import axios from 'axios'
 import { makeLogFile, showLogFile, startTestBackend, stopTestBackend, type TestBackend } from './backend-manager'
 import fs from 'fs'
@@ -98,6 +104,7 @@ async function adminAPI(basePath: string) {
         folders: FolderApiFactory(undefined, basePath, session),
         shares: ShareApiFactory(undefined, basePath, session),
         users: UsersApiFactory(undefined, basePath, session),
+        keys: APIKeysApiFactory(undefined, basePath, session),
     }
 }
 
@@ -163,6 +170,7 @@ async function createFolderWithFile(api: AdminAPI, folderName: string, fileName:
 export {
     test,
     expect,
+    adminAPI,
     login,
     createFolder,
     createFolderWithFile,

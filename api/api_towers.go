@@ -40,7 +40,7 @@ func (r ApiCreateRemoteRequest) Execute() (*TowerInfo, *http.Response, error) {
 }
 
 /*
-CreateRemote Create a new remote
+CreateRemote Create a new remote, and start a backup of a new core
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @return ApiCreateRemoteRequest
@@ -136,6 +136,13 @@ type ApiDeleteRemoteRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService
 	serverID string
+	role *string
+}
+
+// What the server is for this one, if they back up each other
+func (r ApiDeleteRemoteRequest) Role(role string) ApiDeleteRemoteRequest {
+	r.role = &role
+	return r
 }
 
 func (r ApiDeleteRemoteRequest) Execute() (*http.Response, error) {
@@ -177,6 +184,9 @@ func (a *TowersAPIService) DeleteRemoteExecute(r ApiDeleteRemoteRequest) (*http.
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.role != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "role", r.role, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 
@@ -1390,6 +1400,13 @@ type ApiLaunchBackupRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService
 	serverID string
+	role *string
+}
+
+// What the server is for this one, if they back up each other
+func (r ApiLaunchBackupRequest) Role(role string) ApiLaunchBackupRequest {
+	r.role = &role
+	return r
 }
 
 func (r ApiLaunchBackupRequest) Execute() (*http.Response, error) {
@@ -1400,7 +1417,7 @@ func (r ApiLaunchBackupRequest) Execute() (*http.Response, error) {
 LaunchBackup Launch backup on a tower
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
- @param serverID Server ID of the tower to back up
+ @param serverID Server ID of a core to back up, or of a backup server to ask for a backup
  @return ApiLaunchBackupRequest
 */
 func (a *TowersAPIService) LaunchBackup(ctx context.Context, serverID string) ApiLaunchBackupRequest {
@@ -1431,6 +1448,9 @@ func (a *TowersAPIService) LaunchBackupExecute(r ApiLaunchBackupRequest) (*http.
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
+	if r.role != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "role", r.role, "", "")
+	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 
