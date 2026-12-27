@@ -553,15 +553,9 @@ func GetSharedFiles(ctx context_service.RequestContext) {
 
 		f, err := ctx.FileService.GetFileByID(ctx, share.FileID)
 		if err != nil {
-			if wlerrors.Is(err, file_model.ErrFileNotFound) {
-				ctx.Log().Error().Stack().Err(err).Msg("Could not find file accompanying a file share")
+			ctx.Log().Error().Stack().Err(err).Msg("Could not find file accompanying a file share")
 
-				continue
-			}
-
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
+			continue
 		}
 
 		if file_model.IsFileInTrash(f) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
@@ -63,6 +64,11 @@ func TestServerStartup(t *testing.T) {
 		coreSetup.ctx.FileService, err = file_service.NewFileService(coreSetup.ctx)
 		require.NoError(t, err)
 		require.NoError(t, startup.RunStartups(coreSetup.ctx, coreSetup.cnf))
+
+		// The file can exist, so a backup must not take it for a deleted one
+		_, err = coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, file.UsersRootPath.Children("admin", "some-file"))
+		require.Error(t, err)
+		require.NotErrorIs(t, err, file.ErrFileNotFound)
 	})
 }
 

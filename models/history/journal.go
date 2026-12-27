@@ -14,6 +14,7 @@ var fileIDIndexKey = "fileID_index"
 var filepathIndexKey = "filepath_index"
 var originPathIndexKey = "originPath_index"
 var destinationPathIndexKey = "destinationPath_index"
+var contentIDIndexKey = "contentID_index"
 
 // IndexModels defines MongoDB indexes for the fileHistory collection.
 var IndexModels = []mongo.IndexModel{
@@ -33,6 +34,10 @@ var IndexModels = []mongo.IndexModel{
 		Keys:    bson.D{{Key: "destinationPath", Value: 1}},
 		Options: options.Index().SetName(destinationPathIndexKey),
 	},
+	{
+		Keys:    bson.D{{Key: "contentID", Value: 1}},
+		Options: options.Index().SetName(contentIDIndexKey),
+	},
 }
 
 func init() {
@@ -47,7 +52,6 @@ type GetLifetimesOptions struct {
 	ActiveOnly bool
 	PathPrefix wlfs.Filepath
 	Depth      int
-	TowerID    string
 }
 
 // compileLifetimeOpts merges multiple GetLifetimesOptions into a single compiled option set.
@@ -68,10 +72,6 @@ func compileLifetimeOpts(opts ...GetLifetimesOptions) GetLifetimesOptions {
 		if opt.Depth != 0 && opt.Depth > o.Depth {
 			o.Depth = opt.Depth
 		}
-
-		if opt.TowerID != "" {
-			o.TowerID = opt.TowerID
-		}
 	}
 
 	return o
@@ -79,7 +79,9 @@ func compileLifetimeOpts(opts ...GetLifetimesOptions) GetLifetimesOptions {
 
 // GetLifetimes retrieves file lifetimes based on the provided filtering options.
 func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifetime, error) {
-	col, err := db.GetCollection[any](ctx, FileHistoryCollectionKey)
+	filter := bson.M{}
+
+	col, err := openHistory(ctx, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -104,13 +106,7 @@ func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifet
 		)
 	}
 
-	if o.TowerID != "" {
-		pipe = append(pipe, bson.D{
-			{Key: "$match", Value: bson.D{
-				{Key: "towerID", Value: o.TowerID},
-			}},
-		})
-	}
+	pipe = append(pipe, bson.D{{Key: "$match", Value: filter}})
 
 	fileIDGroup := bson.D{
 		{Key: "$group", Value: bson.D{

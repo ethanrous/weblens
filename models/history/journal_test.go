@@ -1,10 +1,13 @@
 package history_test
 
 import (
+	"context"
+	"crypto/sha256"
 	"testing"
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlfs"
@@ -37,10 +40,7 @@ func TestGetLifetimes_RestoredFileIncluded(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{
-		ActiveOnly: true,
-		TowerID:    "test-tower",
-	})
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
 	require.NoError(t, err)
 
 	require.Equal(t, 1, len(lifetimes), "restored file should appear in active lifetimes")
@@ -79,10 +79,7 @@ func TestGetLifetimes_MultipleRestoredFilesNotDeduped(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{
-		ActiveOnly: true,
-		TowerID:    "test-tower",
-	})
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
 	require.NoError(t, err)
 
 	require.Equal(t, 3, len(lifetimes), "all 3 restored files should appear, not deduped to 1")
@@ -146,10 +143,7 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{
-		ActiveOnly: true,
-		TowerID:    "test-tower",
-	})
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
 	require.NoError(t, err)
 
 	require.Equal(t, 2, len(lifetimes), "both the moved file and the restored file should appear")
@@ -172,99 +166,69 @@ func TestGetLifetimes_MovedFileNotDroppedByRestoreAtSamePath(t *testing.T) {
 }
 
 func TestHistoryOfOtherTowers(t *testing.T) {
+	db.SetupTestDB(t, tower.TowerCollectionKey)
+	ctx := context.WithValue(db.SetupTestDB(t, history.FileHistoryCollectionKey), "towerID", "local") //nolint:revive
 	path := wlfs.BuildFilePath("USERS", "alice/a.txt")
 
-	// "older-id" is the ID that this server had before a reset
-	for role, want := range map[tower.Role][]string{
-		tower.RoleCore:   {"local", "older-id"},
-		tower.RoleBackup: {"other", "local", "older-id"},
+	for _, instance := range []tower.Instance{
+		{TowerID: "local", Name: "local", Role: tower.RoleBackup, IsThisTower: true},
+		{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
+		{TowerID: "other", Name: "other", Role: tower.RoleCore},
 	} {
-		t.Run(string(role), func(t *testing.T) {
-			ctx := db.SetupTestDB(t, history.FileHistoryCollectionKey)
-			towers, err := db.GetCollection[any](ctx, tower.TowerCollectionKey)
-			require.NoError(t, err)
-			require.NoError(t, towers.Drop(ctx))
-
-			for _, instance := range []tower.Instance{
-				{TowerID: "local", Name: "local", Role: role, IsThisTower: true},
-				{TowerID: "local", Name: "own record from the list of a core", Role: tower.RoleBackup},
-				{TowerID: "other", Name: "other", Role: tower.RoleCore},
-			} {
-				require.NoError(t, tower.SaveTower(ctx, &instance))
-			}
-
-			for _, towerID := range []string{"older-id", "local", "other"} {
-				require.NoError(t, history.SaveAction(ctx, &history.FileAction{ActionType: history.FileCreate, Filepath: path, FileID: towerID, TowerID: towerID, Timestamp: time.Now()}))
-			}
-
-			actions, err := history.GetActionsAtPathAfter(ctx, path, time.Time{})
-			require.NoError(t, err)
-			assert.Equal(t, want, wlslices.Map(actions, func(a history.FileAction) string { return a.TowerID }))
-
-			newest, err := history.GetActionAtFilepath(ctx, path)
-			require.NoError(t, err)
-			assert.Equal(t, want[0], newest.TowerID)
-
-			count, err := history.CountActions(ctx)
-			require.NoError(t, err)
-			assert.Len(t, want, count)
-		})
+		require.NoError(t, tower.SaveTower(ctx, &instance))
 	}
+
+	// "older-id" is the ID that this server had before a reset
+	for _, towerID := range []string{"older-id", "local", "other"} {
+		require.NoError(t, history.SaveAction(ctx, &history.FileAction{ActionType: history.FileCreate, Filepath: path, FileID: towerID, TowerID: towerID, Timestamp: time.Now()}))
+	}
+
+	want := []string{"local", "older-id"}
+	getTowerID := func(a history.FileAction) string { return a.TowerID }
+
+	actions, err := history.GetActionsAtPathAfter(ctx, path, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, want, wlslices.Map(actions, getTowerID))
+
+	page, err := history.GetActionsPage(ctx, 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, want, wlslices.Map(page, getTowerID))
+
+	newest, err := history.GetActionAtFilepath(ctx, path)
+	require.NoError(t, err)
+	assert.Equal(t, want[0], newest.TowerID)
+
+	lifetimes, err := history.GetLifetimes(ctx)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, want, wlslices.Map(lifetimes, func(l history.FileLifetime) string { return getTowerID(l.Actions[0]) }))
+
+	_, err = history.GetLastActionByFileIDBefore(ctx, "other", time.Now())
+	assert.True(t, db.IsNotFound(err))
 }
 
-func TestGetFileState(t *testing.T) {
-	path := func(relPath string) wlfs.Filepath { return wlfs.Filepath{RootAlias: "USERS", RelPath: relPath} }
+func TestGetBackupContents(t *testing.T) {
+	ctx := db.SetupTestDB(t, db.BackupCollectionKey(history.FileHistoryCollectionKey))
 
-	create := func(minute int, fileID, to string) *history.FileAction {
-		return &history.FileAction{ActionType: history.FileCreate, Timestamp: time.Unix(int64(minute)*60, 0), FileID: fileID, Filepath: path(to)}
+	save := func(coreID, actionID, actionType, fileID, contentID string) {
+		action := &history.FileAction{ActionType: actionType, FileID: fileID, ContentID: contentID, Size: int64(len(contentID))}
+		require.NoError(t, db.SaveBackup(ctx, history.FileHistoryCollectionKey, coreID, []string{actionID}, map[string]*history.FileAction{actionID: action}))
 	}
 
-	move := func(minute int, fileID, from, to string) *history.FileAction {
-		return &history.FileAction{ActionType: history.FileMove, Timestamp: time.Unix(int64(minute)*60, 0), FileID: fileID, OriginPath: path(from), DestinationPath: path(to)}
-	}
+	save("core", "7", history.FileMove, "uploaded", "same")
+	save("core", "1", history.FileMove, "uploaded", "")
+	save("core", "2", history.FileCreate, "uploaded", "same")
+	save("core", "3", history.FileRestore, "copy", "same")
+	save("core", "4", history.FileCreate, "deleted", "deleted content")
+	save("core", "5", history.FileDelete, "deleted", "deleted content")
+	save("core", "6", history.FileCreate, "folder", "")
+	save("core", "8", history.FileCreate, "empty", file.HashToContentID(sha256.New()))
+	save("other-core", "1", history.FileCreate, "other", "other content")
 
-	tests := []struct {
-		name    string
-		actions []*history.FileAction
-		files   []string
-		past    []string
-	}{
-		{
-			"newer file replaces a folder and its files",
-			[]*history.FileAction{create(1, "folder", "bob/notes/"), create(2, "child", "bob/notes/child"), create(3, "file", "bob/notes")},
-			[]string{"bob/", "bob/notes"},
-			[]string{"bob/notes/child"},
-		},
-		{
-			"folder with a newer file replaces a file",
-			[]*history.FileAction{create(1, "folder", "bob/notes/"), create(2, "file", "bob/notes"), create(3, "child", "bob/notes/child")},
-			[]string{"bob/", "bob/notes/", "bob/notes/child"},
-			[]string{},
-		},
-		{
-			"file that moves twice in one event",
-			[]*history.FileAction{move(2, "file", "bob/b", "bob/c"), move(2, "file", "bob/a", "bob/b"), create(1, "file", "bob/a")},
-			[]string{"bob/", "bob/c"},
-			[]string{"bob/b", "bob/a"},
-		},
-	}
+	contents, err := history.GetBackupContents(ctx, "core")
+	require.NoError(t, err)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			files, past := history.GetFileState(tt.actions)
-
-			filePaths := []string{}
-			for _, f := range files {
-				filePaths = append(filePaths, f.Path.RelPath)
-			}
-
-			pastPaths := []string{}
-			for _, p := range past {
-				pastPaths = append(pastPaths, p.Path.RelPath)
-			}
-
-			assert.Equal(t, tt.files, filePaths)
-			assert.Equal(t, tt.past, pastPaths)
-		})
-	}
+	assert.ElementsMatch(t, []history.Content{
+		{ID: "same", Size: int64(len("same"))},
+		{ID: "deleted content", Size: int64(len("deleted content"))},
+	}, contents)
 }

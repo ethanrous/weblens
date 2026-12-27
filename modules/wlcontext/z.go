@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/viccon/sturdyc"
 )
 
 func init() {
@@ -29,8 +30,10 @@ var ToZ func(c context.Context) Z
 // Z is a context that consolidates all other context interfaces.
 type Z interface {
 	context.Context
-	DatabaseContext
 	LoggerContext
+
+	// GetCache returns the query cache of a collection
+	GetCache(cacheName string) *sturdyc.Client[any]
 
 	WithContext(ctx context.Context) context.Context
 }

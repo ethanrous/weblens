@@ -183,7 +183,7 @@ func GetPastFileByID(ctx context.Context, fileID string, timestamp time.Time) (*
 
 // GetActionsPage retrieves a paginated list of file actions.
 func GetActionsPage(ctx context.Context, pageSize, pageNum int) ([]history.FileAction, error) {
-	return history.GetActionsPage(ctx, pageSize, pageNum, "")
+	return history.GetActionsPage(ctx, pageSize, pageNum)
 }
 
 // GetLatestPathByID retrieves the most recent path where a file with the given ID was located.

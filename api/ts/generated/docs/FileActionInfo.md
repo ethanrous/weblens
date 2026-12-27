@@ -16,7 +16,6 @@ Name | Type | Description | Notes
 **originPath** | **string** |  | [optional] [default to undefined]
 **size** | **number** |  | [default to undefined]
 **timestamp** | **number** |  | [default to undefined]
-**towerID** | **string** |  | [default to undefined]
 
 ## Example
 
@@ -35,7 +34,6 @@ const instance: FileActionInfo = {
     originPath,
     size,
     timestamp,
-    towerID,
 };
 ```
 

@@ -58,6 +58,9 @@ func TestTower_Creation(t *testing.T) {
 
 		err := tower.SaveTower(ctx, instance)
 		assert.Error(t, err)
+
+		// The ID is not a name for a folder
+		assert.Error(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "../folder", Name: testTowerName, Role: tower.RoleCore}))
 	})
 }
 
@@ -103,42 +106,6 @@ func TestTower_Retrieval(t *testing.T) {
 		assert.NotNil(t, local)
 		assert.True(t, local.IsThisTower)
 		assert.Equal(t, instance.TowerID, local.TowerID)
-	})
-
-	t.Run("GetAllTowersByTowerID", func(t *testing.T) {
-		creatorID := primitive.NewObjectID().Hex()
-		numTowers := 3
-
-		// Create multiple towers with same creator
-		for range numTowers {
-			instance := &tower.Instance{
-				TowerID:   primitive.NewObjectID().Hex(),
-				Name:      testTowerName,
-				Role:      tower.RoleCore,
-				CreatedBy: creatorID,
-			}
-			err := tower.SaveTower(ctx, instance)
-			require.NoError(t, err)
-		}
-
-		// Create a tower with different creator
-		otherTower := &tower.Instance{
-			TowerID:   primitive.NewObjectID().Hex(),
-			Name:      testTowerName,
-			Role:      tower.RoleCore,
-			CreatedBy: "different_creator",
-		}
-		err := tower.SaveTower(ctx, otherTower)
-		require.NoError(t, err)
-
-		// Test retrieval
-		towers, err := tower.GetAllTowersByTowerID(ctx, creatorID)
-		assert.NoError(t, err)
-		assert.Len(t, towers, numTowers)
-
-		for _, tower := range towers {
-			assert.Equal(t, creatorID, tower.CreatedBy)
-		}
 	})
 }
 

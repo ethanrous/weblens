@@ -2,6 +2,7 @@
 package file
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +18,6 @@ import (
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	takeout_model "github.com/ethanrous/weblens/models/takeout"
-	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -151,9 +151,11 @@ func (fs *ServiceImpl) GetFileByFilepath(ctx context.Context, filepath file_syst
 			return nil, wlerrors.ReplaceStack(wlerrors.Errorf("failed to load childFile [%s]: %w", childFile.GetPortablePath().String(), file_model.ErrFileNotFound))
 		}
 
-		childFile, err = childFile.GetChild(child)
+		parent := childFile
+
+		childFile, err = parent.GetChild(child)
 		if err != nil {
-			return nil, err
+			return nil, cmp.Or(RequireReadable(parent), err)
 		}
 	}
 
@@ -170,11 +172,7 @@ func (fs *ServiceImpl) GetFileByContentID(ctx context.Context, contentID string)
 	for _, fID := range media.FileIDs {
 		f, err := fs.GetFileByID(ctx, fID)
 		if err != nil {
-			if wlerrors.Is(err, file_model.ErrFileNotFound) {
-				continue // Skip files that are not found
-			}
-
-			return nil, err // Return other errors
+			continue
 		}
 
 		if f.GetContentID() == media.ContentID {
@@ -263,22 +261,6 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	}
 
 	if len(files) == 0 {
-		return nil
-	}
-
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	if local.Role == tower_model.RoleBackup {
-		for _, file := range files {
-			err = fs.discardFile(ctx, file)
-			if err != nil {
-				return err
-			}
-		}
-
 		return nil
 	}
 
@@ -600,37 +582,6 @@ func (fs *ServiceImpl) RecursiveEnsureChildrenLoaded(ctx context.Context, file *
 
 		return err
 	})
-}
-
-// InitBackupDirectory returns the folder that holds the files of a core, and creates it and its restore folder if they are missing.
-func (fs *ServiceImpl) InitBackupDirectory(ctx context.Context, core tower_model.Instance) (*file_model.WeblensFileImpl, error) {
-	backupRoot, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
-	if err != nil {
-		return nil, err
-	}
-
-	backupDir, err := backupRoot.GetChild(core.TowerID)
-	if err == nil {
-		return backupDir, nil
-	}
-
-	backupPath := backupRoot.GetPortablePath().Child(core.TowerID, true)
-
-	for _, path := range []file_system.Filepath{backupPath, file_model.RestoreDirPath.Child(core.TowerID, true)} {
-		_, err = mkdir(path)
-		if err != nil && !wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-			return nil, err
-		}
-	}
-
-	backupDir = file_model.NewWeblensFile(file_model.NewFileOptions{Path: backupPath, FileID: core.TowerID})
-
-	err = backupDir.SetParent(backupRoot)
-	if err != nil {
-		return nil, err
-	}
-
-	return backupDir, fs.AddFile(ctx, backupDir)
 }
 
 // ResizeUp updates the size of parent directories when a file changes.

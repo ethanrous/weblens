@@ -90,7 +90,7 @@ func CanUserAccessFile(ctx context.Context, user *user_model.User, file *file_mo
 	isOwner := ownerName == user.GetUsername() && ownerName != user_model.PublicUserName
 
 	// If the user is the owner of the file, we can access it regardless of the share
-	// FIXME: Make admin access more granular. The current behavior is so backup operations can work.
+	// FIXME: Make admin access more granular.
 	if isOwner || user.IsAdmin() {
 		return share_model.NewFullPermissions(), nil
 	}

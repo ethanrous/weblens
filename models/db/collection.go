@@ -27,7 +27,7 @@ const (
 )
 
 // ErrNoDatabase indicates that the context does not contain a database instance.
-var ErrNoDatabase = wlerrors.New("context is not a DatabaseContext")
+var ErrNoDatabase = wlerrors.New("context has no database")
 
 // ContextualizedCollection wraps a MongoDB collection with context for logging and caching.
 type ContextualizedCollection[T any] struct {

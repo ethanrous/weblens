@@ -9,6 +9,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
+	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
@@ -68,6 +69,34 @@ func GetDocuments(ctx ctxservice.RequestContext, params wlstructs.BackupDocument
 	}
 
 	ctx.JSON(http.StatusOK, documents)
+}
+
+// GetContent godoc
+//
+//	@ID			GetBackupContent
+//
+//	@Summary	Download a content of this server for a backup, also of a deleted file
+//	@Tags		Towers
+//	@Produce	octet-stream
+//
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
+//
+//	@Param		contentID	path		string	true	"Content ID"
+//	@Success	200			{string}	binary	"Content"
+//	@Failure	401
+//	@Failure	404
+//	@Failure	500
+//	@Router		/tower/backup/content/{contentID} [get]
+func GetContent(ctx ctxservice.RequestContext) {
+	path, err := file_service.GetContentPath(ctx, ctx.FileService, ctx.Path("contentID"))
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	http.ServeFile(ctx.W, ctx.Req, path.ToAbsolute())
 }
 
 // LaunchBackup godoc

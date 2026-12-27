@@ -51,16 +51,6 @@ export interface BackupDocumentsParams {
     'collection': string;
     'ids': Array<string>;
 }
-export interface BackupInfo {
-    /**
-     * ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.
-     */
-    'actionCount'?: number;
-    'fileHistory'?: Array<FileActionInfo>;
-    'instances'?: Array<TowerInfo>;
-    'tokens'?: Array<TokenInfo>;
-    'users'?: Array<UserInfoArchive>;
-}
 export interface Bundle {
     'auth.allow_registrations'?: boolean;
     'embed.processing_enabled'?: boolean;
@@ -85,7 +75,6 @@ export interface FileActionInfo {
     'originPath'?: string;
     'size': number;
     'timestamp': number;
-    'towerID': string;
 }
 export interface FileCreateTagParams {
     'color'?: string;
@@ -387,19 +376,6 @@ export interface UserInfo {
     'permissionLevel': number;
     'token'?: string;
     'trashID': string;
-    'updatedAt': number;
-    'username': string;
-}
-export interface UserInfoArchive {
-    'activated': boolean;
-    'fullName': string;
-    'homeID': string;
-    'isOnline'?: boolean;
-    'password'?: string;
-    'permissionLevel': number;
-    'token'?: string;
-    'trashID': string;
-    'updatedAt': number;
     'username': string;
 }
 export interface WLResponseInfo {
@@ -5183,6 +5159,40 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
+         * @summary Download a content of this server for a backup, also of a deleted file
+         * @param {string} contentID Content ID
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getBackupContent: async (contentID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'contentID' is not null or undefined
+            assertParamExists('getBackupContent', 'contentID', contentID)
+            const localVarPath = `/tower/backup/content/{contentID}`
+                .replace(`{${"contentID"}}`, encodeURIComponent(String(contentID)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            localVarHeaderParameter['Accept'] = 'application/octet-stream';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
          * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
@@ -5210,43 +5220,6 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getBackupInfo: async (timestamp: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'timestamp' is not null or undefined
-            assertParamExists('getBackupInfo', 'timestamp', timestamp)
-            const localVarPath = `/tower/backup`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'GET', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            if (timestamp !== undefined) {
-                localVarQueryParameter['timestamp'] = timestamp;
-            }
-
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -5595,6 +5568,19 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @summary Download a content of this server for a backup, also of a deleted file
+         * @param {string} contentID Content ID
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async getBackupContent(contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupContent(contentID, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['TowersApi.getBackupContent']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
          * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
@@ -5604,19 +5590,6 @@ export const TowersApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupDocuments(request, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.getBackupDocuments']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BackupInfo>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupInfo(timestamp, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['TowersApi.getBackupInfo']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -5781,6 +5754,16 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * 
+         * @summary Download a content of this server for a backup, also of a deleted file
+         * @param {string} contentID Content ID
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        getBackupContent(contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<string> {
+            return localVarFp.getBackupContent(contentID, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
          * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
@@ -5788,16 +5771,6 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          */
         getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): AxiosPromise<{ [key: string]: any; }> {
             return localVarFp.getBackupDocuments(request, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Get information about a file
-         * @param {string} timestamp Timestamp in milliseconds since epoch
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig): AxiosPromise<BackupInfo> {
-            return localVarFp.getBackupInfo(timestamp, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -5940,6 +5913,17 @@ export class TowersApi extends BaseAPI {
 
     /**
      * 
+     * @summary Download a content of this server for a backup, also of a deleted file
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public getBackupContent(contentID: string, options?: RawAxiosRequestConfig) {
+        return TowersApiFp(this.configuration).getBackupContent(contentID, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @summary Get documents of this server for a backup, including password hashes and API keys
      * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
@@ -5947,17 +5931,6 @@ export class TowersApi extends BaseAPI {
      */
     public getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig) {
         return TowersApiFp(this.configuration).getBackupDocuments(request, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Get information about a file
-     * @param {string} timestamp Timestamp in milliseconds since epoch
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public getBackupInfo(timestamp: string, options?: RawAxiosRequestConfig) {
-        return TowersApiFp(this.configuration).getBackupInfo(timestamp, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

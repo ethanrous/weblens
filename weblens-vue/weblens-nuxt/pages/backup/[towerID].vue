@@ -228,14 +228,6 @@
                 </div>
             </div>
         </div>
-
-        <div class="bg-card-background-primary mb-6 rounded-lg border">
-            <div class="border-b px-4 py-3">
-                <h4 class="font-medium">File Tree</h4>
-                <FileList :files="filesStore.files" />
-            </div>
-            <div></div>
-        </div>
     </div>
 </template>
 
@@ -258,8 +250,6 @@ import ProgressSquare from '~/components/atom/ProgressSquare.vue'
 import WeblensButton from '~/components/atom/WeblensButton.vue'
 import WebsocketStatus from '~/components/atom/WebsocketStatus.vue'
 import CopyBox from '~/components/molecule/CopyBox.vue'
-import FileList from '~/components/organism/FileList.vue'
-import useFilesStore from '~/stores/files'
 import useLocationStore from '~/stores/location'
 import useWebsocketStore from '~/stores/websocket'
 import { WsAction } from '~/types/websocket'
@@ -268,7 +258,6 @@ import { humanBytesStr } from '~/util/humanBytes'
 const remotesStore = useRemotesStore()
 const backupStore = useBackupStore()
 const websocketStore = useWebsocketStore()
-const filesStore = useFilesStore()
 const locationStore = useLocationStore()
 
 // Reactive timestamp for real-time progress updates

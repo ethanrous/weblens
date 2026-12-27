@@ -5,10 +5,6 @@ type TowerInfo struct {
 	ID   string `json:"id" validate:"required"`
 	Name string `json:"name" validate:"required"`
 
-	// Only applies to "core" server entries. This is the apiKey that remote server is using to connect to local,
-	// if local is core. If local is backup, then this is the key being used to connect to remote core
-	UsingKey string `json:"-" validate:"required"`
-
 	// Core or Backup
 	Role string `json:"role" validate:"required"`
 
@@ -24,9 +20,6 @@ type TowerInfo struct {
 	BackupSize int64 `json:"backupSize" validate:"required" format:"int64"`
 
 	UserCount int `json:"userCount" validate:"required"`
-
-	// If this server info represents this local server
-	IsThisServer bool `json:"-" validate:"required"`
 
 	Online bool `json:"online" validate:"required"`
 

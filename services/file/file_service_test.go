@@ -3,7 +3,9 @@ package file //nolint:testpackage
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +16,6 @@ import (
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -366,7 +367,7 @@ func TestFileService_RenameFile_Integration(t *testing.T) {
 
 func TestFileService_DeleteFiles_Integration(t *testing.T) {
 	t.Run("deletes file on core tower", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleCore))
+		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
 
@@ -833,28 +834,6 @@ func TestFileService_ResizeUp_Integration(t *testing.T) {
 	})
 }
 
-func TestFileService_DeleteFiles_BackupRole(t *testing.T) {
-	t.Run("deletes file on backup tower", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleBackup))
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
-		require.NoError(t, err)
-
-		file := createTestFile(t, ctx, fs, userHome, "backupdelete.txt", []byte("backup content"))
-		filePath := file.GetPortablePath()
-
-		err = fs.DeleteFiles(ctx, file)
-		require.NoError(t, err)
-
-		// Verify: file removed from original location
-		assertFileNotExistsOnDisk(t, filePath)
-	})
-}
-
 func TestMakeUniqueChildName(t *testing.T) {
 	t.Run("returns original name when no conflict", func(t *testing.T) {
 		ctx, _ := newIntegrationTestContext(t)
@@ -1156,32 +1135,6 @@ func TestFileService_GetChildren_LoadsNewChildren(t *testing.T) {
 		require.Len(t, kept, 1)
 		assert.Equal(t, "broken-link", kept[0].Name())
 	})
-
-	t.Run("loads files of a core on a backup tower", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleBackup))
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		coreFolder, err := fs.InitBackupDirectory(ctx, tower_model.Instance{TowerID: "core-tower"})
-		require.NoError(t, err)
-
-		backupPath := coreFolder.GetPortablePath().Child("admin", true).Child("folder", true)
-		require.NoError(t, os.MkdirAll(backupPath.ToAbsolute(), os.ModePerm))
-
-		homePath := file_model.UsersRootPath.Child("admin", true)
-		require.NoError(t, history.SaveActions(ctx, []history.FileAction{
-			{ActionType: history.FileCreate, FileID: "home-id", TowerID: "core-tower", Filepath: homePath},
-			{ActionType: history.FileCreate, FileID: "folder-id", TowerID: "core-tower", Filepath: homePath.Child("folder", true)},
-			// A backup tower can have its own entry for the same move
-			{ActionType: history.FileMove, FileID: "folder-id", TowerID: appCtx.LocalTowerID, OriginPath: backupPath, DestinationPath: backupPath, Timestamp: time.Now()},
-		}))
-
-		folder, err := fs.GetFileByFilepath(ctx, backupPath)
-		require.NoError(t, err)
-		assert.Equal(t, "folder-id", folder.ID())
-	})
 }
 
 func TestFileService_MoveFiles_SkipJournal(t *testing.T) {
@@ -1213,7 +1166,7 @@ func TestFileService_MoveFiles_SkipJournal(t *testing.T) {
 
 func TestFileService_DeleteFiles_SkipJournal(t *testing.T) {
 	t.Run("deletes file with skip journal context", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t, withTowerRole(tower_model.RoleBackup))
+		ctx, _ := newIntegrationTestContext(t)
 		appCtx, ok := ctxservice.FromContext(ctx)
 		require.True(t, ok)
 
@@ -1503,18 +1456,6 @@ func TestFileService_GetFileByID_RootFile(t *testing.T) {
 		fs := appCtx.GetFileService()
 
 		root, err := fs.GetFileByID(ctx, file_model.RestoreTreeKey)
-		require.NoError(t, err)
-		assert.NotNil(t, root)
-	})
-
-	t.Run("gets BACKUP root by ID", func(t *testing.T) {
-		ctx, _ := newIntegrationTestContext(t)
-		appCtx, ok := ctxservice.FromContext(ctx)
-		require.True(t, ok)
-
-		fs := appCtx.GetFileService()
-
-		root, err := fs.GetFileByID(ctx, file_model.BackupTreeKey)
 		require.NoError(t, err)
 		assert.NotNil(t, root)
 	})
@@ -1891,4 +1832,88 @@ func TestFileSystemErrors(t *testing.T) {
 	assert.NoError(t, removeSingle(path))
 	assert.NoError(t, removeSingle(locked))
 	assert.DirExists(t, locked.ToAbsolute())
+}
+
+func TestStoreContent(t *testing.T) {
+	_, _ = newIntegrationTestContext(t)
+
+	const coreID = "core"
+
+	contentHash := sha256.New()
+	_, _ = io.WriteString(contentHash, "first half, second half")
+	contentID := file_model.HashToContentID(contentHash)
+
+	stored, err := GetStoredContents(coreID)
+	require.NoError(t, err)
+	require.Empty(t, stored)
+
+	// These downloads run at the same time. One of them ends early, and one has other content.
+	var started, done sync.WaitGroup
+
+	errInterrupted := wlerrors.New("interrupted")
+
+	for i, wantErr := range []error{nil, errInterrupted, file_model.ErrFileNotFound, nil} {
+		started.Add(1)
+		done.Go(func() {
+			err := StoreContent(coreID, contentID, func(dest io.Writer) error {
+				_, err := io.WriteString(dest, "first half, ")
+				assert.NoError(t, err)
+
+				started.Done()
+				started.Wait()
+
+				if errors.Is(wantErr, errInterrupted) {
+					return wantErr
+				} else if wantErr != nil {
+					return nil
+				}
+
+				_, err = io.WriteString(dest, "second half")
+
+				return err
+			})
+			assert.ErrorIs(t, err, wantErr, "download %d", i)
+		})
+	}
+
+	done.Wait()
+
+	paths, err := getChildFilepaths(file_model.RestoreDirPath.Child(coreID, true))
+	require.NoError(t, err)
+	require.Len(t, paths, 1)
+
+	assert.Equal(t, contentID, paths[0].Filename())
+
+	content, err := os.ReadFile(paths[0].ToAbsolute())
+	require.NoError(t, err)
+	assert.Equal(t, "first half, second half", string(content))
+}
+
+func TestGetContentPath(t *testing.T) {
+	ctx, _ := newIntegrationTestContext(t)
+	appCtx, ok := ctxservice.FromContext(ctx)
+	require.True(t, ok)
+
+	fs := appCtx.GetFileService()
+
+	userHome, err := fs.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("testuser", true))
+	require.NoError(t, err)
+
+	// This file gets its content on the disk, so only its last action has the content ID
+	folder := createTestFolder(t, ctx, fs, userHome, "folder")
+	file := createTestFile(t, ctx, fs, userHome, "file.txt", []byte{})
+	require.NoError(t, fs.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, folder))
+	require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("content"), 0o600))
+
+	ctx, fs = reloadFileService(t, ctx)
+	folder, err = fs.GetFileByID(ctx, folder.ID())
+	require.NoError(t, err)
+	children, err := fs.GetChildren(ctx, folder)
+	require.NoError(t, err)
+	require.Len(t, children, 1)
+
+	ctx, fs = reloadFileService(t, ctx)
+	path, err := GetContentPath(ctx, fs, children[0].GetContentID())
+	require.NoError(t, err)
+	assert.Equal(t, file.GetPortablePath(), path)
 }

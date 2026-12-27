@@ -2570,51 +2570,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/tower/backup": {
-            "get": {
-                "security": [
-                    {
-                        "ApiKeyAuth": [
-                            "admin"
-                        ]
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Towers"
-                ],
-                "summary": "Get information about a file",
-                "operationId": "GetBackupInfo",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Timestamp in milliseconds since epoch",
-                        "name": "timestamp",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Backup Info",
-                        "schema": {
-                            "$ref": "#/definitions/BackupInfo"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request"
-                    },
-                    "404": {
-                        "description": "Not Found"
-                    },
-                    "500": {
-                        "description": "Internal Server Error"
-                    }
-                }
-            }
-        },
         "/tower/backup/changes": {
             "get": {
                 "security": [
@@ -2668,6 +2623,56 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/tower/backup/content/{contentID}": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": [
+                            "owner"
+                        ]
+                    },
+                    {
+                        "ApiKeyAuth": [
+                            "owner"
+                        ]
+                    }
+                ],
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Download a content of this server for a backup, also of a deleted file",
+                "operationId": "GetBackupContent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Content ID",
+                        "name": "contentID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Content",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Not Found"
                     },
                     "500": {
                         "description": "Internal Server Error"
@@ -3935,39 +3940,6 @@ const docTemplate = `{
                 }
             }
         },
-        "BackupInfo": {
-            "type": "object",
-            "properties": {
-                "actionCount": {
-                    "description": "ActionCount is the number of actions in the whole history of the core, even when FileHistory is only a part of it.",
-                    "type": "integer"
-                },
-                "fileHistory": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/FileActionInfo"
-                    }
-                },
-                "instances": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/TowerInfo"
-                    }
-                },
-                "tokens": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/TokenInfo"
-                    }
-                },
-                "users": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/UserInfoArchive"
-                    }
-                }
-            }
-        },
         "Bundle": {
             "type": "object",
             "properties": {
@@ -4007,8 +3979,7 @@ const docTemplate = `{
                 "eventID",
                 "fileID",
                 "size",
-                "timestamp",
-                "towerID"
+                "timestamp"
             ],
             "properties": {
                 "actionType": {
@@ -4046,9 +4017,6 @@ const docTemplate = `{
                 "timestamp": {
                     "type": "integer",
                     "format": "int64"
-                },
-                "towerID": {
-                    "type": "string"
                 }
             }
         },
@@ -4828,7 +4796,6 @@ const docTemplate = `{
                 "homeID",
                 "permissionLevel",
                 "trashID",
-                "updatedAt",
                 "username"
             ],
             "properties": {
@@ -4852,55 +4819,6 @@ const docTemplate = `{
                 },
                 "trashID": {
                     "type": "string"
-                },
-                "updatedAt": {
-                    "type": "integer",
-                    "format": "int64"
-                },
-                "username": {
-                    "type": "string"
-                }
-            }
-        },
-        "UserInfoArchive": {
-            "type": "object",
-            "required": [
-                "activated",
-                "fullName",
-                "homeID",
-                "permissionLevel",
-                "trashID",
-                "updatedAt",
-                "username"
-            ],
-            "properties": {
-                "activated": {
-                    "type": "boolean"
-                },
-                "fullName": {
-                    "type": "string"
-                },
-                "homeID": {
-                    "type": "string"
-                },
-                "isOnline": {
-                    "type": "boolean"
-                },
-                "password": {
-                    "type": "string"
-                },
-                "permissionLevel": {
-                    "type": "integer"
-                },
-                "token": {
-                    "type": "string"
-                },
-                "trashID": {
-                    "type": "string"
-                },
-                "updatedAt": {
-                    "type": "integer",
-                    "format": "int64"
                 },
                 "username": {
                     "type": "string"

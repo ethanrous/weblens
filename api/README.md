@@ -139,8 +139,8 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**EnableTraceLogging**](docs/TowersAPI.md#enabletracelogging) | **Post** /tower/trace | Enable trace logging
 *TowersAPI* | [**FlushCache**](docs/TowersAPI.md#flushcache) | **Delete** /tower/cache | Flush Cache
 *TowersAPI* | [**GetBackupChanges**](docs/TowersAPI.md#getbackupchanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
+*TowersAPI* | [**GetBackupContent**](docs/TowersAPI.md#getbackupcontent) | **Get** /tower/backup/content/{contentID} | Download a content of this server for a backup, also of a deleted file
 *TowersAPI* | [**GetBackupDocuments**](docs/TowersAPI.md#getbackupdocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
-*TowersAPI* | [**GetBackupInfo**](docs/TowersAPI.md#getbackupinfo) | **Get** /tower/backup | Get information about a file
 *TowersAPI* | [**GetPagedHistoryActions**](docs/TowersAPI.md#getpagedhistoryactions) | **Get** /tower/history | Get a page of file actions
 *TowersAPI* | [**GetRemotes**](docs/TowersAPI.md#getremotes) | **Get** /tower | Get all remotes
 *TowersAPI* | [**GetRunningTasks**](docs/TowersAPI.md#getrunningtasks) | **Get** /tower/tasks | Get Running Tasks
@@ -169,7 +169,6 @@ Class | Method | HTTP request | Description
  - [AddUserParams](docs/AddUserParams.md)
  - [BackupChanges](docs/BackupChanges.md)
  - [BackupDocumentsParams](docs/BackupDocumentsParams.md)
- - [BackupInfo](docs/BackupInfo.md)
  - [Bundle](docs/Bundle.md)
  - [CreateFolderBody](docs/CreateFolderBody.md)
  - [FileActionInfo](docs/FileActionInfo.md)
@@ -210,7 +209,6 @@ Class | Method | HTTP request | Description
  - [TowerInfo](docs/TowerInfo.md)
  - [UpdateFileParams](docs/UpdateFileParams.md)
  - [UserInfo](docs/UserInfo.md)
- - [UserInfoArchive](docs/UserInfoArchive.md)
  - [WLResponseInfo](docs/WLResponseInfo.md)
  - [WeblensErrorInfo](docs/WeblensErrorInfo.md)
  - [WlstructsInitServerParams](docs/WlstructsInitServerParams.md)

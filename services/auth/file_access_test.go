@@ -9,7 +9,6 @@ import (
 	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
-	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
@@ -63,10 +62,6 @@ func (s *stubFileService) RecursiveEnsureChildrenLoaded(_ context.Context, _ *fi
 }
 
 func (s *stubFileService) CreateUserHome(_ context.Context, _ *user_model.User) error {
-	panic("not implemented")
-}
-
-func (s *stubFileService) InitBackupDirectory(_ context.Context, _ tower_model.Instance) (*file_model.WeblensFileImpl, error) {
 	panic("not implemented")
 }
 
@@ -146,7 +141,7 @@ func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 
 	return ctxservice.RequestContext{
-		AppContext:  appCtx,
+		AppContext: appCtx,
 		ReqCtx:     req.Context(),
 		Req:        req,
 		W:          w,
