@@ -206,10 +206,12 @@ func Routes(cnf config.Provider) *router.Router {
 			r.Get("/tasks", tower_api.GetRunningTasks)
 
 			r.Post("/reset", router.RequireOwner, tower_api.ResetServer)
-			r.Post("/remote", router.WithBody(tower_api.AttachRemote))
+			r.Post("/remote", router.RequireOwner, router.WithBody(tower_api.AttachRemote))
 			r.Get("", tower_api.GetRemotes)
 
 			r.Get("/backup", history_api.DoFullBackup)
+			r.Get("/backup/changes", router.RequireOwner, backup_api.GetChanges)
+			r.Post("/backup/documents", router.RequireOwner, router.WithBody(backup_api.GetDocuments))
 
 			r.Post("/{serverID}/backup", backup_api.LaunchBackup)
 

@@ -1133,7 +1133,7 @@ func TestNewFileUpload_RejectsForeignParentFolder(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	attackerToken, err := auth.GenerateNewToken(coreSetup.ctx, "attacker-token", "attacker", coreSetup.ctx.LocalTowerID)
+	attackerToken, err := auth.GenerateNewToken(coreSetup.ctx, "attacker-token", "attacker")
 	require.NoError(t, err)
 
 	attackerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(attackerToken.Token[:]))

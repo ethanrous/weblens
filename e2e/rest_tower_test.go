@@ -325,7 +325,7 @@ func TestGetRunningTasks(t *testing.T) {
 		}).Execute()
 		require.NoError(t, err)
 
-		token, err := auth.GenerateNewToken(ctx, "scanner-token", "scanner", ctx.LocalTowerID)
+		token, err := auth.GenerateNewToken(ctx, "scanner-token", "scanner")
 		require.NoError(t, err)
 
 		encodedToken := base64.StdEncoding.EncodeToString(token.Token[:])

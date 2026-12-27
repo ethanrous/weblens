@@ -4,20 +4,18 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**CreatedBy** | **string** |  | 
 **CreatedTime** | **int64** |  | 
 **Id** | **string** |  | 
 **LastUsed** | **int64** |  | 
 **Nickname** | **string** |  | 
 **Owner** | **string** |  | 
-**RemoteUsing** | **string** |  | 
 **Token** | **string** |  | 
 
 ## Methods
 
 ### NewTokenInfo
 
-`func NewTokenInfo(createdBy string, createdTime int64, id string, lastUsed int64, nickname string, owner string, remoteUsing string, token string, ) *TokenInfo`
+`func NewTokenInfo(createdTime int64, id string, lastUsed int64, nickname string, owner string, token string, ) *TokenInfo`
 
 NewTokenInfo instantiates a new TokenInfo object
 This constructor will assign default values to properties that have it defined,
@@ -31,26 +29,6 @@ will change when the set of required properties is changed
 NewTokenInfoWithDefaults instantiates a new TokenInfo object
 This constructor will only assign default values to properties that have it defined,
 but it doesn't guarantee that properties required by API are set
-
-### GetCreatedBy
-
-`func (o *TokenInfo) GetCreatedBy() string`
-
-GetCreatedBy returns the CreatedBy field if non-nil, zero value otherwise.
-
-### GetCreatedByOk
-
-`func (o *TokenInfo) GetCreatedByOk() (*string, bool)`
-
-GetCreatedByOk returns a tuple with the CreatedBy field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetCreatedBy
-
-`func (o *TokenInfo) SetCreatedBy(v string)`
-
-SetCreatedBy sets CreatedBy field to given value.
-
 
 ### GetCreatedTime
 
@@ -150,26 +128,6 @@ and a boolean to check if the value has been set.
 `func (o *TokenInfo) SetOwner(v string)`
 
 SetOwner sets Owner field to given value.
-
-
-### GetRemoteUsing
-
-`func (o *TokenInfo) GetRemoteUsing() string`
-
-GetRemoteUsing returns the RemoteUsing field if non-nil, zero value otherwise.
-
-### GetRemoteUsingOk
-
-`func (o *TokenInfo) GetRemoteUsingOk() (*string, bool)`
-
-GetRemoteUsingOk returns a tuple with the RemoteUsing field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetRemoteUsing
-
-`func (o *TokenInfo) SetRemoteUsing(v string)`
-
-SetRemoteUsing sets RemoteUsing field to given value.
 
 
 ### GetToken

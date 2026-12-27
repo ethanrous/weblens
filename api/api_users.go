@@ -681,12 +681,12 @@ type ApiGetUsersRequest struct {
 	ApiService *UsersAPIService
 }
 
-func (r ApiGetUsersRequest) Execute() ([]UserInfoArchive, *http.Response, error) {
+func (r ApiGetUsersRequest) Execute() ([]UserInfo, *http.Response, error) {
 	return r.ApiService.GetUsersExecute(r)
 }
 
 /*
-GetUsers Get all users, including (possibly) sensitive information like password hashes
+GetUsers Get all users
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @return ApiGetUsersRequest
@@ -699,13 +699,13 @@ func (a *UsersAPIService) GetUsers(ctx context.Context) ApiGetUsersRequest {
 }
 
 // Execute executes the request
-//  @return []UserInfoArchive
-func (a *UsersAPIService) GetUsersExecute(r ApiGetUsersRequest) ([]UserInfoArchive, *http.Response, error) {
+//  @return []UserInfo
+func (a *UsersAPIService) GetUsersExecute(r ApiGetUsersRequest) ([]UserInfo, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodGet
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  []UserInfoArchive
+		localVarReturnValue  []UserInfo
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "UsersAPIService.GetUsers")

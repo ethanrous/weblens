@@ -2615,6 +2615,119 @@ const docTemplate = `{
                 }
             }
         },
+        "/tower/backup/changes": {
+            "get": {
+                "security": [
+                    {
+                        "SessionAuth": [
+                            "owner"
+                        ]
+                    },
+                    {
+                        "ApiKeyAuth": [
+                            "owner"
+                        ]
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Get the IDs of the documents that a backup of this server needs",
+                "operationId": "GetBackupChanges",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Collections that the backup server knows",
+                        "name": "collections",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Position from the last backup",
+                        "name": "position",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Changes since the position, or all documents if it is not usable",
+                        "schema": {
+                            "$ref": "#/definitions/BackupChanges"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/tower/backup/documents": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": [
+                            "owner"
+                        ]
+                    },
+                    {
+                        "ApiKeyAuth": [
+                            "owner"
+                        ]
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Get documents of this server for a backup, including password hashes and API keys",
+                "operationId": "GetBackupDocuments",
+                "parameters": [
+                    {
+                        "description": "Collection and IDs of the documents",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/BackupDocumentsParams"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Those documents that still exist, by ID, as Extended JSON of MongoDB",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
         "/tower/cache": {
             "delete": {
                 "security": [
@@ -2752,12 +2865,12 @@ const docTemplate = `{
                 "security": [
                     {
                         "SessionAuth": [
-                            "admin"
+                            "owner"
                         ]
                     },
                     {
                         "ApiKeyAuth": [
-                            "admin"
+                            "owner"
                         ]
                     }
                 ],
@@ -2786,6 +2899,9 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
                     }
                 }
             }
@@ -3217,7 +3333,7 @@ const docTemplate = `{
                 "tags": [
                     "Users"
                 ],
-                "summary": "Get all users, including (possibly) sensitive information like password hashes",
+                "summary": "Get all users",
                 "operationId": "GetUsers",
                 "responses": {
                     "200": {
@@ -3225,7 +3341,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/UserInfoArchive"
+                                "$ref": "#/definitions/UserInfo"
                             }
                         }
                     },
@@ -3775,6 +3891,47 @@ const docTemplate = `{
                 },
                 "username": {
                     "type": "string"
+                }
+            }
+        },
+        "BackupChanges": {
+            "type": "object",
+            "properties": {
+                "ids": {
+                    "description": "IDs are the IDs of the documents by collection. A deleted document is listed too.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "isFull": {
+                    "description": "IsFull is true if IDs has all documents of the core, and not only the changed ones.",
+                    "type": "boolean"
+                },
+                "position": {
+                    "description": "Position is where the next backup continues. Only the core can read it.",
+                    "type": "string"
+                }
+            }
+        },
+        "BackupDocumentsParams": {
+            "type": "object",
+            "required": [
+                "collection",
+                "ids"
+            ],
+            "properties": {
+                "collection": {
+                    "type": "string"
+                },
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -4544,19 +4701,14 @@ const docTemplate = `{
         "TokenInfo": {
             "type": "object",
             "required": [
-                "createdBy",
                 "createdTime",
                 "id",
                 "lastUsed",
                 "nickname",
                 "owner",
-                "remoteUsing",
                 "token"
             ],
             "properties": {
-                "createdBy": {
-                    "type": "string"
-                },
                 "createdTime": {
                     "type": "integer",
                     "format": "int64"
@@ -4572,9 +4724,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "owner": {
-                    "type": "string"
-                },
-                "remoteUsing": {
                     "type": "string"
                 },
                 "token": {

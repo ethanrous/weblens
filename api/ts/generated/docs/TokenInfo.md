@@ -5,13 +5,11 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**createdBy** | **string** |  | [default to undefined]
 **createdTime** | **number** |  | [default to undefined]
 **id** | **string** |  | [default to undefined]
 **lastUsed** | **number** |  | [default to undefined]
 **nickname** | **string** |  | [default to undefined]
 **owner** | **string** |  | [default to undefined]
-**remoteUsing** | **string** |  | [default to undefined]
 **token** | **string** |  | [default to undefined]
 
 ## Example
@@ -20,13 +18,11 @@ Name | Type | Description | Notes
 import { TokenInfo } from './api';
 
 const instance: TokenInfo = {
-    createdBy,
     createdTime,
     id,
     lastUsed,
     nickname,
     owner,
-    remoteUsing,
     token,
 };
 ```

@@ -93,7 +93,6 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		DisplayName: initBody.FullName,
 		UserPerms:   user_model.UserPermissionOwner,
 		Activated:   true,
-		CreatedBy:   local.TowerID,
 	}
 
 	// The setup replaces an existing user with the same username
@@ -229,7 +228,7 @@ func createOwnerCredentials(ctx context.Context, local tower_model.Instance, own
 	if local.IsCore() && cnf.GenerateAdminAPIToken {
 		wlog.FromContext(ctx).Debug().Msgf("Generating initial admin API token for user [%s]", owner.GetUsername())
 
-		_, err := auth.GenerateNewToken(ctx, "Initial Admin API Token", owner.GetUsername(), local.TowerID)
+		_, err := auth.GenerateNewToken(ctx, "Initial Admin API Token", owner.GetUsername())
 		if err != nil {
 			return err
 		}

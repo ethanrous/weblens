@@ -91,7 +91,7 @@ func TestUser_Creation(t *testing.T) {
 				DisplayName: testDisplayName,
 			}
 
-			err := usermodel.ValidateUser(ctx, usr)
+			err := usermodel.SaveUser(ctx, usr)
 			assert.Error(t, err, "Should fail for username: %s", username)
 		}
 	})
@@ -387,10 +387,10 @@ func TestUser_Delete(t *testing.T) {
 		otherSession, err := session.Create(ctx, "other")
 		require.NoError(t, err)
 
-		userKey, err := auth.GenerateNewToken(ctx, "key", usr.Username, "tower")
+		userKey, err := auth.GenerateNewToken(ctx, "key", usr.Username)
 		require.NoError(t, err)
 
-		otherKey, err := auth.GenerateNewToken(ctx, "key", "other", "tower")
+		otherKey, err := auth.GenerateNewToken(ctx, "key", "other")
 		require.NoError(t, err)
 
 		err = usr.Delete(ctx)

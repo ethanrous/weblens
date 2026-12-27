@@ -211,7 +211,7 @@ func TestSetFolderCover_RejectsForeignMedia(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	attackerToken, err := auth.GenerateNewToken(coreSetup.ctx, "coverthief-token", "coverthief", coreSetup.ctx.LocalTowerID)
+	attackerToken, err := auth.GenerateNewToken(coreSetup.ctx, "coverthief-token", "coverthief")
 	require.NoError(t, err)
 
 	attackerClient := getAPIClientFromConfig(coreSetup.cnf, base64.StdEncoding.EncodeToString(attackerToken.Token[:]))

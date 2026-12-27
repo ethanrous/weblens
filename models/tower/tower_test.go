@@ -185,6 +185,45 @@ func TestTower_Updates(t *testing.T) {
 		assert.Equal(t, tower.RoleCore, updated.Role)
 	})
 
+	t.Run("ReplaceKnownTower", func(t *testing.T) {
+		ctx := db.SetupTestDB(t, tower.TowerCollectionKey)
+
+		local, err := tower.CreateLocal(ctx)
+		require.NoError(t, err)
+
+		// A server can also be one of its own remotes
+		for _, key := range []string{"old key", "new key"} {
+			require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: local.TowerID, Name: testTowerName, Role: tower.RoleBackup, OutgoingKey: key}))
+		}
+
+		remotes, err := tower.GetRemotes(ctx)
+		require.NoError(t, err)
+		require.Len(t, remotes, 1)
+		assert.Equal(t, "new key", remotes[0].OutgoingKey)
+
+		unchanged, err := tower.GetLocal(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, local, unchanged)
+	})
+
+	t.Run("SetBackupPosition", func(t *testing.T) {
+		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore, BackupPosition: "first"}))
+
+		core, err := tower.GetTowerByID(ctx, "core")
+		require.NoError(t, err)
+		require.NoError(t, tower.SetBackupPosition(ctx, core, "second", "version"))
+
+		// The core is added again while a backup runs, so the position of this backup does not count
+		core, err = tower.GetTowerByID(ctx, "core")
+		require.NoError(t, err)
+		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore}))
+		require.Error(t, tower.SetBackupPosition(ctx, core, "third", "version"))
+
+		core, err = tower.GetTowerByID(ctx, "core")
+		require.NoError(t, err)
+		assert.Empty(t, core.BackupPosition)
+	})
+
 	t.Run("InitializeLocal", func(t *testing.T) {
 		first, err := tower.CreateLocal(ctx)
 		require.NoError(t, err)
