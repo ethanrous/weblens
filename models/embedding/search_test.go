@@ -12,23 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 func newTestCtx(t *testing.T) context.Context {
 	t.Helper()
 
-	return db.SetupTestDB(t, embedding.CollectionKey,
-		mongo.IndexModel{
-			Keys: bson.D{
-				{Key: "kind", Value: 1},
-				{Key: "sourceId", Value: 1},
-				{Key: "chunkIndex", Value: 1},
-			},
-			Options: options.Index().SetUnique(true),
-		},
-	)
+	return db.SetupTestDB(t, embedding.CollectionKey, embedding.IndexModels...)
 }
 
 func ones(n int) []float64 {

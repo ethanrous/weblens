@@ -2,11 +2,7 @@
 package tag
 
 import (
-	"context"
-
 	"github.com/ethanrous/weblens/models/db"
-	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -28,20 +24,5 @@ var IndexModels = []mongo.IndexModel{
 }
 
 func init() {
-	startup.RegisterHook(registerTagIndexes)
-}
-
-func registerTagIndexes(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[any](ctx, TagCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range IndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	db.RegisterIndexes(TagCollectionKey, IndexModels)
 }

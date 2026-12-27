@@ -20,31 +20,26 @@ const (
 	kindSourceChunkIndexKey = "embeddings_kind_sourceId_chunkIndex_unique"
 )
 
-func init() {
-	startup.RegisterHook(registerEmbeddings)
-}
-
-func registerEmbeddings(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[any](ctx, CollectionKey)
-	if err != nil {
-		return err
-	}
-
-	if err := col.NewIndex(mongo.IndexModel{
+// IndexModels defines MongoDB indexes for the embeddings collection, except the vector index.
+var IndexModels = []mongo.IndexModel{
+	{
 		Keys:    bson.D{{Key: "sourceId", Value: 1}},
 		Options: options.Index().SetName(sourceIDIndexKey),
-	}); err != nil {
-		return err
-	}
-
-	if err := col.NewIndex(mongo.IndexModel{
-		Keys: bson.D{
-			{Key: "kind", Value: 1},
-			{Key: "sourceId", Value: 1},
-			{Key: "chunkIndex", Value: 1},
-		},
+	},
+	{
+		Keys:    bson.D{{Key: "kind", Value: 1}, {Key: "sourceId", Value: 1}, {Key: "chunkIndex", Value: 1}},
 		Options: options.Index().SetUnique(true).SetName(kindSourceChunkIndexKey),
-	}); err != nil {
+	},
+}
+
+func init() {
+	db.RegisterIndexes(CollectionKey, IndexModels)
+	startup.RegisterHook(registerVectorIndex)
+}
+
+func registerVectorIndex(ctx context.Context, _ config.Provider) error {
+	col, err := db.GetCollection[any](ctx, CollectionKey)
+	if err != nil {
 		return err
 	}
 

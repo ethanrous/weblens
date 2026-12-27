@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/startup"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
@@ -39,39 +40,19 @@ func (c *ContextualizedCollection[T]) GetCollection() *mongo.Collection {
 	return c.collection
 }
 
-// NewIndex creates a new index on the collection if it does not already exist.
-func (c *ContextualizedCollection[T]) NewIndex(model mongo.IndexModel, opts ...*options.CreateIndexesOptions) error {
-	indexName := model.Options.Name
-	wlog.FromContext(c.ctx).Trace().Msgf("Creating index [%s] on collection [%s]", *indexName, c.collection.Name())
-
-	existingIndexes, err := c.collection.Indexes().List(c.ctx)
-	if err != nil {
-		return err
-	}
-
-	for existingIndexes.Next(c.ctx) {
-		var index bson.M
-
-		err = existingIndexes.Decode(&index)
+// RegisterIndexes adds a startup hook that creates the indexes of a collection.
+func RegisterIndexes(collectionName string, models []mongo.IndexModel) {
+	startup.RegisterHook(func(ctx context.Context, _ config.Provider) error {
+		col, err := GetCollection[struct{}](ctx, collectionName)
 		if err != nil {
 			return err
 		}
 
-		if index["name"] == *indexName {
-			wlog.FromContext(c.ctx).Debug().Msgf("Found existing index [%s], will not re-create", *indexName)
+		// MongoDB skips an index that exists
+		_, err = col.collection.Indexes().CreateMany(ctx, models)
 
-			return nil
-		}
-	}
-
-	wlog.FromContext(c.ctx).Debug().Msgf("Creating new index [%s] on collection [%s]", *indexName, c.collection.Name())
-
-	_, err = c.collection.Indexes().CreateOne(c.ctx, model, opts...)
-	if err != nil {
-		return err
-	}
-
-	return nil
+		return wlerrors.Wrapf(err, "failed to create the indexes of collection [%s]", collectionName)
+	})
 }
 
 // NewSearchIndex creates a new search index on the collection if it does not already exist.

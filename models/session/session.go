@@ -6,9 +6,7 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/models/db"
-	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/cryptography"
-	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -35,22 +33,7 @@ var IndexModels = []mongo.IndexModel{
 }
 
 func init() {
-	startup.RegisterHook(registerIndexes)
-}
-
-func registerIndexes(ctx context.Context, _ config.Provider) error {
-	col, err := db.GetCollection[any](ctx, CollectionKey)
-	if err != nil {
-		return err
-	}
-
-	for _, idx := range IndexModels {
-		if err := col.NewIndex(idx); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	db.RegisterIndexes(CollectionKey, IndexModels)
 }
 
 // Session is a single login of a user.
