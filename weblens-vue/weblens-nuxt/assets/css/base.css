@@ -264,6 +264,7 @@
 
     button:where([data-flavor='secondary']) {
         --color-button-primary: var(--color-button-secondary);
+        --color-button-text: var(--color-text-primary);
     }
 
     button:where([data-type='default']):hover,
@@ -274,12 +275,12 @@
     }
 
     button:where([data-type='outline']) {
+        --color-button-text: var(--color-text-primary);
         outline: 1px solid var(--color-button-primary);
         background-color: rgb(from var(--color-button-primary) r g b / 20%);
     }
 
     button:where([data-type='outline']):where([data-selected='false']) {
-        --color-button-text: var(--color-text-primary);
         outline: 1px solid rgb(from var(--color-button-primary) r g b / 0%);
         background-color: rgb(from var(--color-button-primary) r g b / 0%);
     }

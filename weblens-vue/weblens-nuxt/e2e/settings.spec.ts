@@ -2,6 +2,9 @@ import { startTestBackend, stopTestBackend } from './backend-manager'
 import { test, expect, adminAPI, createUser, login, DEFAULT_ADMIN_USERNAME } from './fixtures'
 
 test.describe('Settings Page', () => {
+    // Over http, browsers have the clipboard API only on localhost
+    test.use({ baseURL: ({ testBackend }, use) => use(testBackend.baseURL.replace('localhost', '0.0.0.0')) })
+
     test.beforeEach(async ({ page, login: _login }) => {
         await page.waitForURL('**/files/home')
         await page.goto('/settings')
@@ -77,12 +80,20 @@ test.describe('Settings Page', () => {
         await expect(page.getByText('No API Keys found.')).toBeVisible()
 
         // Fill in API key name and create
-        await page.getByPlaceholder('API Key Name').fill('Test Key')
+        const nameInput = page.getByPlaceholder('API Key Name')
+        await nameInput.fill('Test Key')
         await page.getByRole('button', { name: 'Create New API Key' }).click()
 
         // The key should appear in the list
         await expect(page.getByText('Test Key')).toBeVisible({ timeout: 15000 })
         await expect(page.getByText('No API Keys found.')).not.toBeVisible()
+
+        // Copy the key
+        const key = await page.getByText(/^\S+=$/).textContent()
+        await page.getByRole('button', { name: 'Copy' }).press('Enter')
+        await nameInput.clear()
+        await nameInput.press('ControlOrMeta+v')
+        await expect(nameInput).toHaveValue(key!)
 
         // Delete the API key - click the trash icon button next to it
         await page
@@ -162,7 +173,7 @@ test.describe('Settings Page', () => {
         await expect(page.getByText('test_user_e2e')).toBeVisible({ timeout: 15000 })
     })
 
-    test('should back up another server', async ({ page, baseURL, browser }, testInfo) => {
+    test('should back up another tower', async ({ page, testBackend, browser }, testInfo) => {
         test.slow()
 
         await page.getByRole('button', { name: 'Backups' }).click()
@@ -190,7 +201,7 @@ test.describe('Settings Page', () => {
             await expect(page.getByText('Connected')).toBeVisible()
             await expect(page.getByText(/\d+ sec\. ago/)).toBeVisible()
             await expect(page.getByText(core.baseURL)).toBeVisible()
-            await expect(page.getByText(baseURL!)).not.toBeVisible()
+            await expect(page.getByText(testBackend.baseURL)).not.toBeVisible()
 
             // The core shows the backup too
             await expect(corePage.getByText('Connected')).toBeVisible()
