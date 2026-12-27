@@ -4,7 +4,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 
 Method | HTTP request | Description
 ------------- | ------------- | -------------
-[**CreateRemote**](TowersAPI.md#CreateRemote) | **Post** /tower/remote | Create a new remote
+[**CreateRemote**](TowersAPI.md#CreateRemote) | **Post** /tower/remote | Create a new remote, and start a backup of a new core
 [**DeleteRemote**](TowersAPI.md#DeleteRemote) | **Delete** /tower/{serverID} | Delete a remote
 [**EnableTraceLogging**](TowersAPI.md#EnableTraceLogging) | **Post** /tower/trace | Enable trace logging
 [**FlushCache**](TowersAPI.md#FlushCache) | **Delete** /tower/cache | Flush Cache
@@ -26,7 +26,7 @@ Method | HTTP request | Description
 
 > TowerInfo CreateRemote(ctx).Request(request).Execute()
 
-Create a new remote
+Create a new remote, and start a backup of a new core
 
 ### Example
 
@@ -88,7 +88,7 @@ No authorization required
 
 ## DeleteRemote
 
-> DeleteRemote(ctx, serverID).Execute()
+> DeleteRemote(ctx, serverID).Role(role).Execute()
 
 Delete a remote
 
@@ -106,10 +106,11 @@ import (
 
 func main() {
 	serverID := "serverID_example" // string | Server ID to delete
+	role := "role_example" // string | What the server is for this one, if they back up each other (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.TowersAPI.DeleteRemote(context.Background(), serverID).Execute()
+	r, err := apiClient.TowersAPI.DeleteRemote(context.Background(), serverID).Role(role).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.DeleteRemote``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -133,6 +134,7 @@ Other parameters are passed through a pointer to a apiDeleteRemoteRequest struct
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **role** | **string** | What the server is for this one, if they back up each other | 
 
 ### Return type
 
@@ -841,7 +843,7 @@ No authorization required
 
 ## LaunchBackup
 
-> LaunchBackup(ctx, serverID).Execute()
+> LaunchBackup(ctx, serverID).Role(role).Execute()
 
 Launch backup on a tower
 
@@ -858,11 +860,12 @@ import (
 )
 
 func main() {
-	serverID := "serverID_example" // string | Server ID of the tower to back up
+	serverID := "serverID_example" // string | Server ID of a core to back up, or of a backup server to ask for a backup
+	role := "role_example" // string | What the server is for this one, if they back up each other (optional)
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.TowersAPI.LaunchBackup(context.Background(), serverID).Execute()
+	r, err := apiClient.TowersAPI.LaunchBackup(context.Background(), serverID).Role(role).Execute()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.LaunchBackup``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
@@ -876,7 +879,7 @@ func main() {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 **ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
-**serverID** | **string** | Server ID of the tower to back up | 
+**serverID** | **string** | Server ID of a core to back up, or of a backup server to ask for a backup | 
 
 ### Other Parameters
 
@@ -886,6 +889,7 @@ Other parameters are passed through a pointer to a apiLaunchBackupRequest struct
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
+ **role** | **string** | What the server is for this one, if they back up each other | 
 
 ### Return type
 

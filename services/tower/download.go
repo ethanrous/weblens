@@ -12,7 +12,7 @@ import (
 
 // DownloadContentFromCore streams a content from a core server to the destination. If the core does not have it, the error is ErrFileNotFound.
 func DownloadContentFromCore(ctx context.Context, core tower_model.Instance, contentID string, dest io.Writer) error {
-	client, err := getAPIClient(ctx, core, clientOpts{})
+	client, err := getAPIClient(ctx, core)
 	if err != nil {
 		return err
 	}

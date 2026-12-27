@@ -5,11 +5,10 @@ type TowerInfo struct {
 	ID   string `json:"id" validate:"required"`
 	Name string `json:"name" validate:"required"`
 
-	// Core or Backup
+	// core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server
 	Role string `json:"role" validate:"required"`
 
-	// Address of the remote server, only if the instance is a core.
-	// Not set for any remotes/backups on core server, as it IS the core
+	// Address of a remote that this server backs up
 	Address string `json:"coreAddress" validate:"required"`
 
 	// Role the server is currently reporting. This is used to determine if the server is online (and functional) or not

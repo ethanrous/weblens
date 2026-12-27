@@ -48,8 +48,3 @@ type ScanInfo struct {
 type CancelInfo struct {
 	TaskID string
 }
-
-// TowerInfo represents information about a tower in the system.
-type TowerInfo struct {
-	TowerID string
-}

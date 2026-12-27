@@ -19,20 +19,11 @@ import (
 // TowerIDHeader is the HTTP header name used to identify the source tower in requests.
 const TowerIDHeader = "Weblens-TowerID"
 
-type clientOpts struct {
-	// noTowerIDHeader indicates whether to omit the TowerID header in requests.
-	// This is useful for initial connections where the tower local tower is not yet known by the remote.
-	noTowerIDHeader bool
-}
-
-func getAPIClient(ctx context.Context, tower tower_model.Instance, o clientOpts) (*api.APIClient, error) {
-	if tower.Address == "" {
-		return nil, fmt.Errorf("tower address is empty")
-	}
-
+// getAPIClient returns a client for another server. A core without an ID does not know this server yet, so it gets no header with the ID of this one.
+func getAPIClient(ctx context.Context, tower tower_model.Instance) (*api.APIClient, error) {
 	towerURL, err := url.Parse(tower.Address)
-	if err != nil {
-		return nil, err
+	if err != nil || towerURL.Host == "" {
+		return nil, wlerrors.Statusf(http.StatusBadRequest, "[%s] is not an address like https://weblens.example.com", tower.Address)
 	}
 
 	context_mod.ToZ(ctx).Log().Trace().Msgf("Building API client for tower [%s]", tower.Address)
@@ -40,33 +31,18 @@ func getAPIClient(ctx context.Context, tower tower_model.Instance, o clientOpts)
 	cnf := api.NewConfiguration()
 	cnf.Scheme = towerURL.Scheme
 	cnf.Host = towerURL.Host
-	cnf.DefaultHeader["Authorization"] = fmt.Sprintf("Bearer %s", tower.OutgoingKey)
 
 	appCtx, ok := context_service.FromContext(ctx)
 	if !ok {
 		return nil, fmt.Errorf("failed to get appContext from context")
 	}
 
-	if !o.noTowerIDHeader {
+	if tower.TowerID != "" {
+		cnf.DefaultHeader["Authorization"] = "Bearer " + tower.OutgoingKey
 		cnf.DefaultHeader[TowerIDHeader] = appCtx.LocalTowerID
 	}
 
 	return api.NewAPIClient(cnf), nil
-}
-
-// Ping checks if a tower is reachable and returns its information.
-func Ping(ctx context.Context, tower tower_model.Instance) (*api.TowerInfo, error) {
-	client, err := getAPIClient(ctx, tower, clientOpts{noTowerIDHeader: true})
-	if err != nil {
-		return nil, wlerrors.Wrapf(err, "failed to create API client for tower at [%s]", tower.Address)
-	}
-
-	towerInfo, _, err := client.TowersAPI.GetServerInfo(ctx).Execute()
-	if err != nil {
-		return nil, wlerrors.Wrapf(err, "failed to ping tower at [%s]", tower.Address)
-	}
-
-	return towerInfo, nil
 }
 
 // readResponse decodes a response into the type that the other server encodes, without the generated one in between.
@@ -80,39 +56,63 @@ func readResponse[T any](ctx context.Context, resp *http.Response, respErr error
 	return body, wlerrors.Wrap(err, "failed to read the response")
 }
 
-// AttachToCore registers this tower as a remote with a core tower.
-func AttachToCore(ctx context.Context, core tower_model.Instance) error {
-	client, err := getAPIClient(ctx, core, clientOpts{noTowerIDHeader: true})
-	if err != nil {
-		return err
-	}
+// AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
+func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
+	core = tower_model.Instance{Role: tower_model.RoleCore, Address: address}
 
-	delete(client.GetConfig().DefaultHeader, TowerIDHeader)
+	appCtx, ok := context_service.FromContext(ctx)
+	if !ok {
+		return core, wlerrors.WithStack(context_service.ErrNoContext)
+	}
 
 	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
-		return err
+		return core, err
 	}
 
-	role := string(local.Role)
-	newParams := api.NewServerParams{
-		ServerID: &local.TowerID,
-		Name:     &local.Name,
-		Role:     &role,
-		UsingKey: &core.OutgoingKey,
-	}
-
-	_, resp, err := client.TowersAPI.CreateRemote(ctx).Request(newParams).Execute()
+	client, err := getAPIClient(ctx, core)
 	if err != nil {
-		return netwrk.ReadError(ctx, resp, err)
+		return core, err
 	}
 
-	return nil
+	// Without the key, a server that answers and a key that it refuses are two different errors
+	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
+	if err != nil {
+		return core, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
+	}
+
+	switch {
+	case info.Id == local.TowerID:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "[%s] is the address of this server, it cannot back up itself", address)
+	case tower_model.Role(info.Role) == tower_model.RoleUninitialized:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is not set up yet", address)
+	case tower_model.Role(info.Role) != tower_model.RoleCore:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is a backup server of an older version, update it first", address)
+	}
+
+	core.TowerID, core.Name, core.OutgoingKey = info.Id, info.Name, key
+	client.GetConfig().AddDefaultHeader("Authorization", "Bearer "+key)
+
+	role := string(tower_model.RoleBackup)
+
+	_, resp, err = client.TowersAPI.CreateRemote(ctx).Request(api.NewServerParams{ServerID: &local.TowerID, Name: &local.Name, Role: &role, UsingKey: &key}).Execute()
+	if err != nil {
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] refuses this API key, it has to be a key of its owner: %w", address, netwrk.ReadError(ctx, resp, err))
+	}
+
+	err = tower_model.SaveTower(ctx, &core)
+	if err != nil {
+		return core, err
+	}
+
+	appCtx.ClientService.ReconnectCores()
+
+	return core, nil
 }
 
 // DetachFromCore removes a tower from the remotes of a core tower.
 func DetachFromCore(ctx context.Context, core tower_model.Instance, towerID string) error {
-	client, err := getAPIClient(ctx, core, clientOpts{noTowerIDHeader: true})
+	client, err := getAPIClient(ctx, core)
 	if err != nil {
 		return err
 	}

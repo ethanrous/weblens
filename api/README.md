@@ -134,7 +134,7 @@ Class | Method | HTTP request | Description
 *TagsAPI* | [**GetUserTags**](docs/TagsAPI.md#getusertags) | **Get** /tags | Get all tags for the authenticated user
 *TagsAPI* | [**RemoveFilesFromTag**](docs/TagsAPI.md#removefilesfromtag) | **Delete** /tags/{tagID}/files | Remove files from a tag
 *TagsAPI* | [**UpdateTag**](docs/TagsAPI.md#updatetag) | **Patch** /tags/{tagID} | Update a tag&#39;s name and/or color
-*TowersAPI* | [**CreateRemote**](docs/TowersAPI.md#createremote) | **Post** /tower/remote | Create a new remote
+*TowersAPI* | [**CreateRemote**](docs/TowersAPI.md#createremote) | **Post** /tower/remote | Create a new remote, and start a backup of a new core
 *TowersAPI* | [**DeleteRemote**](docs/TowersAPI.md#deleteremote) | **Delete** /tower/{serverID} | Delete a remote
 *TowersAPI* | [**EnableTraceLogging**](docs/TowersAPI.md#enabletracelogging) | **Post** /tower/trace | Enable trace logging
 *TowersAPI* | [**FlushCache**](docs/TowersAPI.md#flushcache) | **Delete** /tower/cache | Flush Cache

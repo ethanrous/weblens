@@ -6,7 +6,6 @@ import (
 
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/websocket"
-	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
@@ -106,79 +105,36 @@ func GetContent(ctx ctxservice.RequestContext) {
 //	@Summary	Launch backup on a tower
 //	@Tags		Towers
 //
-//	@Security	SessionAuth[admin]
-//	@Security	ApiKeyAuth[admin]
+//	@Security	SessionAuth[owner]
+//	@Security	ApiKeyAuth[owner]
 //
-//	@Param		serverID	path	string	true	"Server ID of the tower to back up"
+//	@Param		serverID	path	string	true	"Server ID of a core to back up, or of a backup server to ask for a backup"
+//	@Param		role		query	string	false	"What the server is for this one, if they back up each other"	Enums(core, backup)
 //
 //	@Success	200
 //	@Router		/tower/{serverID}/backup [post]
 func LaunchBackup(ctx ctxservice.RequestContext) {
-	remoteTowerID := ctx.Path("serverID")
-
-	if remoteTowerID == "" {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("Server ID is required"))
-
-		return
-	}
-
-	local, err := tower_model.GetLocal(ctx)
+	remote, err := tower_model.GetRemote(ctx, ctx.Path("serverID"), tower_model.Role(ctx.Query("role")))
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
 
-	if local.TowerID == remoteTowerID {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("Cannot back up to the same tower"))
-
-		return
+	if remote.IsCore() {
+		_, err = jobs.BackupOne(ctx, remote)
+	} else {
+		// Only the backup server knows the address of the other side, so it gets the request over the connection that it opened
+		err = ctx.ClientService.GetRemoteClient(remote).Send(websocket.WsResponseInfo{
+			EventTag: "do_backup",
+			Content:  websocket.WsData{"coreID": ctx.LocalTowerID},
+		})
 	}
 
-	if local.IsCore() {
-		_, err := tower_model.GetTowerByID(ctx, remoteTowerID)
-		if err != nil {
-			ctx.Error(http.StatusNotFound, err)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
 
-			return
-		}
-
-		// A core has no address for its backup towers, so it asks over the connection that the backup tower opened
-		client := ctx.ClientService.GetClientByTowerID(remoteTowerID)
-		msg := websocket.WsResponseInfo{
-			EventTag: "do_backup",
-			Content:  websocket.WsData{"coreID": local.TowerID},
-		}
-
-		err = client.Send(msg)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-	} else {
-		// If the local is a backup server, we launch the backup task here
-		core, err := tower_model.GetTowerByID(ctx, remoteTowerID)
-		if err != nil {
-			ctx.Error(http.StatusNotFound, err)
-
-			return
-		}
-
-		// Create the backup job
-		t, err := jobs.BackupOne(ctx, core)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		// Subscribe the client who made the request to the backup task for real-time updates
-		err = ctx.ClientService.SubscribeToTask(ctx, ctx.Client(), t)
-		if err != nil {
-			// Log the error but do not fail the request, as the backup task has been created successfully
-			ctx.Log().Warn().Err(err).Msg("Failed to subscribe client to backup task")
-		}
+		return
 	}
 
 	ctx.Status(http.StatusAccepted)

@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **BackupSize** | **int64** |  | 
 **BuildVersion** | Pointer to **string** | BuildVersion is the build version of the running server binary, sourced from WEBLENS_BUILD_VERSION or the embedded VCS revision. | [optional] 
-**CoreAddress** | **string** | Address of the remote server, only if the instance is a core. Not set for any remotes/backups on core server, as it IS the core | 
+**CoreAddress** | **string** | Address of a remote that this server backs up | 
 **EmbedAvailable** | Pointer to **bool** | EmbedAvailable reports whether the embedding service is reachable; only populated for the local server. | [optional] 
 **Id** | **string** |  | 
 **LastBackup** | **int64** |  | 
@@ -14,7 +14,7 @@ Name | Type | Description | Notes
 **Name** | **string** |  | 
 **Online** | **bool** |  | 
 **ReportedRole** | **string** | Role the server is currently reporting. This is used to determine if the server is online (and functional) or not | 
-**Role** | **string** | Core or Backup | 
+**Role** | **string** | core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server | 
 **Started** | **bool** |  | 
 **UserCount** | **int32** |  | 
 

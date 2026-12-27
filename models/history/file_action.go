@@ -399,9 +399,8 @@ func openHistory(ctx context.Context, filter bson.M) (*db.ContextualizedCollecti
 		return nil, err
 	}
 
-	// This server can be one of the remotes, and actions with an unknown tower ID are from an older ID of it
-	localID := ctx.Value("towerID")
-	filter["towerID"] = bson.M{"$nin": wlslices.FilterMap(remotes, func(r tower.Instance) (string, bool) { return r.TowerID, r.TowerID != localID })}
+	// Actions with an unknown tower ID are from an older ID of this server
+	filter["towerID"] = bson.M{"$nin": wlslices.FilterMap(remotes, func(r tower.Instance) (string, bool) { return r.TowerID, r.Role == tower.RoleCore })}
 
 	return db.GetCollection[*FileAction](ctx, FileHistoryCollectionKey)
 }

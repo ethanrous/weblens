@@ -341,7 +341,7 @@ export interface TowerInfo {
      */
     'buildVersion'?: string;
     /**
-     * Address of the remote server, only if the instance is a core. Not set for any remotes/backups on core server, as it IS the core
+     * Address of a remote that this server backs up
      */
     'coreAddress': string;
     /**
@@ -358,7 +358,7 @@ export interface TowerInfo {
      */
     'reportedRole': string;
     /**
-     * Core or Backup
+     * core for an initialized server. For a remote, core means that this server backs it up, and backup that it backs up this server
      */
     'role': string;
     'started': boolean;
@@ -4990,7 +4990,7 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
     return {
         /**
          * 
-         * @summary Create a new remote
+         * @summary Create a new remote, and start a backup of a new core
          * @param {NewServerParams} request New Server Params
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5027,10 +5027,11 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
          * 
          * @summary Delete a remote
          * @param {string} serverID Server ID to delete
+         * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteRemote: async (serverID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        deleteRemote: async (serverID: string, role?: DeleteRemoteRoleEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'serverID' is not null or undefined
             assertParamExists('deleteRemote', 'serverID', serverID)
             const localVarPath = `/tower/{serverID}`
@@ -5045,6 +5046,10 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
             const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (role !== undefined) {
+                localVarQueryParameter['role'] = role;
+            }
 
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -5434,11 +5439,12 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         /**
          * 
          * @summary Launch backup on a tower
-         * @param {string} serverID Server ID of the tower to back up
+         * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+         * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        launchBackup: async (serverID: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        launchBackup: async (serverID: string, role?: LaunchBackupRoleEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'serverID' is not null or undefined
             assertParamExists('launchBackup', 'serverID', serverID)
             const localVarPath = `/tower/{serverID}/backup`
@@ -5453,6 +5459,10 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
             const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
             const localVarHeaderParameter = {} as any;
             const localVarQueryParameter = {} as any;
+
+            if (role !== undefined) {
+                localVarQueryParameter['role'] = role;
+            }
 
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -5504,7 +5514,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
     return {
         /**
          * 
-         * @summary Create a new remote
+         * @summary Create a new remote, and start a backup of a new core
          * @param {NewServerParams} request New Server Params
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5519,11 +5529,12 @@ export const TowersApiFp = function(configuration?: Configuration) {
          * 
          * @summary Delete a remote
          * @param {string} serverID Server ID to delete
+         * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async deleteRemote(serverID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteRemote(serverID, options);
+        async deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteRemote(serverID, role, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.deleteRemote']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -5672,12 +5683,13 @@ export const TowersApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Launch backup on a tower
-         * @param {string} serverID Server ID of the tower to back up
+         * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+         * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async launchBackup(serverID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.launchBackup(serverID, options);
+        async launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.launchBackup(serverID, role, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.launchBackup']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -5705,7 +5717,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
     return {
         /**
          * 
-         * @summary Create a new remote
+         * @summary Create a new remote, and start a backup of a new core
          * @param {NewServerParams} request New Server Params
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5717,11 +5729,12 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          * 
          * @summary Delete a remote
          * @param {string} serverID Server ID to delete
+         * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        deleteRemote(serverID: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.deleteRemote(serverID, options).then((request) => request(axios, basePath));
+        deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.deleteRemote(serverID, role, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -5834,12 +5847,13 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         /**
          * 
          * @summary Launch backup on a tower
-         * @param {string} serverID Server ID of the tower to back up
+         * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+         * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        launchBackup(serverID: string, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.launchBackup(serverID, options).then((request) => request(axios, basePath));
+        launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.launchBackup(serverID, role, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -5859,7 +5873,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
 export class TowersApi extends BaseAPI {
     /**
      * 
-     * @summary Create a new remote
+     * @summary Create a new remote, and start a backup of a new core
      * @param {NewServerParams} request New Server Params
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5872,11 +5886,12 @@ export class TowersApi extends BaseAPI {
      * 
      * @summary Delete a remote
      * @param {string} serverID Server ID to delete
+     * @param {DeleteRemoteRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public deleteRemote(serverID: string, options?: RawAxiosRequestConfig) {
-        return TowersApiFp(this.configuration).deleteRemote(serverID, options).then((request) => request(this.axios, this.basePath));
+    public deleteRemote(serverID: string, role?: DeleteRemoteRoleEnum, options?: RawAxiosRequestConfig) {
+        return TowersApiFp(this.configuration).deleteRemote(serverID, role, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -6001,12 +6016,13 @@ export class TowersApi extends BaseAPI {
     /**
      * 
      * @summary Launch backup on a tower
-     * @param {string} serverID Server ID of the tower to back up
+     * @param {string} serverID Server ID of a core to back up, or of a backup server to ask for a backup
+     * @param {LaunchBackupRoleEnum} [role] What the server is for this one, if they back up each other
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public launchBackup(serverID: string, options?: RawAxiosRequestConfig) {
-        return TowersApiFp(this.configuration).launchBackup(serverID, options).then((request) => request(this.axios, this.basePath));
+    public launchBackup(serverID: string, role?: LaunchBackupRoleEnum, options?: RawAxiosRequestConfig) {
+        return TowersApiFp(this.configuration).launchBackup(serverID, role, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -6020,6 +6036,16 @@ export class TowersApi extends BaseAPI {
     }
 }
 
+export const DeleteRemoteRoleEnum = {
+    Core: 'core',
+    Backup: 'backup'
+} as const;
+export type DeleteRemoteRoleEnum = typeof DeleteRemoteRoleEnum[keyof typeof DeleteRemoteRoleEnum];
+export const LaunchBackupRoleEnum = {
+    Core: 'core',
+    Backup: 'backup'
+} as const;
+export type LaunchBackupRoleEnum = typeof LaunchBackupRoleEnum[keyof typeof LaunchBackupRoleEnum];
 
 
 /**

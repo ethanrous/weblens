@@ -21,7 +21,7 @@ Weblens is a self-hosted file management server. It runs as a Docker container, 
   - View EXIF metadata such as GPS coordinates, capture date, resolution, and more.
 - **Search** - fast full-text search across filenames and metadata.
   - Local ML-based image recognition. Search for objects, concepts, or text and find it instantly.
-- **Backup server** - run a second Weblens instance as an offsite mirror of your primary server.
+- **Backups** - let one Weblens server keep an offsite copy of another one. Two servers can also back up each other.
 - **REST API** - documented at `/docs/index.html` on any running instance.
 
 ## Installation
@@ -42,21 +42,20 @@ DATABASE_HOST_PATH=/path/to/your/db     # Where MongoDB stores its data
 
 ## Setup
 
-On first launch, Weblens will prompt you to configure the server. You can set it up as a **core** server or a **backup** server.
+On first launch, Weblens will prompt you to configure the server with an owner account and a server name.
 
 Setup is only accepted from a private network (loopback, LAN, or link-local addresses). If you use a reverse proxy, it must send `X-Forwarded-For`, or public clients will look like the proxy itself. To run setup from a public address, set `WEBLENS_ALLOW_PUBLIC_CONNECTION_SETUP=true`, and remove it once setup is done.
 
-### Core server
+### Backups
 
-A core server is the primary instance you use day-to-day. Configure it with an owner account, a server name, and optionally a public address if it's behind a reverse proxy.
+Every Weblens server can back up other ones, besides the files of its own users. It only needs outbound access to them - it does not need to be publicly accessible. Two servers can also back up each other.
 
-### Backup server
+1. On the server that you want to back up, create an API key with the owner's account (Settings -> Account).
+2. On the server that keeps the copy, open Settings -> Backups and add the first server with its address and that key. The setup page can do this too, with "Set up as a Backup Server".
 
-A backup server mirrors one or more core servers. It only needs outbound access to the core - it does not need to be publicly accessible.
+The first backup starts at once, and the next ones follow every hour. The page shows their progress, and which servers back up this one. When you remove a server there, its copy stays.
 
-To set one up, you need an API key (in settings -> account) on your core server's owners account. Now, on the backup server, give the backup server a name, the core servers public address, and that key.
-
-In the event of a disaster on your core server, the backup server has all data of it. Restoring this data to a new core instance is not possible yet. If you only need protection against accidental deletion, the built-in file history on the core server is sufficient - a separate backup instance is optional.
+In the event of a disaster, the copy has all data of the server. Restoring this data to a new server is not possible yet. If you only need protection against accidental deletion, the built-in file history is sufficient - a second server is optional.
 
 ## Configuration
 

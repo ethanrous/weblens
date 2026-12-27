@@ -16,10 +16,6 @@ var (
 	ErrEmptyName = wlerrors.New("tower name is empty")
 	// ErrEmptyRole indicates a tower has an empty role.
 	ErrEmptyRole = wlerrors.New("tower role is empty")
-	// ErrEmptyAddress indicates a tower has an empty address.
-	ErrEmptyAddress = wlerrors.New("tower address is empty")
-	// ErrEmptyPort indicates a tower has an empty port.
-	ErrEmptyPort = wlerrors.New("tower port is empty")
 )
 
 func validateNewTower(_ context.Context, t *Instance) error {
@@ -44,17 +40,6 @@ func validateNewTower(_ context.Context, t *Instance) error {
 	if t.Role == "" {
 		return wlerrors.WithStack(ErrEmptyRole)
 	}
-
-	// local, err := GetLocal(ctx)
-	// if err != nil {
-	// 	return err
-	// }
-	//
-	// if local.Role == RoleBackup && t.Role == RoleCore {
-	// 	if t.Address == "" {
-	// 		return errors.WithStack(ErrEmptyAddress)
-	// 	}
-	// }
 
 	return nil
 }

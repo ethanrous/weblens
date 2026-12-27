@@ -1,7 +1,8 @@
 import useFilesStore from '~/stores/files'
 import useLocationStore from '~/stores/location'
-import { BackupInfo } from '~/types/backupTypes'
+import { backupFromWsMsg } from '~/types/backupTypes'
 import { TaskType, type TaskParams } from '~/types/task'
+import { UserPermissions } from '~/types/user'
 import WeblensFile from '~/types/weblensFile'
 import { WsEvent, type WsMessage } from '~/types/websocket'
 
@@ -161,31 +162,28 @@ export function handleWebsocketMessage(msg: WsMessage) {
         }
 
         case WsEvent.RemoteConnectionChangedEvent: {
-            useRemotesStore().refreshRemotes()
-
-            break
-        }
-
-        case WsEvent.BackupStartedEvent:
-        case WsEvent.BackupProgressEvent: {
-            if (!msg.content?.['coreID']) {
-                console.error('Backup event missing coreID in content:', msg)
-                break
+            if (useUserStore().user.permissionLevel >= UserPermissions.OWNER) {
+                useRemotesStore().refreshRemotes()
             }
 
-            const backupInfo = BackupInfo.fromWsMsg(msg.content['coreID'], msg)
-            useBackupStore().updateBackup(backupInfo)
+            // Its next event brings the progress back, if the backup still runs
+            if (msg.content.role === TowerRole.BACKUP && !msg.content.online) {
+                useRemotesStore().backups.delete(TowerRole.BACKUP + msg.content.towerID)
+            }
 
             break
         }
 
+        case WsEvent.BackupProgressEvent:
+        case WsEvent.BackupFailedEvent:
         case WsEvent.BackupCompleteEvent: {
-            if (!msg.content?.['coreID']) {
-                console.error('Backup complete event missing coreID in content:', msg)
-                break
-            }
+            const { coreID, backupServerID } = msg.content
+            const remote = coreID ? TowerRole.CORE + coreID : TowerRole.BACKUP + backupServerID
+            useRemotesStore().backups.set(remote, backupFromWsMsg(msg))
 
-            useBackupStore().setBackupComplete(msg.content['coreID'], msg.constructedTime)
+            if (msg.eventTag === WsEvent.BackupCompleteEvent) {
+                useRemotesStore().refreshRemotes()
+            }
 
             break
         }

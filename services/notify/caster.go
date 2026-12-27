@@ -29,8 +29,6 @@ func NewTaskNotification(task Jobber, event websocket_mod.WsEvent, result task.R
 		TaskStartTime:   task.GetStartTime().UnixMilli(),
 		BroadcastType:   websocket_mod.TaskSubscribe,
 		ConstructedTime: time.Now().UnixMilli(),
-
-		Sent: make(chan struct{}),
 	}
 
 	return msg

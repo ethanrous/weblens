@@ -24,13 +24,15 @@ const TowerCollectionKey = "towers"
 // Tower role constants.
 const (
 	RoleUninitialized Role = "init"
-	RoleCore          Role = "core"
-	RoleBackup        Role = "backup"
-	RoleRestore       Role = "restore"
+	// RoleCore is the role of each initialized server, and of a remote that this server backs up.
+	RoleCore Role = "core"
+	// RoleBackup is the role of a remote that backs up this server.
+	RoleBackup  Role = "backup"
+	RoleRestore Role = "restore"
 )
 
 // ErrTowerNotFound is returned when a tower cannot be found.
-var ErrTowerNotFound = wlerrors.New("no tower found")
+var ErrTowerNotFound = wlerrors.Statusf(http.StatusNotFound, "no tower found")
 
 // ErrTowerNotInitialized is returned when a tower has not been initialized.
 var ErrTowerNotInitialized = wlerrors.New("tower not initialized")
@@ -38,31 +40,16 @@ var ErrTowerNotInitialized = wlerrors.New("tower not initialized")
 // ErrTowerAlreadyInitialized is returned when attempting to initialize an already initialized tower.
 var ErrTowerAlreadyInitialized = wlerrors.Statusf(http.StatusConflict, "tower is already initialized")
 
-// ErrTowerIsBackup is returned when a tower is a backup but shouldn't be.
-var ErrTowerIsBackup = wlerrors.New("tower is a backup")
-
-// ErrTowerNotBackup is returned when a tower was expected to be a backup but is not.
-var ErrTowerNotBackup = wlerrors.New("tower was expected to be a backup tower, but is not")
-
-// ErrNotCore is returned when a tower was expected to be a core but is not.
-var ErrNotCore = wlerrors.New("tower was expected to be a core tower, but is not")
-
-// Instance represents a Weblens tower.
-// For clarity: Core and Backup are "absolute" tower roles, and each tower
-// will fit into one of these categories once initialized. Local vs Remote
-// are RELATIVE terms, meaning a core tower is "remote" to a backup tower, but
-// "local" to itself, and vice versa.
+// Instance represents a Weblens tower: the local one, or a remote. A tower that the local one backs up, and that backs it up too, has a remote for each role.
 type Instance struct {
 
 	// The public ID of the tower
 	TowerID string `bson:"towerID"`
 	Name    string `bson:"name"`
 
-	// Core or Backup
 	Role Role `bson:"towerRole"`
 
-	// Address of the remote tower, only if the instance is a core.
-	// Not set for any remotes/backups on core tower, as it IS the core
+	// Address of a core that this tower backs up
 	Address string `bson:"coreAddress"`
 
 	// The time of the latest backup, in milliseconds since epoch
@@ -80,19 +67,17 @@ type Instance struct {
 	// The private ID of the tower only in the local database
 	DbID primitive.ObjectID `bson:"_id,omitempty"`
 
-	// Only one of the following 2 will be set, depending on the role of the local tower
-
-	// The API Key the remote is expected to use to authenticate with the local tower
+	// The API key of this tower that a backup server uses
 	IncomingKey string `bson:"incomingKey"`
-	// The API Key the remote is expecting the local tower to use to authenticate with the remote tower
+	// The API key of a core that this tower uses
 	OutgoingKey string `bson:"outgoingKey"`
 
 	// If this tower instance represents the local tower
 	IsThisTower bool `bson:"isThisTower"`
-
-	// The role the tower is currently reporting. This is used to determine if the tower is online (and functional) or not
-	reportedRole Role `bson:"-"`
 }
+
+// removeConnection makes a remote one that is not connected any more.
+var removeConnection = bson.M{"$set": bson.M{"coreAddress": "", "incomingKey": "", "outgoingKey": ""}}
 
 // CreateLocal creates a new local tower instance.
 func CreateLocal(ctx context.Context) (t Instance, err error) {
@@ -116,22 +101,24 @@ func CreateLocal(ctx context.Context) (t Instance, err error) {
 	return t, nil
 }
 
-// ResetLocal deletes and recreates the local tower instance.
-func ResetLocal(ctx context.Context) (t Instance, err error) {
+// ResetLocal makes the local tower uninitialized again, and removes all remotes.
+func ResetLocal(ctx context.Context) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return err
 	}
 
-	_, err = col.DeleteMany(ctx, bson.M{"isThisTower": true})
+	_, err = col.UpdateMany(ctx, bson.M{"isThisTower": false}, removeConnection)
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return db.WrapError(err, "failed to remove the remotes")
 	}
 
-	return CreateLocal(ctx)
+	_, err = col.UpdateOne(ctx, bson.M{"isThisTower": true}, bson.M{"$set": bson.M{"name": "", "towerRole": RoleUninitialized}})
+
+	return db.WrapError(err, "failed to reset the local tower")
 }
 
-// SaveTower persists a tower instance to the database, in place of the one with the same ID.
+// SaveTower persists a tower instance to the database, in place of the one with the same ID and role.
 func SaveTower(ctx context.Context, tower *Instance) error {
 	err := validateNewTower(ctx, tower)
 	if err != nil {
@@ -143,47 +130,45 @@ func SaveTower(ctx context.Context, tower *Instance) error {
 		return err
 	}
 
-	_, err = col.ReplaceOne(ctx, bson.M{"towerID": tower.TowerID, "isThisTower": tower.IsThisTower}, tower, options.Replace().SetUpsert(true))
+	_, err = col.ReplaceOne(ctx, bson.M{"towerID": tower.TowerID, "towerRole": tower.Role, "isThisTower": tower.IsThisTower}, tower, options.Replace().SetUpsert(true))
 
 	return db.WrapError(err, "failed to save tower [%s]", tower.TowerID)
 }
 
-// GetTowerByID retrieves a tower by its public ID.
-func GetTowerByID(ctx context.Context, towerID string) (tower Instance, err error) {
+// GetRemote returns a connected remote. If the two towers back up each other and role is empty, it is the core.
+func GetRemote(ctx context.Context, towerID string, role Role) (tower Instance, err error) {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
 		return tower, err
 	}
 
-	err = col.FindOne(ctx, bson.M{"towerID": towerID}).Decode(&tower)
-	if err != nil {
-		if wlerrors.Is(err, mongo.ErrNoDocuments) {
-			return tower, ErrTowerNotFound
-		}
-
-		return tower, wlerrors.WithStack(err)
+	filter := bson.M{"towerID": towerID, "isThisTower": false, "$or": bson.A{
+		bson.M{"incomingKey": bson.M{"$gt": ""}},
+		bson.M{"outgoingKey": bson.M{"$gt": ""}},
+	}}
+	if role != "" {
+		filter["towerRole"] = role
 	}
 
-	return
+	err = col.FindOne(ctx, filter, options.FindOne().SetSort(bson.M{"towerRole": -1})).Decode(&tower)
+	if wlerrors.Is(err, mongo.ErrNoDocuments) {
+		return tower, wlerrors.WithStack(ErrTowerNotFound)
+	}
+
+	return tower, wlerrors.WithStack(err)
 }
 
-// DeleteTowerByID removes a remote tower by its public ID. It never removes the local tower.
-func DeleteTowerByID(ctx context.Context, towerID string) error {
+// RemoveRemote ends the connection to a remote. Its document stays, because the history needs the IDs of all cores.
+func RemoveRemote(ctx context.Context, remote Instance) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	res, err := col.DeleteOne(ctx, bson.M{"towerID": towerID, "isThisTower": false})
-	if err != nil {
-		return db.WrapError(err, "failed to delete tower")
-	}
+	// Older versions saved another document for a remote that was added again
+	_, err = col.UpdateMany(ctx, bson.M{"towerID": remote.TowerID, "towerRole": remote.Role, "isThisTower": false}, removeConnection)
 
-	if res.DeletedCount == 0 {
-		return wlerrors.WithStack(ErrTowerNotFound)
-	}
-
-	return nil
+	return db.WrapError(err, "failed to remove tower [%s]", remote.TowerID)
 }
 
 // GetLocal retrieves the local tower instance.
@@ -200,17 +185,22 @@ func GetLocal(ctx context.Context) (t Instance, err error) {
 		return t, wlerrors.WithStack(err)
 	}
 
+	// Older versions have a role of its own for a server that backs up others
+	if tower.Role == RoleBackup {
+		tower.Role = RoleCore
+	}
+
 	return tower, nil
 }
 
 // SetLastBackup updates the last backup timestamp for a tower.
-func SetLastBackup(ctx context.Context, towerID string, lastBackup time.Time, backupSizeBytes int64) error {
+func SetLastBackup(ctx context.Context, tower Instance, lastBackup time.Time, backupSizeBytes int64) error {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
 		return err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"towerID": towerID}, bson.M{"$set": bson.M{
+	_, err = col.UpdateOne(ctx, bson.M{"_id": tower.DbID}, bson.M{"$set": bson.M{
 		"lastBackup":          lastBackup.UnixMilli(),
 		"lastBackupSizeBytes": backupSizeBytes,
 	}})
@@ -228,7 +218,7 @@ func SetBackupPosition(ctx context.Context, core Instance, position, version str
 		return err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"towerID": core.TowerID, "backupPosition": bson.M{"$in": bson.A{core.BackupPosition, nil}}}, bson.M{"$set": bson.M{"backupPosition": position, "backupVersion": version}})
+	_, err = col.UpdateOne(ctx, bson.M{"_id": core.DbID, "backupPosition": bson.M{"$in": bson.A{core.BackupPosition, nil}}}, bson.M{"$set": bson.M{"backupPosition": position, "backupVersion": version}})
 
 	return db.WrapError(err, "failed to save the backup position of tower [%s]", core.TowerID)
 }
@@ -252,7 +242,7 @@ func InitializeLocal(ctx context.Context, tower *Instance) error {
 	return nil
 }
 
-// GetRemotes retrieves all remote tower instances.
+// GetRemotes retrieves all remote tower instances, also those that are removed or that an older version copied from a core.
 func GetRemotes(ctx context.Context) ([]Instance, error) {
 	col, err := db.GetCollection[any](ctx, TowerCollectionKey)
 	if err != nil {
@@ -274,24 +264,14 @@ func GetRemotes(ctx context.Context) ([]Instance, error) {
 	return remotes, nil
 }
 
-// IsCore returns true if the tower has the core role.
+// IsCore returns true if the local tower backs up this one.
 func (t *Instance) IsCore() bool {
-	return t.Role == RoleCore
+	return t.OutgoingKey != ""
 }
 
-// IsBackup returns true if the tower has the backup role.
+// IsBackup returns true if this tower backs up the local one.
 func (t *Instance) IsBackup() bool {
-	return t.Role == RoleBackup
-}
-
-// GetReportedRole returns the role the tower is currently reporting.
-func (t *Instance) GetReportedRole() Role {
-	return t.reportedRole
-}
-
-// SetReportedRole sets the role the tower is currently reporting.
-func (t *Instance) SetReportedRole(role Role) {
-	t.reportedRole = role
+	return t.IncomingKey != ""
 }
 
 // SocketType returns the websocket client type for this tower.

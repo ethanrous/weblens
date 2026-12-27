@@ -1,10 +1,6 @@
-export function relativeTimeAgo(timestampMs: number): string {
-    const now = Date.now()
-    const diffMs = now - timestampMs
-
-    if (diffMs < 0) {
-        return 'in the future'
-    }
+export function relativeTimeAgo(timestampMs: number, now = Date.now()): string {
+    // The clock of the server can be ahead of this one
+    const diffMs = Math.max(now - timestampMs, 0)
 
     const seconds = Math.floor(diffMs / 1000)
     const minutes = Math.floor(seconds / 60)
@@ -15,7 +11,7 @@ export function relativeTimeAgo(timestampMs: number): string {
     const years = Math.floor(days / 365)
 
     if (seconds < 60) {
-        return `${seconds} sec.ago`
+        return `${seconds} sec. ago`
     }
 
     if (minutes < 60) {

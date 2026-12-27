@@ -4,7 +4,6 @@ package reshape
 import (
 	"context"
 
-	openapi "github.com/ethanrous/weblens/api"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/wlstructs"
@@ -18,15 +17,6 @@ func TowerToTowerInfo(ctx context.Context, tower tower_model.Instance) wlstructs
 		panic("not an app context")
 	}
 
-	online := false
-
-	if tower.IsThisTower {
-		online = true
-	} else {
-		client := appCtx.ClientService.GetClientByTowerID(tower.TowerID)
-		online = client != nil
-	}
-
 	info := wlstructs.TowerInfo{
 		ID:         tower.TowerID,
 		Name:       tower.Name,
@@ -38,7 +28,7 @@ func TowerToTowerInfo(ctx context.Context, tower tower_model.Instance) wlstructs
 
 		// TODO: Get real reported role
 		ReportedRole: string(tower.Role),
-		Online:       online,
+		Online:       tower.IsThisTower || appCtx.ClientService.GetRemoteClient(tower) != nil,
 	}
 
 	if tower.IsThisTower {
@@ -46,16 +36,4 @@ func TowerToTowerInfo(ctx context.Context, tower tower_model.Instance) wlstructs
 	}
 
 	return info
-}
-
-// APITowerInfoToTower converts an OpenAPI TowerInfo to a tower Instance.
-func APITowerInfoToTower(t openapi.TowerInfo) tower_model.Instance {
-	return tower_model.Instance{
-		TowerID:     t.Id,
-		Name:        t.Name,
-		Role:        tower_model.Role(t.Role),
-		IsThisTower: false,
-		Address:     t.CoreAddress,
-		LastBackup:  t.LastBackup,
-	}
 }

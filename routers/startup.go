@@ -23,6 +23,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlog"
 	v1 "github.com/ethanrous/weblens/routers/api/v1"
+	"github.com/ethanrous/weblens/routers/api/v1/websocket"
 	"github.com/ethanrous/weblens/routers/router"
 	"github.com/ethanrous/weblens/routers/web"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
@@ -210,17 +211,13 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 
 	appCtx = appCtx.WithValue("towerID", local.TowerID)
 
-	// The routes get cnf without this role, because the role can change while the server runs
-	startupCnf := cnf
-	if startupCnf.InitRole == "" {
-		startupCnf.InitRole = string(local.Role)
-	}
-
 	// Run setup functions for various services
-	err = startup.RunStartups(appCtx, startupCnf)
+	err = startup.RunStartups(appCtx, cnf)
 	if err != nil {
 		return appCtx, nil, err
 	}
+
+	go websocket.ConnectToCores(appCtx)
 
 	// Install middlewares
 	r.Use(
@@ -260,7 +257,7 @@ func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance,
 		} else if err != nil {
 			ctx.Log().Warn().Err(err).Msgf("No server owner found, reverting to server init state")
 
-			local, err = tower_model.ResetLocal(ctx)
+			err = tower_model.ResetLocal(ctx)
 			if err != nil {
 				return local, wlerrors.Wrap(err, "Failed to reset local instance")
 			}

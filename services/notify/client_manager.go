@@ -24,13 +24,13 @@ const notificationChanCapacity = 1000
 
 // ClientManager manages websocket client connections and their subscriptions to various resources.
 type ClientManager struct {
-	webClientMap    map[string]*websocket_model.WsClient
-	remoteClientMap map[string]*websocket_model.WsClient
-	clientMu        sync.RWMutex
+	webClientMap map[string]*websocket_model.WsClient
+	// The newest is last. A remote can have several open connections, and close them in any order.
+	remoteClients []*websocket_model.WsClient
+	clientMu      sync.RWMutex
 
-	// Key: remote tower ID, value: channel to skip waiting and attempt immediate update
-	remoteUpdateNotifyMap map[string]chan struct{}
-	remoteUpdateMu        sync.RWMutex
+	// coresChanged wakes the loop that connects to the cores
+	coresChanged chan struct{}
 
 	// subs holds when each client subscribed to a file or a task
 	subs   map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time
@@ -44,9 +44,8 @@ type ClientManager struct {
 // NewClientManager creates and initializes a new ClientManager with a background notification worker.
 func NewClientManager(ctx context.Context) *ClientManager {
 	cm := &ClientManager{
-		webClientMap:          map[string]*websocket_model.WsClient{},
-		remoteClientMap:       map[string]*websocket_model.WsClient{},
-		remoteUpdateNotifyMap: map[string]chan struct{}{},
+		webClientMap: map[string]*websocket_model.WsClient{},
+		coresChanged: make(chan struct{}, 1),
 
 		subs: map[websocket_mod.Subscription]map[*websocket_model.WsClient]time.Time{},
 
@@ -84,10 +83,10 @@ func (cm *ClientManager) RemoteConnect(ctx context.Context, conn *websocket.Conn
 	newClient.Login = login
 
 	cm.clientMu.Lock()
-	cm.remoteClientMap[remote.TowerID] = newClient
+	cm.remoteClients = append(cm.remoteClients, newClient)
 	cm.clientMu.Unlock()
 
-	notif := NewSystemNotification(websocket_mod.RemoteConnectionChangedEvent, websocket_mod.WsData{"towerID": remote.TowerID, "online": true})
+	notif := NewSystemNotification(websocket_mod.RemoteConnectionChangedEvent, websocket_mod.WsData{"towerID": remote.TowerID, "role": remote.Role, "online": true})
 	cm.Notify(ctx, notif)
 
 	return newClient
@@ -96,7 +95,7 @@ func (cm *ClientManager) RemoteConnect(ctx context.Context, conn *websocket.Conn
 // ClientDisconnect removes a client from all subscriptions and disconnects them from the manager.
 func (cm *ClientManager) ClientDisconnect(ctx context.Context, c *websocket_model.WsClient) error {
 	if !c.Active.CompareAndSwap(true, false) {
-		wlog.FromContext(ctx).Warn().Msgf("Client [%s] is already disconnected", c.GetClientID())
+		wlog.FromContext(ctx).Debug().Msgf("Client [%s] is already disconnected", c.GetClientID())
 
 		return nil
 	}
@@ -224,12 +223,47 @@ func (cm *ClientManager) GetClientByUsername(username string) *websocket_model.W
 	return nil
 }
 
-// GetClientByTowerID returns the websocket client for the specified tower ID, or nil if not found.
-func (cm *ClientManager) GetClientByTowerID(towerID string) *websocket_model.WsClient {
+// GetRemoteClient returns the newest websocket client for a remote, or nil if not found.
+func (cm *ClientManager) GetRemoteClient(remote tower_model.Instance) *websocket_model.WsClient {
 	cm.clientMu.RLock()
 	defer cm.clientMu.RUnlock()
 
-	return cm.remoteClientMap[towerID]
+	for _, c := range slices.Backward(cm.remoteClients) {
+		if isClientOf(c, remote) {
+			return c
+		}
+	}
+
+	return nil
+}
+
+// DisconnectRemote closes all connections with a remote.
+func (cm *ClientManager) DisconnectRemote(ctx context.Context, remote tower_model.Instance) {
+	for _, c := range cm.GetAllClients() {
+		if isClientOf(c, remote) {
+			_ = cm.ClientDisconnect(ctx, c)
+		}
+	}
+}
+
+// isClientOf compares the role too, because two towers that back up each other have a connection for each direction.
+func isClientOf(c *websocket_model.WsClient, remote tower_model.Instance) bool {
+	instance := c.GetInstance()
+
+	return instance != nil && instance.TowerID == remote.TowerID && instance.Role == remote.Role
+}
+
+// CoresChanged returns the channel that wakes the loop that connects to the cores.
+func (cm *ClientManager) CoresChanged() <-chan struct{} {
+	return cm.coresChanged
+}
+
+// ReconnectCores makes this server connect again to all cores in the database. Call it after a core is added or removed.
+func (cm *ClientManager) ReconnectCores() {
+	select {
+	case cm.coresChanged <- struct{}{}:
+	default:
+	}
 }
 
 // GetAllClients returns a slice of all connected web and remote clients.
@@ -237,7 +271,7 @@ func (cm *ClientManager) GetAllClients() []*websocket_model.WsClient {
 	cm.clientMu.RLock()
 	defer cm.clientMu.RUnlock()
 
-	return append(slices.Collect(maps.Values(cm.webClientMap)), slices.Collect(maps.Values(cm.remoteClientMap))...)
+	return append(slices.Collect(maps.Values(cm.webClientMap)), cm.remoteClients...)
 }
 
 // GetSubscribers returns a copy of the list of clients subscribed to the specified subscription type and key.
@@ -260,6 +294,13 @@ func (cm *ClientManager) GetSubscribers(ctx context.Context, st websocket_mod.Su
 					return c.GetUser().GetUsername() == key
 				},
 			)
+		}
+	case websocket_mod.TowerSubscribe:
+		{
+			core := cm.GetRemoteClient(tower_model.Instance{TowerID: key, Role: tower_model.RoleCore})
+			if core != nil {
+				clients = append(clients, core)
+			}
 		}
 	default:
 		err := wlerrors.Errorf("Unknown subscriber type: [%s]", st)
@@ -397,44 +438,6 @@ func (cm *ClientManager) Send(ctx context.Context, msg websocket_mod.WsResponseI
 	}
 }
 
-// ListenForTowerUpdate returns a notification channel for the specified tower to signal when an immediate update is needed.
-func (cm *ClientManager) ListenForTowerUpdate(tower tower_model.Instance) (notifyChan chan struct{}) {
-	cm.remoteUpdateMu.Lock()
-	defer cm.remoteUpdateMu.Unlock()
-
-	var ok bool
-	if notifyChan, ok = cm.remoteUpdateNotifyMap[tower.TowerID]; !ok {
-		notifyChan = make(chan struct{})
-		cm.remoteUpdateNotifyMap[tower.TowerID] = notifyChan
-	}
-
-	return
-}
-
-// PushTowerUpdate signals to the specified tower's update listener that an immediate update is needed.
-func (cm *ClientManager) PushTowerUpdate(tower tower_model.Instance) bool {
-	cm.remoteUpdateMu.Lock()
-	defer cm.remoteUpdateMu.Unlock()
-
-	var ok bool
-
-	var notifyChan chan struct{}
-
-	if notifyChan, ok = cm.remoteUpdateNotifyMap[tower.TowerID]; !ok {
-		notifyChan = make(chan struct{})
-		cm.remoteUpdateNotifyMap[tower.TowerID] = notifyChan
-	}
-
-	select {
-	case notifyChan <- struct{}{}:
-		return true
-	default:
-		wlog.GlobalLogger().Trace().Msgf("Update notify channel for tower [%s] is full, skipping push", tower.TowerID)
-
-		return false
-	}
-}
-
 // addSubscription subscribes a client, or renews the time of its subscription.
 func (cm *ClientManager) addSubscription(ctx context.Context, sub websocket_mod.Subscription, client *websocket_model.WsClient) {
 	cm.subsMu.Lock()
@@ -472,18 +475,14 @@ func (cm *ClientManager) removeClient(ctx context.Context, client *websocket_mod
 		wlog.FromContext(ctx).Debug().Msgf("Client [%s] disconnected", client.GetUser().GetUsername())
 	} else if remote := client.GetInstance(); remote != nil {
 		cm.clientMu.Lock()
-		// A tower that reconnected already has a newer client
-		isCurrent := cm.remoteClientMap[remote.TowerID] == client
-		if isCurrent {
-			delete(cm.remoteClientMap, remote.TowerID)
-		}
+		cm.remoteClients = slices.DeleteFunc(cm.remoteClients, func(c *websocket_model.WsClient) bool { return c == client })
 		cm.clientMu.Unlock()
 
-		if !isCurrent {
+		if cm.GetRemoteClient(*remote) != nil {
 			return nil
 		}
 
-		notif := NewSystemNotification(websocket_mod.RemoteConnectionChangedEvent, websocket_mod.WsData{"towerID": remote.TowerID, "online": false})
+		notif := NewSystemNotification(websocket_mod.RemoteConnectionChangedEvent, websocket_mod.WsData{"towerID": remote.TowerID, "role": remote.Role, "online": false})
 
 		cm.Notify(ctx, notif)
 	} else {

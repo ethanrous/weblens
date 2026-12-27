@@ -450,21 +450,28 @@ func TestClientDisconnect(t *testing.T) {
 		assert.Empty(t, m.GetAllClients())
 	})
 
-	t.Run("late disconnect of a tower keeps its newer client", func(t *testing.T) {
-		m := notify.NewClientManager(appCtx)
+	t.Run("a tower stays connected while one of its connections is open", func(t *testing.T) {
 		remote := &tower.Instance{TowerID: "tower-123"}
 
-		oldConn, _, err := mockDial()
-		require.NoError(t, err)
+		// The two servers can see the connections in a different order, so either one can be closed first
+		for closed := range 2 {
+			m := notify.NewClientManager(appCtx)
+			clients := []*client.WsClient{}
 
-		newConn, _, err := mockDial()
-		require.NoError(t, err)
+			for range 2 {
+				conn, _, err := mockDial()
+				require.NoError(t, err)
 
-		oldClient := m.RemoteConnect(appCtx, oldConn, remote, client.Login{})
-		newClient := m.RemoteConnect(appCtx, newConn, remote, client.Login{})
+				clients = append(clients, m.RemoteConnect(appCtx, conn, remote, client.Login{}))
+			}
 
-		require.NoError(t, m.ClientDisconnect(appCtx, oldClient))
-		assert.Same(t, newClient, m.GetClientByTowerID(remote.TowerID))
+			require.NoError(t, m.ClientDisconnect(appCtx, clients[closed]))
+			assert.Same(t, clients[1-closed], m.GetRemoteClient(*remote))
+
+			m.DisconnectRemote(appCtx, *remote)
+			assert.Nil(t, m.GetRemoteClient(*remote))
+			assert.Empty(t, m.GetAllClients())
+		}
 	})
 
 	t.Run("all clients disconnect successfully", func(t *testing.T) {

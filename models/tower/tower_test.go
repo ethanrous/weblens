@@ -27,23 +27,24 @@ func TestTower_Creation(t *testing.T) {
 		assert.True(t, instance.IsThisTower)
 
 		// Verify tower was saved to database
-		savedTower, err := tower.GetTowerByID(ctx, instance.TowerID)
+		savedTower, err := tower.GetLocal(ctx)
 		assert.NoError(t, err)
 		assert.Equal(t, instance.TowerID, savedTower.TowerID)
 	})
 
 	t.Run("CreateTower", func(t *testing.T) {
 		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleCore,
+			TowerID:     primitive.NewObjectID().Hex(),
+			Name:        testTowerName,
+			Role:        tower.RoleCore,
+			OutgoingKey: "key",
 		}
 
 		err := tower.SaveTower(ctx, instance)
 		assert.NoError(t, err)
 
 		// Verify tower was saved
-		savedTower, err := tower.GetTowerByID(ctx, instance.TowerID)
+		savedTower, err := tower.GetRemote(ctx, instance.TowerID, tower.RoleCore)
 		assert.NoError(t, err)
 		assert.Equal(t, instance.TowerID, savedTower.TowerID)
 		assert.Equal(t, testTowerName, savedTower.Name)
@@ -67,17 +68,18 @@ func TestTower_Creation(t *testing.T) {
 func TestTower_Retrieval(t *testing.T) {
 	ctx := db.SetupTestDB(t, tower.TowerCollectionKey)
 
-	t.Run("GetTowerByID", func(t *testing.T) {
+	t.Run("GetRemote", func(t *testing.T) {
 		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleCore,
+			TowerID:     primitive.NewObjectID().Hex(),
+			Name:        testTowerName,
+			Role:        tower.RoleCore,
+			OutgoingKey: "key",
 		}
 
 		err := tower.SaveTower(ctx, instance)
 		require.NoError(t, err)
 
-		retrieved, err := tower.GetTowerByID(ctx, instance.TowerID)
+		retrieved, err := tower.GetRemote(ctx, instance.TowerID, tower.RoleCore)
 		assert.NoError(t, err)
 		assert.Equal(t, instance.TowerID, retrieved.TowerID)
 		assert.Equal(t, instance.Name, retrieved.Name)
@@ -85,7 +87,7 @@ func TestTower_Retrieval(t *testing.T) {
 	})
 
 	t.Run("GetNonexistentTower", func(t *testing.T) {
-		_, err := tower.GetTowerByID(ctx, "nonexistent")
+		_, err := tower.GetRemote(ctx, "nonexistent", "")
 		assert.Error(t, err)
 		assert.ErrorIs(t, err, tower.ErrTowerNotFound)
 	})
@@ -114,42 +116,25 @@ func TestTower_Updates(t *testing.T) {
 
 	t.Run("SetLastBackup", func(t *testing.T) {
 		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleCore,
+			TowerID:     primitive.NewObjectID().Hex(),
+			Name:        testTowerName,
+			Role:        tower.RoleCore,
+			OutgoingKey: "key",
 		}
 
 		err := tower.SaveTower(ctx, instance)
+		require.NoError(t, err)
+
+		core, err := tower.GetRemote(ctx, instance.TowerID, "")
 		require.NoError(t, err)
 
 		backupTime := time.Now()
-		err = tower.SetLastBackup(ctx, instance.TowerID, backupTime, 10)
-		assert.NoError(t, err)
+		require.NoError(t, tower.SetLastBackup(ctx, core, backupTime, 10))
 
 		// Verify update
-		updated, err := tower.GetTowerByID(ctx, instance.TowerID)
+		updated, err := tower.GetRemote(ctx, instance.TowerID, tower.RoleCore)
 		assert.NoError(t, err)
 		assert.Equal(t, backupTime.UnixMilli(), updated.LastBackup)
-	})
-
-	t.Run("UpdateRole", func(t *testing.T) {
-		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleUninitialized,
-		}
-
-		err := tower.SaveTower(ctx, instance)
-		require.NoError(t, err)
-
-		instance.Role = tower.RoleCore
-		err = tower.SaveTower(ctx, instance)
-		assert.NoError(t, err)
-
-		// Verify update
-		updated, err := tower.GetTowerByID(ctx, instance.TowerID)
-		assert.NoError(t, err)
-		assert.Equal(t, tower.RoleCore, updated.Role)
 	})
 
 	t.Run("ReplaceKnownTower", func(t *testing.T) {
@@ -158,7 +143,6 @@ func TestTower_Updates(t *testing.T) {
 		local, err := tower.CreateLocal(ctx)
 		require.NoError(t, err)
 
-		// A server can also be one of its own remotes
 		for _, key := range []string{"old key", "new key"} {
 			require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: local.TowerID, Name: testTowerName, Role: tower.RoleBackup, OutgoingKey: key}))
 		}
@@ -174,69 +158,39 @@ func TestTower_Updates(t *testing.T) {
 	})
 
 	t.Run("SetBackupPosition", func(t *testing.T) {
-		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore, BackupPosition: "first"}))
+		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore, OutgoingKey: "key", BackupPosition: "first"}))
 
-		core, err := tower.GetTowerByID(ctx, "core")
+		core, err := tower.GetRemote(ctx, "core", tower.RoleCore)
 		require.NoError(t, err)
 		require.NoError(t, tower.SetBackupPosition(ctx, core, "second", "version"))
 
 		// The core is added again while a backup runs, so the position of this backup does not count
-		core, err = tower.GetTowerByID(ctx, "core")
+		core, err = tower.GetRemote(ctx, "core", tower.RoleCore)
 		require.NoError(t, err)
-		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore}))
+		require.NoError(t, tower.SaveTower(ctx, &tower.Instance{TowerID: "core", Name: testTowerName, Role: tower.RoleCore, OutgoingKey: "key"}))
 		require.Error(t, tower.SetBackupPosition(ctx, core, "third", "version"))
 
-		core, err = tower.GetTowerByID(ctx, "core")
+		core, err = tower.GetRemote(ctx, "core", tower.RoleCore)
 		require.NoError(t, err)
 		assert.Empty(t, core.BackupPosition)
 	})
 
 	t.Run("InitializeLocal", func(t *testing.T) {
+		ctx := db.SetupTestDB(t, tower.TowerCollectionKey)
+
 		first, err := tower.CreateLocal(ctx)
 		require.NoError(t, err)
 
 		second := first
-		first.Name, first.Role = testTowerName, tower.RoleCore
-		second.Name, second.Role = testTowerName, tower.RoleBackup
+		// An older version saved this role for a backup server
+		first.Name, first.Role = testTowerName, tower.RoleBackup
+		second.Name, second.Role = testTowerName, tower.RoleCore
 
 		require.NoError(t, tower.InitializeLocal(ctx, &first))
 		require.ErrorIs(t, tower.InitializeLocal(ctx, &second), tower.ErrTowerAlreadyInitialized)
 
-		updated, err := tower.GetTowerByID(ctx, first.TowerID)
+		updated, err := tower.GetLocal(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, tower.RoleCore, updated.Role)
-	})
-}
-
-func TestTower_RoleChecks(t *testing.T) {
-	ctx := db.SetupTestDB(t, tower.TowerCollectionKey)
-
-	t.Run("RoleValidation", func(t *testing.T) {
-		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleCore,
-		}
-
-		err := tower.SaveTower(ctx, instance)
-		require.NoError(t, err)
-
-		assert.True(t, instance.IsCore())
-		assert.False(t, instance.IsBackup())
-
-		instance.Role = tower.RoleBackup
-		assert.False(t, instance.IsCore())
-		assert.True(t, instance.IsBackup())
-	})
-
-	t.Run("ReportedRole", func(t *testing.T) {
-		instance := &tower.Instance{
-			TowerID: primitive.NewObjectID().Hex(),
-			Name:    testTowerName,
-			Role:    tower.RoleCore,
-		}
-
-		instance.SetReportedRole(tower.RoleBackup)
-		assert.Equal(t, tower.RoleBackup, instance.GetReportedRole())
 	})
 }

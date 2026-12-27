@@ -190,26 +190,6 @@ func RequireOwner(next Handler) Handler {
 	})
 }
 
-// RequireCoreTower returns a middleware that ensures the local tower is in core role before proceeding.
-func RequireCoreTower(next Handler) Handler {
-	return HandlerFunc(func(ctx context_service.RequestContext) {
-		local, err := tower_model.GetLocal(ctx)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "failed to get local instance"))
-
-			return
-		}
-
-		if local.Role != tower_model.RoleCore {
-			ctx.Error(http.StatusUnauthorized, wlerrors.New("endpoint is not allowed when not a core tower"))
-
-			return
-		}
-
-		next.ServeHTTP(ctx)
-	})
-}
-
 // RequirePrivateSetup returns a middleware that rejects server setup from outside a private network, unless allowPublic is set.
 func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 	return func(next Handler) Handler {
@@ -268,7 +248,8 @@ func WeblensAuth(next Handler) Handler {
 
 		remoteTowerID := ctx.Header(tower_service.TowerIDHeader)
 		if remoteTowerID != "" {
-			remote, err := tower_model.GetTowerByID(ctx, remoteTowerID)
+			// Only a backup server sends its ID
+			remote, err := tower_model.GetRemote(ctx, remoteTowerID, tower_model.RoleBackup)
 			if err != nil {
 				ctx.Error(http.StatusNotFound, wlerrors.Wrapf(err, "failed to get remote instance [%s]", remoteTowerID))
 

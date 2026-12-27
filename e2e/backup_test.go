@@ -3,12 +3,19 @@ package e2e_test
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,11 +36,15 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/set"
-	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/netwrk"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
+	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
+	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -50,17 +61,75 @@ func newCoreAndBackup(t *testing.T) (setupResult, setupResult) {
 	backupSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleBackup), CoreAddress: coreSetup.address, CoreToken: coreSetup.token})
 	require.NoError(t, err, "Failed to start backup test server")
 
+	useFilesOf(t, coreSetup)
+	awaitConnection(t, coreSetup)
+
 	return coreSetup, backupSetup
 }
 
-func launchBackup(t *testing.T, backupSetup setupResult) *task.Task {
-	for len(backupSetup.ctx.ClientService.GetAllClients()) == 0 {
-		wlog.GlobalLogger().Debug().Msg("Test is waiting for backup to connect to core...")
-		time.Sleep(10 * time.Millisecond)
+// useFilesOf makes the files of the users those of the given server, because the servers of a test share one root folder.
+func useFilesOf(t *testing.T, server setupResult) {
+	t.Helper()
+	require.NoError(t, wlfs.RegisterAbsolutePrefix(file.UsersTreeKey, filepath.Join(server.cnf.DataPath, "users")))
+}
+
+// awaitConnection waits until a core has a connection from a backup server.
+func awaitConnection(t *testing.T, coreSetup setupResult) {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(coreSetup.ctx.ClientService.GetAllClients()) != 0 }, 5*time.Second, 10*time.Millisecond)
+}
+
+// newOwnerKey returns an API key of the owner that the config of a test server creates.
+func newOwnerKey(t *testing.T, server setupResult) string {
+	t.Helper()
+
+	key, _, err := signIn(t, server.cnf, "admin", "adminadmin1").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "backup"}).Execute()
+	require.NoError(t, err)
+
+	return key.GetToken()
+}
+
+// addCore makes a server back up another one, and waits for the first backup.
+func addCore(t *testing.T, backupSetup setupResult, address, key string) (*http.Response, error) {
+	t.Helper()
+
+	role := string(tower.RoleCore)
+	owner := signIn(t, backupSetup.cnf, "admin", "adminadmin1")
+
+	core, resp, err := owner.TowersAPI.CreateRemote(t.Context()).Request(openapi.NewServerParams{Role: &role, CoreAddress: &address, UsingKey: &key}).Execute()
+	if err != nil {
+		return resp, err
 	}
 
-	coreInstance := backupSetup.ctx.ClientService.GetAllClients()[0].GetInstance()
-	tsk, err := jobs.BackupOne(backupSetup.ctx, *coreInstance)
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(getRemotes(t, backupSetup), func(r openapi.TowerInfo) bool {
+			return r.Id == core.Id && r.Role == role && r.LastBackup != 0
+		})
+	}, 5*time.Second, 10*time.Millisecond, "adding a core starts a backup")
+
+	return resp, nil
+}
+
+// getRemotes returns the servers that the settings of a server show.
+func getRemotes(t *testing.T, server setupResult) []openapi.TowerInfo {
+	t.Helper()
+
+	remotes, _, err := signIn(t, server.cnf, "admin", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
+	require.NoError(t, err)
+
+	return remotes
+}
+
+func launchBackup(t *testing.T, backupSetup setupResult) *task.Task {
+	t.Helper()
+
+	remotes, err := tower.GetRemotes(backupSetup.ctx)
+	require.NoError(t, err)
+
+	core := slices.IndexFunc(remotes, func(r tower.Instance) bool { return r.IsCore() })
+	require.NotEqual(t, -1, core)
+
+	tsk, err := jobs.BackupOne(backupSetup.ctx, remotes[core])
 	require.NoError(t, err)
 
 	tsk.Wait()
@@ -131,14 +200,54 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, os.Remove(secondPath))
 	require.NoError(t, os.Symlink(secondPath, secondPath))
 
+	awaitEvent := func(conn *websocket.Conn, event websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
+		t.Helper()
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+		for msg.EventTag != event {
+			require.NoError(t, conn.ReadJSON(&msg))
+			require.False(t, event == websocket_mod.ServerGoingDownEvent && strings.HasPrefix(string(msg.EventTag), "backup"))
+		}
+
+		return msg
+	}
+
+	// The owner of the core follows the backup too. An admin can neither follow it nor act as a backup server
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{Username: "coreadmin", Password: "TestPass123", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
+	adminKey, _, err := signIn(t, coreSetup.cnf, "coreadmin", "TestPass123").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "key"}).Execute()
+	require.NoError(t, err)
+
+	coreConn := openSocket(t, "localhost:"+coreSetup.cnf.Port, signIn(t, coreSetup.cnf, "admin", "adminadmin1"))
+	adminClient := getAPIClientFromConfig(coreSetup.cnf, adminKey.GetToken())
+	adminClient.GetConfig().AddDefaultHeader(tower_service.TowerIDHeader, backupSetup.ctx.GetTowerID())
+	adminConn := openSocket(t, "localhost:"+coreSetup.cnf.Port, adminClient)
+	require.NoError(t, adminConn.WriteJSON(websocket_mod.WsResponseInfo{EventTag: websocket_mod.BackupFailedEvent}))
+
 	require.Error(t, launchBackup(t, backupSetup).ReadError())
 	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content")
+
+	assert.NotEmpty(t, awaitEvent(coreConn, websocket_mod.BackupFailedEvent).Content["error"])
+
+	// The owner sees how the last backup ended, and follows the next ones without a subscription
+	conn := openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
+	awaitEvent(conn, websocket_mod.BackupFailedEvent)
 
 	// The next backup copies only what is missing
 	require.NoError(t, os.Remove(secondPath))
 	require.NoError(t, os.WriteFile(secondPath, []byte("second content"), 0o600))
 	assert.Len(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks(), 1)
 	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content")
+	awaitEvent(conn, websocket_mod.BackupProgressEvent)
+	awaitEvent(conn, websocket_mod.BackupCompleteEvent)
+
+	assert.Equal(t, backupSetup.ctx.GetTowerID(), awaitEvent(coreConn, websocket_mod.BackupProgressEvent).Content["backupServerID"])
+
+	complete := awaitEvent(coreConn, websocket_mod.BackupCompleteEvent)
+	assert.EqualValues(t, len("second content"), complete.Content["totalBytesCopied"])
+	assert.NotContains(t, complete.Content, "coreID")
+
+	coreSetup.ctx.Notify(coreSetup.ctx, notify.NewSystemNotification(websocket_mod.ServerGoingDownEvent, nil))
+	awaitEvent(adminConn, websocket_mod.ServerGoingDownEvent)
 
 	remotes, _, err := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
 	require.NoError(t, err)
@@ -195,6 +304,23 @@ func TestBackupFiles(t *testing.T) {
 	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "third content")
 
 	requireSameDocuments[history.FileAction](t, coreSetup, backupSetup, history.FileHistoryCollectionKey)
+
+	// The state of a backup arrives every second until it ends, also while the core does not answer
+	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(stalled.Close)
+
+	stalledCore := tower.Instance{TowerID: "stalled-core", Name: "stalled", Role: tower.RoleCore, Address: stalled.URL, OutgoingKey: coreSetup.token}
+	require.NoError(t, tower.SaveTower(backupSetup.ctx, &stalledCore))
+	conn = openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
+	tsk, err := jobs.BackupOne(backupSetup.ctx, stalledCore)
+	require.NoError(t, err)
+
+	for range 2 {
+		assert.Equal(t, stalledCore.TowerID, awaitEvent(conn, websocket_mod.BackupProgressEvent).Content["coreID"])
+	}
+
+	tsk.Cancel()
+	assert.Equal(t, stalledCore.TowerID, awaitEvent(conn, websocket_mod.BackupFailedEvent).Content["coreID"])
 
 	// The backup server does not log the password hash of a core user or the API key for the core
 	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
@@ -350,8 +476,9 @@ func TestBackupDocuments(t *testing.T) {
 
 	keyString := base64.StdEncoding.EncodeToString(key.Token[:])
 
-	_, _, err = getAPIClientFromConfig(backupSetup.cnf, keyString).UsersAPI.GetUser(t.Context()).Execute()
+	_, resp, err = getAPIClientFromConfig(backupSetup.cnf, keyString).UsersAPI.GetUser(t.Context()).Execute()
 	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
 	// The core gives its data only to its owner
 	admin := getAPIClientFromConfig(coreSetup.cnf, keyString).TowersAPI
@@ -385,9 +512,315 @@ func TestBackupDocuments(t *testing.T) {
 	_, resp, err = core.GetBackupChanges(t.Context()).Collections(append(collections, session.CollectionKey)).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
 
-	// So the setup of a backup refuses the key of anybody else
-	require.Error(t, tower_service.AttachToCore(backupSetup.ctx, tower.Instance{Address: coreSetup.address, OutgoingKey: keyString}))
+// requireOwnHistory checks that the history of a server has no actions of a core.
+func requireOwnHistory(t *testing.T, server setupResult) {
+	t.Helper()
+
+	actions, err := history.GetActionsPage(server.ctx, 100, 0)
+	require.NoError(t, err)
+	require.NotEmpty(t, actions)
+
+	for _, action := range actions {
+		require.Equal(t, server.ctx.LocalTowerID, action.TowerID)
+	}
+}
+
+func TestServersBackUpEachOther(t *testing.T) {
+	first, second := newCoreAndBackup(t)
+
+	_, err := addCore(t, first, second.address, newOwnerKey(t, second))
+	require.NoError(t, err)
+	awaitConnection(t, second)
+
+	users := map[string]setupResult{"alice": first, "bob": second}
+	contents := map[string][]string{}
+	autoActivate := true
+
+	for username, server := range users {
+		useFilesOf(t, server)
+
+		_, err := signIn(t, server.cnf, "admin", "adminadmin1").UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{
+			Username: username, Password: "TestPass123", FullName: username, AutoActivate: &autoActivate,
+		}).Execute()
+		require.NoError(t, err)
+	}
+
+	for round := range 2 {
+		for username, server := range users {
+			useFilesOf(t, server)
+
+			home, err := server.ctx.FileService.GetFileByFilepath(server.ctx, file.UsersRootPath.Child(username, true))
+			require.NoError(t, err)
+
+			created, err := server.ctx.FileService.CreateFile(server.ctx, home, fmt.Sprintf("%s-%d", username, round), fmt.Appendf(nil, "%s %d", username, round))
+			require.NoError(t, err)
+
+			contents[username] = append(contents[username], created.GetContentID())
+		}
+
+		for username, core := range users {
+			backup := first
+			if username == "alice" {
+				backup = second
+			}
+
+			useFilesOf(t, core)
+			launchBackupAndWait(t, backup)
+
+			stored, err := file_service.GetStoredContents(core.ctx.LocalTowerID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, contents[username], slices.Collect(maps.Keys(stored)))
+
+			requireSameDocuments[usermodel.User](t, core, backup, usermodel.UserCollectionKey)
+			requireSameDocuments[history.FileAction](t, core, backup, history.FileHistoryCollectionKey)
+		}
+	}
+
+	for username, server := range users {
+		// A backup in one direction is not one in the other
+		remotes := getRemotes(t, server)
+		require.Len(t, remotes, 2)
+		assert.NotEqual(t, remotes[0].Role, remotes[1].Role)
+		assert.NotZero(t, remotes[0].LastBackup)
+		assert.NotZero(t, remotes[1].LastBackup)
+		assert.NotEqual(t, remotes[0].LastBackup, remotes[1].LastBackup)
+		assert.True(t, remotes[0].Online && remotes[1].Online)
+
+		accounts, err := usermodel.GetAllUsers(server.ctx)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{"admin", username}, wlslices.Map(accounts, func(u *usermodel.User) string { return u.Username }))
+
+		requireOwnHistory(t, server)
+
+		found, _, err := signIn(t, server.cnf, "admin", "adminadmin1").FilesAPI.SearchFiles(t.Context()).Search("-0").BaseFolderID(file.UsersTreeKey).Recursive(true).Execute()
+		require.NoError(t, err)
+		assert.Len(t, found, 1)
+	}
+
+	// Each server can ask the other one for a backup, and not only back it up
+	useFilesOf(t, first)
+
+	asked := time.Now().UnixMilli()
+	_, err = signIn(t, first.cnf, "admin", "adminadmin1").TowersAPI.LaunchBackup(t.Context(), second.ctx.LocalTowerID).Role(string(tower.RoleBackup)).Execute()
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(getRemotes(t, first), func(r openapi.TowerInfo) bool { return r.Role == string(tower.RoleBackup) && r.LastBackup >= asked })
+	}, 5*time.Second, 10*time.Millisecond)
+
+	// The end of the backups in one direction does not end the others
+	_, err = signIn(t, first.cnf, "admin", "adminadmin1").TowersAPI.DeleteRemote(t.Context(), second.ctx.LocalTowerID).Role(string(tower.RoleCore)).Execute()
+	require.NoError(t, err)
+	useFilesOf(t, first)
+	launchBackupAndWait(t, second)
+	assert.Len(t, getRemotes(t, first), 1)
+}
+
+// An older version has a role of its own for a backup server, no home folder for its owner, and data of the core in its own collections.
+func TestUpdateOldBackupServer(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+	homePath := file.UsersRootPath.Child("admin", true)
+
+	home, err := coreSetup.ctx.FileService.GetFileByFilepath(coreSetup.ctx, homePath)
+	require.NoError(t, err)
+	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, home, "file", []byte("content"))
+	require.NoError(t, err)
+	launchBackupAndWait(t, backupSetup)
+
+	setField := func(collection string, filter, fields bson.M) {
+		_, err := backupSetup.ctx.DB.Collection(collection).UpdateMany(t.Context(), filter, bson.M{"$set": fields})
+		require.NoError(t, err)
+	}
+	setField(tower.TowerCollectionKey, bson.M{"isThisTower": true}, bson.M{"towerRole": tower.RoleBackup})
+	setField(usermodel.UserCollectionKey, bson.M{}, bson.M{"homeID": "", "trashID": ""})
+	require.NoError(t, backupSetup.ctx.DB.Collection(history.FileHistoryCollectionKey).Drop(t.Context()))
+	require.NoError(t, os.RemoveAll(filepath.Join(backupSetup.cnf.DataPath, "users")))
+
+	require.NoError(t, tower.SaveTower(backupSetup.ctx, &tower.Instance{TowerID: backupSetup.ctx.LocalTowerID, Name: "copy from the core", Role: tower.RoleBackup}))
+	require.NoError(t, history.SaveAction(backupSetup.ctx, &history.FileAction{
+		ActionType: history.FileCreate, Filepath: homePath, FileID: home.ID(), Timestamp: time.Now(), TowerID: coreSetup.ctx.LocalTowerID,
+	}))
+
+	cnf := backupSetup.cnf
+	cnf.InitRole = ""
+
+	requireOwnHome := func() (setupResult, string) {
+		t.Helper()
+
+		updated, err := startTestServer(t.Context(), t.Name(), cnf)
+		require.NoError(t, err)
+
+		owner := signIn(t, updated.cnf, "admin", "adminadmin1")
+
+		info, _, err := owner.TowersAPI.GetServerInfo(t.Context()).Execute()
+		require.NoError(t, err)
+		assert.Equal(t, string(tower.RoleCore), info.Role)
+
+		user, _, err := owner.UsersAPI.GetUser(t.Context()).Execute()
+		require.NoError(t, err)
+		assert.NotEqual(t, home.ID(), user.GetHomeID())
+
+		_, _, err = owner.FolderAPI.GetFolder(t.Context(), user.GetHomeID()).Execute()
+		require.NoError(t, err)
+
+		return updated, user.GetHomeID()
+	}
+
+	updated, homeID := requireOwnHome()
+	requireOwnHistory(t, updated)
+
+	remotes := getRemotes(t, updated)
+	require.Len(t, remotes, 1)
+	assert.Equal(t, coreSetup.ctx.LocalTowerID, remotes[0].Id)
+
+	useFilesOf(t, coreSetup)
+	assert.Empty(t, launchBackupAndWait(t, updated).GetChildTaskPool().GetTasks())
+
+	// The history of a removed core still belongs to it
+	_, err = signIn(t, updated.cnf, "admin", "adminadmin1").TowersAPI.DeleteRemote(t.Context(), remotes[0].Id).Execute()
+	require.NoError(t, err)
+
+	restarted, sameHomeID := requireOwnHome()
+	assert.Equal(t, homeID, sameHomeID)
+	requireOwnHistory(t, restarted)
+	assert.Empty(t, getRemotes(t, restarted))
+}
+
+// newSlowProxy returns the address of a proxy to a server, which holds back new websockets while gate is locked, and the number of its open websockets.
+func newSlowProxy(t *testing.T, server setupResult, gate *sync.RWMutex) (address string, open *atomic.Int32) {
+	t.Helper()
+
+	target, err := url.Parse(server.address)
+	require.NoError(t, err)
+
+	open = &atomic.Int32{}
+	forward := httputil.NewSingleHostReverseProxy(target)
+
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/ws" {
+			gate.RLock()
+			gate.RUnlock() //nolint:staticcheck
+
+			open.Add(1)
+			defer open.Add(-1)
+		}
+
+		forward.ServeHTTP(w, r)
+	}))
+	t.Cleanup(proxy.Close)
+
+	return proxy.URL, open
+}
+
+func TestAddAndRemoveCore(t *testing.T) {
+	coreSetup, backupSetup := newCoreAndBackup(t)
+	coreID := coreSetup.ctx.LocalTowerID
+
+	uninitialized, err := setupTestServer(t.Context(), t.Name())
+	require.NoError(t, err)
+	useFilesOf(t, coreSetup)
+
+	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{Username: "coreadmin", Password: "TestPass123", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
+	adminKey, _, err := signIn(t, coreSetup.cnf, "coreadmin", "TestPass123").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "admin"}).Execute()
+	require.NoError(t, err)
+
+	for name, core := range map[string]struct{ address, key, reason string }{
+		"no address":           {"", coreSetup.token, "not an address"},
+		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token, "not an address"},
+		"no server":            {"http://localhost:1", coreSetup.token, "no Weblens server"},
+		"malformed key":        {coreSetup.address, "wrong", "API key"},
+		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup), "API key"},
+		"key of another admin": {coreSetup.address, adminKey.GetToken(), "API key"},
+		"itself":               {backupSetup.address, newOwnerKey(t, backupSetup), "itself"},
+		"not set up":           {uninitialized.address, coreSetup.token, "not set up"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp, err := addCore(t, backupSetup, core.address, core.key)
+			require.Error(t, err)
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			assert.ErrorContains(t, netwrk.ReadError(backupSetup.ctx, resp, err), core.reason)
+			assert.Len(t, getRemotes(t, backupSetup), 1)
+		})
+	}
+
+	gate := sync.RWMutex{}
+	slowAddress, open := newSlowProxy(t, coreSetup, &gate)
+
+	// The core gets a new key while the backup server runs, and again while it still connects. One connection is left
+	gate.Lock()
+
+	newKey := newOwnerKey(t, coreSetup)
+	for _, key := range []string{coreSetup.token, newKey, newKey} {
+		_, err = addCore(t, backupSetup, slowAddress, key)
+		require.NoError(t, err)
+	}
+
+	gate.Unlock()
+	time.Sleep(1500 * time.Millisecond)
+	assert.EqualValues(t, 1, open.Load())
+
+	keys, err := auth.GetTokensByUser(coreSetup.ctx, "admin")
+	require.NoError(t, err)
+
+	isNewKey := func(k *auth.Token) bool { return base64.StdEncoding.EncodeToString(k.Token[:]) == newKey }
+	newKeyID := keys[slices.IndexFunc(keys, isNewKey)].ID.Hex()
+
+	require.Eventually(t, func() bool {
+		clients := coreSetup.ctx.ClientService.GetAllClients()
+
+		return len(clients) == 1 && clients[0].Login.CredentialID == newKeyID
+	}, 5*time.Second, 10*time.Millisecond)
+
+	core := getAPIClientFromConfig(coreSetup.cnf, newKey).TowersAPI
+	_, err = core.LaunchBackup(t.Context(), backupSetup.ctx.LocalTowerID).Execute()
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return getRemotes(t, coreSetup)[0].LastBackup != 0 }, 5*time.Second, 50*time.Millisecond)
+
+	// Only the owner starts backups and removes a server
+	require.NoError(t, usermodel.SaveUser(backupSetup.ctx, &usermodel.User{Username: "otheradmin", Password: "TestPass123", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
+	otherAdmin := signIn(t, backupSetup.cnf, "otheradmin", "TestPass123").TowersAPI
+
+	resp, err := otherAdmin.LaunchBackup(t.Context(), coreID).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	resp, err = otherAdmin.DeleteRemote(t.Context(), coreID).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+
+	// The core is removed while the backup server connects. An older version saved it twice when it was added again
+	duplicate, err := tower.GetRemote(backupSetup.ctx, coreID, tower.RoleCore)
+	require.NoError(t, err)
+
+	duplicate.DbID = primitive.NewObjectID()
+	_, err = backupSetup.ctx.DB.Collection(tower.TowerCollectionKey).InsertOne(t.Context(), duplicate)
+	require.NoError(t, err)
+
+	gate.Lock()
+
+	_, err = addCore(t, backupSetup, slowAddress, newKey)
+	require.NoError(t, err)
+
+	owner := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI
+	_, err = owner.DeleteRemote(t.Context(), coreID).Execute()
+	require.NoError(t, err)
+	assert.Empty(t, getRemotes(t, backupSetup))
+
+	gate.Unlock()
+
+	// The backup server does not connect again, and keeps its copy
+	time.Sleep(1500 * time.Millisecond)
+	assert.Zero(t, open.Load())
+	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
+
+	resp, err = owner.LaunchBackup(t.Context(), coreID).Execute()
+	require.Error(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+
+	users, err := db.GetBackupIDs(backupSetup.ctx, usermodel.UserCollectionKey, coreID)
+	require.NoError(t, err)
+	assert.Len(t, users, 2)
 }
 
 func TestInitializeBackupAfterReset(t *testing.T) {
@@ -432,11 +865,10 @@ func TestInitializeBackupAfterReset(t *testing.T) {
 	_, _, err = signIn(t, restarted.cnf, "newowner", "adminadmin1").TowersAPI.CreateRemote(t.Context()).Request(openapi.NewServerParams{Role: &role, CoreAddress: &coreSetup.address, UsingKey: &coreKey}).Execute()
 	require.NoError(t, err)
 
-	for _, server := range []setupResult{coreSetup, restarted} {
-		remotes, err := tower.GetRemotes(server.ctx)
-		require.NoError(t, err)
+	// No server is there twice
+	assert.Len(t, getRemotes(t, coreSetup), 1)
 
-		ids := wlslices.Map(remotes, func(r tower.Instance) string { return r.TowerID })
-		assert.Len(t, set.New(ids...), len(ids), "no server is there twice")
-	}
+	remotes, _, err := signIn(t, restarted.cnf, "newowner", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
+	require.NoError(t, err)
+	assert.Len(t, remotes, 1)
 }

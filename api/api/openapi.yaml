@@ -2112,7 +2112,7 @@ paths:
         - owner
       - ApiKeyAuth:
         - owner
-      summary: Create a new remote
+      summary: "Create a new remote, and start a backup of a new core"
       tags:
       - Towers
       x-codegen-request-body-name: request
@@ -2197,21 +2197,26 @@ paths:
         required: true
         schema:
           type: string
+      - description: "What the server is for this one, if they back up each other"
+        in: query
+        name: role
+        schema:
+          enum:
+          - core
+          - backup
+          type: string
       responses:
         "200":
           content: {}
           description: OK
-        "400":
-          content: {}
-          description: Bad Request
         "404":
           content: {}
           description: Not Found
       security:
       - SessionAuth:
-        - admin
+        - owner
       - ApiKeyAuth:
-        - admin
+        - owner
       summary: Delete a remote
       tags:
       - Towers
@@ -2219,11 +2224,20 @@ paths:
     post:
       operationId: LaunchBackup
       parameters:
-      - description: Server ID of the tower to back up
+      - description: "Server ID of a core to back up, or of a backup server to ask\
+          \ for a backup"
         in: path
         name: serverID
         required: true
         schema:
+          type: string
+      - description: "What the server is for this one, if they back up each other"
+        in: query
+        name: role
+        schema:
+          enum:
+          - core
+          - backup
           type: string
       responses:
         "200":
@@ -2231,9 +2245,9 @@ paths:
           description: OK
       security:
       - SessionAuth:
-        - admin
+        - owner
       - ApiKeyAuth:
-        - admin
+        - owner
       summary: Launch backup on a tower
       tags:
       - Towers
@@ -3997,9 +4011,7 @@ components:
             from WEBLENS_BUILD_VERSION or the embedded VCS revision.
           type: string
         coreAddress:
-          description: |-
-            Address of the remote server, only if the instance is a core.
-            Not set for any remotes/backups on core server, as it IS the core
+          description: Address of a remote that this server backs up
           type: string
         embedAvailable:
           description: EmbedAvailable reports whether the embedding service is reachable;
@@ -4021,7 +4033,8 @@ components:
             if the server is online (and functional) or not
           type: string
         role:
-          description: Core or Backup
+          description: "core for an initialized server. For a remote, core means that\
+            \ this server backs it up, and backup that it backs up this server"
           type: string
         started:
           type: boolean

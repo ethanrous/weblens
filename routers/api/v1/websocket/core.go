@@ -6,12 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	client_model "github.com/ethanrous/weblens/models/client"
 	tower_model "github.com/ethanrous/weblens/models/tower"
-	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
@@ -19,7 +18,6 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 // retryInterval defines the duration to wait between websocket connection retry attempts.
@@ -29,172 +27,96 @@ const maxRetryInterval = time.Minute * 5
 // timeout specifies the maximum duration for the websocket handshake to complete.
 const timeout = time.Second * 10
 
-func init() {
-	startup.RegisterHook(connectToCores)
-}
+// ConnectToCores is the only loop that connects to cores. It keeps a websocket connection to each one open, and opens new ones after a change of the cores.
+func ConnectToCores(ctx context_service.AppContext) {
+	for ctx.Err() == nil {
+		connections, disconnect := context.WithCancel(ctx)
 
-func connectToCores(c context.Context, _ config.Provider) error {
-	ctx, ok := context_service.FromContext(c)
-	if !ok {
-		return wlerrors.New("Failed to get context from context")
-	}
+		var retry <-chan time.Time
 
-	context.AfterFunc(ctx, func() {
-		err := ctx.ClientService.DisconnectAll(ctx)
+		remotes, err := tower_model.GetRemotes(ctx)
 		if err != nil {
-			ctx.Log().Error().Stack().Err(err).Msg("Failed to disconnect all clients")
-		}
-	})
+			ctx.Log().Error().Stack().Err(err).Msg("Failed to read the cores to connect to")
 
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return wlerrors.Errorf("Failed to get local tower instance while connecting to core: %w", err)
-	}
-
-	if local.Role != tower_model.RoleBackup {
-		return nil
-	}
-
-	remotes, err := tower_model.GetRemotes(ctx)
-	if err != nil {
-		return err
-	}
-
-	for _, remote := range remotes {
-		if remote.Role != tower_model.RoleCore {
-			continue
+			retry = time.After(retryInterval)
 		}
 
-		err = ConnectCore(ctx, &remote)
-		if err != nil {
-			ctx.Log().Error().Stack().Err(err).Msgf("Failed to connect to core %s [%s]", remote.Name, remote.TowerID)
-		}
-	}
-
-	return nil
-}
-
-// ConnectCore establishes and maintains a websocket connection to a core tower instance.
-func ConnectCore(c context.Context, core *tower_model.Instance) error {
-	ctx, ok := context_service.FromContext(c)
-	if !ok {
-		return wlerrors.New("Failed to get context from context")
-	}
-
-	coreURL, err := url.Parse(core.Address)
-	if err != nil {
-		return wlerrors.WithStack(err)
-	}
-
-	if coreURL.Host == "" {
-		return wlerrors.Errorf("Failed to parse core address: [%s]", core.Address)
-	}
-
-	if coreURL.Scheme == "https" {
-		coreURL.Scheme = "wss"
-	} else {
-		coreURL.Scheme = "ws"
-	}
-
-	coreURL.Path = "/api/v1/ws"
-
-	dialer := &websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: timeout}
-
-	authHeader := http.Header{}
-	authHeader.Add("Authorization", "Bearer "+string(core.OutgoingKey))
-	authHeader.Add(tower_service.TowerIDHeader, ctx.LocalTowerID)
-
-	log.Debug().Msgf("Websocket connecting to core \"%s\" [%s]", core.Name, core.TowerID)
-
-	var client *client_model.WsClient
-
-	appCtx, ok := context_service.FromContext(c)
-	if !ok {
-		return wlerrors.New("not an app context")
-	}
-
-	dialWithRetry := func() {
-		activeRetry := retryInterval
-
-		for {
-			client, err = dial(ctx, dialer, *coreURL, authHeader, core)
-			if err != nil {
-				ctx.Log().Error().Msgf(
-					"Failed to connect to core server at %s: %s. Trying again in %s",
-					coreURL.String(), err, activeRetry,
-				)
-
-				select {
-				case <-c.Done():
-					return
-				case <-time.After(activeRetry):
-				case <-appCtx.ClientService.ListenForTowerUpdate(*core):
-					ctx.Log().Info().Msgf("Core [%s] updated, attempting to reconnect...", core.Name)
-
-					continue
-				}
-
-				activeRetry *= 2
-				if activeRetry > maxRetryInterval {
-					activeRetry = maxRetryInterval
-				}
-
-				continue
+		for _, remote := range remotes {
+			if remote.IsCore() {
+				go connectToCore(connections, remote)
 			}
+		}
 
-			activeRetry = retryInterval
+		select {
+		case <-ctx.Done():
+		case <-ctx.ClientService.CoresChanged():
+		case <-retry:
+		}
 
-			ctx.Log().Debug().Msgf("Connection to core [%s] at [%s] successfully established", core.Name, coreURL.String())
+		disconnect()
+	}
+}
 
+// connectToCore keeps a websocket connection to a core open until the context ends.
+func connectToCore(c context.Context, core tower_model.Instance) {
+	ctx, _ := context_service.FromContext(c)
+	wait := retryInterval
+
+	for {
+		client, err := dial(ctx, core)
+		if err == nil {
+			ctx.Log().Debug().Msgf("Connected to core [%s] at [%s]", core.Name, core.Address)
+
+			wait = retryInterval
 			err = coreWsHandler(ctx, client)
+		}
 
-			select {
-			case <-c.Done():
-				return
-			default:
-			}
+		if ctx.Err() != nil {
+			return
+		}
 
-			if err != nil {
-				ctx.Log().Error().Stack().Err(err).Msg("Error in core websocket handler")
-			}
+		ctx.Log().Warn().Err(err).Msgf("No connection to core [%s], trying again in %s", core.Name, wait)
 
-			ctx.Log().Warn().Msgf("Websocket connection to core [%s] closed, reconnecting...", core.Name)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+			wait = min(wait*2, maxRetryInterval)
 		}
 	}
-
-	go dialWithRetry()
-
-	return nil
 }
 
-func dial(ctx context_service.AppContext, dialer *websocket.Dialer, host url.URL, authHeader http.Header, core *tower_model.Instance) (*client_model.WsClient, error) {
-	ctx.Log().Trace().Msgf("Dialing %s", host.String())
-
-	conn, _, err := dialer.Dial(host.String(), authHeader)
+func dial(ctx context_service.AppContext, core tower_model.Instance) (*client_model.WsClient, error) {
+	address, err := url.Parse(core.Address)
 	if err != nil {
 		return nil, wlerrors.WithStack(err)
 	}
 
-	client := ctx.ClientService.RemoteConnect(ctx, conn, core, client_model.Login{})
+	// http becomes ws, and https becomes wss
+	address.Scheme = strings.Replace(address.Scheme, "http", "ws", 1)
+	address.Path = "/api/v1/ws"
 
-	return client, nil
+	header := http.Header{}
+	header.Add("Authorization", "Bearer "+core.OutgoingKey)
+	header.Add(tower_service.TowerIDHeader, ctx.LocalTowerID)
+
+	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: timeout}
+
+	conn, _, err := dialer.DialContext(ctx, address.String(), header)
+	if err != nil {
+		return nil, wlerrors.WithStack(err)
+	}
+
+	return ctx.ClientService.RemoteConnect(ctx, conn, &core, client_model.Login{}), nil
 }
 
 func coreWsHandler(ctx context_service.AppContext, c *client_model.WsClient) error {
-	defer func() {
-		err := ctx.ClientService.ClientDisconnect(ctx, c)
-		if err != nil {
-			ctx.Log().Error().Stack().Err(err).Msg("Failed to disconnect client")
-		}
-	}()
+	defer ctx.ClientService.ClientDisconnect(ctx, c) //nolint:errcheck
+	defer context.AfterFunc(ctx, func() {
+		_ = ctx.ClientService.ClientDisconnect(context.WithoutCancel(ctx), c)
+	})()
 
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-		}
-
 		_, msgBuf, err := c.ReadOne()
 		if err != nil {
 			return wlerrors.WithStack(err)
@@ -222,69 +144,13 @@ func wsCoreClientSwitchboard(ctx context_service.AppContext, msgBuf []byte, c *c
 
 	switch msg.EventTag {
 	case "do_backup":
-		coreIDI, ok := msg.Content["coreID"]
-		if !ok {
-			c.Error(wlerrors.Errorf("Missing coreID in do_backup message"))
-
-			return
-		}
-
-		coreID, ok := coreIDI.(string)
-		if !ok {
-			c.Error(wlerrors.Errorf("Invalid coreID in do_backup message: %v", coreIDI))
-
-			return
-		}
-
-		coreTower, err := tower_model.GetTowerByID(ctx, coreID)
-		if err != nil {
-			c.Error(wlerrors.Wrapf(err, "Invalid coreID in do_backup message: %s", coreID))
-
-			return
-		}
-
-		log.Trace().Func(func(e *zerolog.Event) { e.Msgf("Backup requested for %s", coreTower.Name) })
-
 		_, err = jobs.BackupOne(ctx, *c.GetInstance())
 		if err != nil {
 			c.Error(err)
 		}
-
-	case websocket_mod.WeblensLoadedEvent:
-		roleI, ok := msg.Content["role"]
-		if !ok {
-			c.Error(wlerrors.Errorf("Missing role in weblens_loaded message"))
-
-			return
-		}
-
-		roleStr, ok := roleI.(string)
-		if !ok {
-			c.Error(wlerrors.Errorf("Invalid role in weblens_loaded message: %v", roleI))
-
-			return
-		}
-
-		var role tower_model.Role
-
-		switch tower_model.Role(roleStr) {
-		case tower_model.RoleCore, tower_model.RoleBackup, tower_model.RoleUninitialized:
-			role = tower_model.Role(roleStr)
-		default:
-			c.Error(wlerrors.Errorf("Invalid role in weblens_loaded message: %v", roleI))
-		}
-
-		ctx.Log().Debug().Msgf("Setting server [%s] reported role to [%s]", c.GetInstance().TowerID, role)
-		c.GetInstance().SetReportedRole(role)
-
-		// Launch backup task whenever we reconnect to the core server
-		_, err = jobs.BackupOne(ctx, *c.GetInstance())
-		if err != nil {
-			ctx.Log().Error().Stack().Err(err).Msg("")
-		}
 	case websocket_mod.StartupProgressEvent, websocket_mod.RemoteConnectionChangedEvent: // Do nothing
 	case "error":
-		c.Log().Error().Interface("websocket_msg_content", msg)
+		c.Log().Error().Interface("websocket_msg_content", msg).Msg("Error from a core")
 	default:
 		c.Log().Error().Msgf("Unknown ws event %s", msg.EventTag)
 	}

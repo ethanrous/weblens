@@ -36,8 +36,8 @@ Both print the addresses of their web app and their API, which are the same at e
 
 1. Open the web app of `core`, set it up as a core server, sign in and upload a file.
 2. Create an API key in the account settings.
-3. Open the web app of `backup` and set it up as a backup server. It needs the API key, and the address of the API of the core: `http://localhost:8080`.
-4. Sign in, open the core on the "Backup" page, and click "Backup Now".
+3. Open the web app of `backup` and set it up as a core server too.
+4. Sign in, open Settings > Backups, and add the API key and the address of the API of the first server: `http://localhost:8080`. This starts a backup.
 5. The content of the file is now in `_build/fs/backup/data/.restore/`.
 
 To start over with an empty server, use a new name. Or stop the server, remove its database with `docker rm -f weblens-<name>-mongo-mongo`, and delete `_build/fs/<name>` and `_build/db/<name>-mongo`. In a linked worktree, `just dev` adds an ID to the name, and prints it.

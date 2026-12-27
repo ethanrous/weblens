@@ -192,7 +192,6 @@ func RestoreCore(_ *task.Task) {
 	// 	tsk.ReqNoErr(err)
 	// }
 	//
-	// meta.Core.SetReportedRole(tower_model.RoleCore)
 	// ctx.Notify(ctx, notify.NewTaskNotification(tsk, websocket_mod.RestoreCompleteEvent, nil))
 	//
 	// // Disconnect the core client to force a reconnection

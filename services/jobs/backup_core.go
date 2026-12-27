@@ -4,12 +4,14 @@ package jobs
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	history_model "github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -24,8 +26,9 @@ import (
 
 func init() {
 	startup.RegisterHook(func(ctx context.Context, cp config.Provider) error {
-		if !cp.DoAutomaticBackup {
-			return nil
+		local, err := tower_model.GetLocal(ctx)
+		if err != nil || !cp.DoAutomaticBackup || local.Role == tower_model.RoleUninitialized {
+			return err
 		}
 
 		go BackupD(context_mod.ToZ(ctx), cp.BackupInterval)
@@ -36,17 +39,6 @@ func init() {
 
 // BackupD runs the backup daemon that periodically backs up all connected core servers.
 func BackupD(ctx context_mod.Z, interval time.Duration) {
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		ctx.Log().Error().Stack().Err(err).Msg("Failed to get local instance for backup service")
-
-		return
-	}
-
-	if local.Role != tower_model.RoleBackup {
-		return
-	}
-
 	for {
 		remotes, err := tower_model.GetRemotes(ctx)
 		if err != nil {
@@ -54,11 +46,7 @@ func BackupD(ctx context_mod.Z, interval time.Duration) {
 		}
 
 		for _, remote := range remotes {
-			if remote.Role != tower_model.RoleCore {
-				continue
-			} else if remote.Address == "" {
-				ctx.Log().Error().Stack().Err(wlerrors.Errorf("remote \"%s\" [%s] has no address", remote.Name, remote.TowerID)).Msgf("Skipping backup for remote \"%s\"", remote.Name)
-
+			if !remote.IsCore() {
 				continue
 			}
 
@@ -106,67 +94,106 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
-	if meta.Core.Role != tower_model.RoleCore || (meta.Core.GetReportedRole() != "" && meta.Core.GetReportedRole() != tower_model.RoleCore) {
-		tsk.Fail(wlerrors.Errorf("Remote role is [%s -- %s], expected core", meta.Core.Role, meta.Core.GetReportedRole()))
+	core, err := tower_model.GetRemote(ctx, meta.Core.TowerID, tower_model.RoleCore)
+	if err != nil {
+		tsk.Fail(err)
+
+		return
 	}
 
-	tsk.Log().Info().Msgf("Starting backup of [%s] with address [%s]", meta.Core.Name, meta.Core.Address)
-
-	notif := notify.NewTaskNotification(tsk, websocket_mod.BackupStartedEvent, task.Result{"coreID": meta.Core.TowerID})
-	ctx.Notify(ctx, notif)
+	tsk.Log().Info().Msgf("Starting backup of [%s] with address [%s]", core.Name, core.Address)
 
 	tsk.SetResult(task.Result{
-		"coreID": meta.Core.TowerID,
+		"coreID": core.TowerID,
 	})
-
-	tsk.OnResult(
-		func(r task.Result) {
-			notif := notify.NewTaskNotification(
-				tsk,
-				websocket_mod.BackupProgressEvent,
-				r,
-			)
-			ctx.Notify(ctx, notif)
-		},
-	)
 
 	tsk.SetErrorCleanup(
 		func(errTsk *task.Task) {
-			err := errTsk.ReadError()
-			notif := notify.NewTaskNotification(tsk, websocket_mod.BackupFailedEvent, task.Result{"coreID": meta.Core.TowerID, "error": err.Error()})
-			ctx.Notify(errTsk.Ctx, notif)
+			errCtx, _ := context_service.FromContext(errTsk.Ctx)
+			notifyBackup(errCtx, core, NewBackupStateNotification(errTsk))
 		},
 	)
 
-	local, err := tower_model.GetLocal(tsk.Ctx)
-	if err != nil {
-		tsk.Fail(err)
-	}
+	stopProgress := sendProgress(ctx, tsk, core)
+	defer stopProgress()
 
-	if local.Role != tower_model.RoleBackup {
-		tsk.Fail(tower_model.ErrTowerNotBackup)
-
-		return
-	}
-
-	err = tower_service.BackUpDocuments(tsk.Ctx, meta.Core.TowerID)
+	err = tower_service.BackUpDocuments(tsk.Ctx, core)
 	if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
-	err = backUpFiles(ctx, tsk, meta.Core)
+	err = backUpFiles(ctx, tsk, core)
 	if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
+	stopProgress()
+	notifyBackup(ctx, core, notify.NewTaskNotification(tsk, websocket_mod.BackupCompleteEvent, tsk.GetResults()))
 	tsk.Success()
 }
 
-// backUpFiles copies the contents of a core that this server does not have, and reports the finished backup.
+// sendProgress sends the state of a backup at once and then every second. It sends nothing after stop returns.
+func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance) (stop func()) {
+	running, cancel := context.WithCancel(ctx)
+	sender := sync.WaitGroup{}
+
+	sender.Go(func() {
+		for running.Err() == nil {
+			notifyBackup(ctx, core, NewBackupStateNotification(tsk))
+
+			select {
+			case <-running.Done():
+			case <-time.After(time.Second):
+			}
+		}
+	})
+
+	return func() {
+		cancel()
+		sender.Wait()
+	}
+}
+
+// NewBackupStateNotification creates the websocket notification about a backup that runs or failed.
+func NewBackupStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
+	result := tsk.GetResults()
+
+	err := tsk.ReadError()
+	if err == nil {
+		return notify.NewTaskNotification(tsk, websocket_mod.BackupProgressEvent, result)
+	}
+
+	result["error"] = err.Error()
+
+	return notify.NewTaskNotification(tsk, websocket_mod.BackupFailedEvent, result)
+}
+
+// notifyBackup sends an event of a backup to the owner of this server, and to the core, which passes it on to its owner.
+func notifyBackup(ctx context_service.AppContext, core tower_model.Instance, notif websocket_mod.WsResponseInfo) {
+	NotifyOwner(ctx, notif)
+
+	notif.BroadcastType, notif.SubscribeKey = websocket_mod.TowerSubscribe, core.TowerID
+	ctx.Notify(ctx, notif)
+}
+
+// NotifyOwner sends an event of a backup to all web clients of the owner.
+func NotifyOwner(ctx context_service.AppContext, notif websocket_mod.WsResponseInfo) {
+	owner, err := user_model.GetServerOwner(ctx)
+	if err != nil {
+		ctx.Log().Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", notif.EventTag)
+
+		return
+	}
+
+	notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
+	ctx.Notify(ctx, notif)
+}
+
+// backUpFiles copies the contents of a core that this server does not have, and stores the time and the size of the backup.
 func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance) error {
 	contents, err := history_model.GetBackupContents(ctx, core.TowerID)
 	if err != nil {
@@ -204,28 +231,12 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		backupSize += size
 	}
 
-	err = tower_model.SetLastBackup(ctx, core.TowerID, time.Now(), backupSize)
+	err = tower_model.SetLastBackup(ctx, core, time.Now(), backupSize)
 	if err != nil {
 		return err
 	}
 
-	r := tsk.GetResult()
-	r["backupSize"] = backupSize
-	r["totalTime"] = tsk.ExeTime()
-	r["complete"] = true
-
-	notif := notify.NewTaskNotification(
-		tsk,
-		websocket_mod.BackupCompleteEvent,
-		r,
-	)
-	ctx.Notify(ctx, notif)
-
-	// The core is not subscribed to this task, so it gets the event directly
-	err = ctx.ClientService.GetClientByTowerID(core.TowerID).Send(notif)
-	if err != nil {
-		tsk.Log().Warn().Stack().Err(err).Msg("Failed to tell the core that its backup is complete")
-	}
+	tsk.SetResult(task.Result{"backupSize": backupSize})
 
 	return nil
 }

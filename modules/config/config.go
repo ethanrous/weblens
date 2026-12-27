@@ -79,7 +79,7 @@ type Provider struct {
 	DangerouslyInsecurePasswordHashing bool
 
 	// Misc config options //
-	// BackupInterval specifies how often the server should perform backups of its data. This is only relevant for Backup towers
+	// BackupInterval specifies how often the server backs up its cores
 	BackupInterval time.Duration
 	// WorkerCount specifies the number of worker goroutines to use for processing tasks. If set to 0, it will default to the number of CPU cores.
 	WorkerCount int
