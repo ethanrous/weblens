@@ -56,6 +56,22 @@ func readResponse[T any](ctx context.Context, resp *http.Response, respErr error
 	return body, wlerrors.Wrap(err, "failed to read the response")
 }
 
+// getServerInfo returns what the server at address says about itself, and a client for it. Its error is for the user.
+func getServerInfo(ctx context.Context, address string) (*api.APIClient, *api.TowerInfo, error) {
+	client, err := getAPIClient(ctx, tower_model.Instance{Address: address})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Without a key, a server that answers and a key that it refuses are two different errors
+	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
+	if err != nil {
+		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
+	}
+
+	return client, info, nil
+}
+
 // AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
 func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
 	core = tower_model.Instance{Role: tower_model.RoleCore, Address: address}
@@ -70,15 +86,9 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 		return core, err
 	}
 
-	client, err := getAPIClient(ctx, core)
+	client, info, err := getServerInfo(ctx, address)
 	if err != nil {
 		return core, err
-	}
-
-	// Without the key, a server that answers and a key that it refuses are two different errors
-	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
-	if err != nil {
-		return core, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
 	}
 
 	switch {
@@ -95,7 +105,7 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 
 	role := string(tower_model.RoleBackup)
 
-	_, resp, err = client.TowersAPI.CreateRemote(ctx).Request(api.NewServerParams{ServerID: &local.TowerID, Name: &local.Name, Role: &role, UsingKey: &key}).Execute()
+	_, resp, err := client.TowersAPI.CreateRemote(ctx).Request(api.NewServerParams{ServerID: &local.TowerID, Name: &local.Name, Role: &role, UsingKey: &key}).Execute()
 	if err != nil {
 		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] refuses this API key, it has to be a key of its owner: %w", address, netwrk.ReadError(ctx, resp, err))
 	}

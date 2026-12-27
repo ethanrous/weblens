@@ -64,3 +64,43 @@ func Save[T any](ctx context.Context, collection, towerID string, ids []string, 
 func GetIDs(ctx context.Context, collection, towerID string) ([]string, error) {
 	return db.GetIDs(ctx, CollectionKey(collection), bson.M{"towerID": towerID}, "$id")
 }
+
+// GetByIDs returns the documents of a core that have one of the given IDs, by ID. If towerID is empty, they are those of this server.
+func GetByIDs[T any](ctx context.Context, collection, towerID string, ids []string) (map[string]*T, error) {
+	if towerID == "" {
+		return db.GetByIDs[T](ctx, collection, ids)
+	}
+
+	return db.GetDocuments[T](ctx, CollectionKey(collection), bson.M{"towerID": towerID, "id": bson.M{"$in": ids}}, "$id", "$row")
+}
+
+// Restore replaces a collection of this server with the rows of a core.
+func Restore(ctx context.Context, collection, towerID string) error {
+	col, err := db.GetCollection[struct{}](ctx, CollectionKey(collection))
+	if err != nil {
+		return err
+	}
+
+	// Not every model has the ID of its document, so it comes from the row, where an ObjectID is in its hex form
+	id := bson.M{"$convert": bson.M{"input": "$id", "to": "objectId", "onError": "$id"}}
+
+	_, err = col.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"towerID": towerID}}},
+		{{Key: "$replaceRoot", Value: bson.M{"newRoot": bson.M{"$mergeObjects": bson.A{bson.M{"_id": id}, "$row"}}}}},
+		{{Key: "$out", Value: collection}},
+	})
+
+	return db.WrapError(err, "failed to restore collection [%s]", collection)
+}
+
+// Delete deletes the rows of all cores whose ID starts with prefix.
+func Delete(ctx context.Context, collection, prefix string) error {
+	col, err := db.GetCollection[struct{}](ctx, CollectionKey(collection))
+	if err != nil {
+		return err
+	}
+
+	_, err = col.DeleteMany(ctx, bson.M{"towerID": bson.M{"$regex": "^" + prefix}})
+
+	return db.WrapError(err, "failed to delete the backup of collection [%s]", collection)
+}

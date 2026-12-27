@@ -87,8 +87,13 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		return err
 	}
 
-	// The home folder of the owner needs the file service of an initialized server
-	err = startup.RunStartups(ctx, cnf)
+	// They are from a restore that was given up
+	err = deleteRestoreDocuments(ctx)
+	if err == nil {
+		// The home folder of the owner needs the file service of an initialized server
+		err = startup.RunStartups(ctx, cnf)
+	}
+
 	if err == nil {
 		err = createOwner(appCtx, owner, cnf)
 	}

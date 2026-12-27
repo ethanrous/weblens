@@ -7,18 +7,24 @@ Method | HTTP request | Description
 [**CreateRemote**](TowersAPI.md#CreateRemote) | **Post** /tower/remote | Create a new remote, and start a backup of a new core
 [**DeleteRemote**](TowersAPI.md#DeleteRemote) | **Delete** /tower/{serverID} | Delete a remote
 [**EnableTraceLogging**](TowersAPI.md#EnableTraceLogging) | **Post** /tower/trace | Enable trace logging
+[**FinishRestore**](TowersAPI.md#FinishRestore) | **Post** /tower/restore/{attempt}/finish | Turn the new server into the lost one
 [**FlushCache**](TowersAPI.md#FlushCache) | **Delete** /tower/cache | Flush Cache
 [**GetBackupChanges**](TowersAPI.md#GetBackupChanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
 [**GetBackupContent**](TowersAPI.md#GetBackupContent) | **Get** /tower/backup/content/{contentID} | Download a content of this server for a backup, also of a deleted file
 [**GetBackupDocuments**](TowersAPI.md#GetBackupDocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
 [**GetPagedHistoryActions**](TowersAPI.md#GetPagedHistoryActions) | **Get** /tower/history | Get a page of file actions
 [**GetRemotes**](TowersAPI.md#GetRemotes) | **Get** /tower | Get all remotes
+[**GetRestoreContents**](TowersAPI.md#GetRestoreContents) | **Get** /tower/restore/contents | Get the contents that a restore does not have to send any more
 [**GetRunningTasks**](TowersAPI.md#GetRunningTasks) | **Get** /tower/tasks | Get Running Tasks
 [**GetServerHealthStatus**](TowersAPI.md#GetServerHealthStatus) | **Get** /health | Get server health status
 [**GetServerInfo**](TowersAPI.md#GetServerInfo) | **Get** /info | Get server info
 [**InitializeTower**](TowersAPI.md#InitializeTower) | **Post** /tower/init | Initialize the target server
 [**LaunchBackup**](TowersAPI.md#LaunchBackup) | **Post** /tower/{serverID}/backup | Launch backup on a tower
 [**ResetTower**](TowersAPI.md#ResetTower) | **Post** /tower/reset | Reset tower
+[**RestoreCore**](TowersAPI.md#RestoreCore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new server
+[**SaveRestoreContent**](TowersAPI.md#SaveRestoreContent) | **Put** /tower/restore/contents/{contentID} | Send a content of the lost server to the new one
+[**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/{attempt}/documents/{collection} | Send documents of the lost server to the new one
+[**StartRestore**](TowersAPI.md#StartRestore) | **Post** /tower/restore | Make a blank server wait for a restore
 
 
 
@@ -205,6 +211,74 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## FinishRestore
+
+> []string FinishRestore(ctx, attempt).Execute()
+
+Turn the new server into the lost one
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	attempt := "attempt_example" // string | ID of the attempt that sent the documents
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	resp, r, err := apiClient.TowersAPI.FinishRestore(context.Background(), attempt).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.FinishRestore``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+	// response from `FinishRestore`: []string
+	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.FinishRestore`: %v\n", resp)
+}
+```
+
+### Path Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+**ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
+**attempt** | **string** | ID of the attempt that sent the documents | 
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiFinishRestoreRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+
+
+### Return type
+
+**[]string**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
 [[Back to Model list]](../README.md#documentation-for-models)
@@ -593,6 +667,65 @@ No authorization required
 [[Back to README]](../README.md)
 
 
+## GetRestoreContents
+
+> map[string]int64 GetRestoreContents(ctx).Execute()
+
+Get the contents that a restore does not have to send any more
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	resp, r, err := apiClient.TowersAPI.GetRestoreContents(context.Background()).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetRestoreContents``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+	// response from `GetRestoreContents`: map[string]int64
+	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetRestoreContents`: %v\n", resp)
+}
+```
+
+### Path Parameters
+
+This endpoint does not need any parameter.
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiGetRestoreContentsRequest struct via the builder pattern
+
+
+### Return type
+
+**map[string]int64**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
 ## GetRunningTasks
 
 > []TaskInfo GetRunningTasks(ctx).IncludeExited(includeExited).Since(since).Execute()
@@ -960,6 +1093,272 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: Not defined
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## RestoreCore
+
+> RestoreCore(ctx, serverID).Request(request).Execute()
+
+Restore a core from its backup on a new server
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	serverID := "serverID_example" // string | Server ID of the core
+	request := *openapiclient.NewRestoreCoreParams("Address_example", "Code_example") // RestoreCoreParams | The new server
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	r, err := apiClient.TowersAPI.RestoreCore(context.Background(), serverID).Request(request).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.RestoreCore``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+}
+```
+
+### Path Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+**ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
+**serverID** | **string** | Server ID of the core | 
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiRestoreCoreRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+
+ **request** | [**RestoreCoreParams**](RestoreCoreParams.md) | The new server | 
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: Not defined
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## SaveRestoreContent
+
+> SaveRestoreContent(ctx, contentID).Execute()
+
+Send a content of the lost server to the new one
+
+
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	contentID := "contentID_example" // string | Content ID
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	r, err := apiClient.TowersAPI.SaveRestoreContent(context.Background(), contentID).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.SaveRestoreContent``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+}
+```
+
+### Path Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+**ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
+**contentID** | **string** | Content ID | 
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiSaveRestoreContentRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: */*
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## SaveRestoreDocuments
+
+> SaveRestoreDocuments(ctx, attempt, collection).Execute()
+
+Send documents of the lost server to the new one
+
+
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+	attempt := "attempt_example" // string | ID of this attempt to restore the server
+	collection := "collection_example" // string | Collection of the documents
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	r, err := apiClient.TowersAPI.SaveRestoreDocuments(context.Background(), attempt, collection).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.SaveRestoreDocuments``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+}
+```
+
+### Path Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+**ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
+**attempt** | **string** | ID of this attempt to restore the server | 
+**collection** | **string** | Collection of the documents | 
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiSaveRestoreDocumentsRequest struct via the builder pattern
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+
+
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: Not defined
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
+[[Back to Model list]](../README.md#documentation-for-models)
+[[Back to README]](../README.md)
+
+
+## StartRestore
+
+> string StartRestore(ctx).Execute()
+
+Make a blank server wait for a restore
+
+### Example
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	openapiclient "github.com/ethanrous/weblens/api"
+)
+
+func main() {
+
+	configuration := openapiclient.NewConfiguration()
+	apiClient := openapiclient.NewAPIClient(configuration)
+	resp, r, err := apiClient.TowersAPI.StartRestore(context.Background()).Execute()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.StartRestore``: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
+	}
+	// response from `StartRestore`: string
+	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.StartRestore`: %v\n", resp)
+}
+```
+
+### Path Parameters
+
+This endpoint does not need any parameter.
+
+### Other Parameters
+
+Other parameters are passed through a pointer to a apiStartRestoreRequest struct via the builder pattern
+
+
+### Return type
+
+**string**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: text/plain
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
 [[Back to Model list]](../README.md#documentation-for-models)

@@ -116,11 +116,7 @@ func GenerateContentID(ctx context.Context, f *WeblensFileImpl) (string, error) 
 		return "", wlerrors.WithStack(err)
 	}
 
-	if closer, ok := fp.(io.Closer); ok {
-		defer func(fp io.Closer) {
-			_ = fp.Close()
-		}(closer)
-	}
+	defer fp.Close() //nolint:errcheck
 
 	_, err = io.Copy(newHash, fp)
 	if err != nil {

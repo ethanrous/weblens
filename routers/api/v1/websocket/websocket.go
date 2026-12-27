@@ -427,7 +427,8 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 		return nil
 	}
 
-	for _, backupTask := range ctx.TaskService.GetTasksByJobName(job.BackupTask) {
+	backupTasks := ctx.TaskService.GetTasksByJobName(job.BackupTask)
+	for _, backupTask := range append(backupTasks, ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask)...) {
 		// Finished backup tasks stay in the task map. The owner sees the result of a complete one in the list of servers.
 		if _, status := backupTask.Status(); status == task_model.TaskSuccess || len(backupTask.GetResults()) == 0 {
 			continue

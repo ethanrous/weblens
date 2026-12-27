@@ -90,17 +90,6 @@ type DeleteRemoteBody struct {
 	RemoteID string `json:"remoteID"`
 }
 
-// RestoreBody represents parameters for restoring files from a backup.
-type RestoreBody struct {
-	FileIDs   []string `json:"fileIDs"`
-	Timestamp int64    `json:"timestamp"`
-}
-
-// UploadRestoreFileBody represents parameters for uploading a file during restore.
-type UploadRestoreFileBody struct {
-	FileID string `json:"fileID"`
-}
-
 // CreateFolderBody represents parameters for creating a new folder.
 type CreateFolderBody struct {
 	ParentFolderID string   `json:"parentFolderID" validate:"required"`
@@ -163,10 +152,10 @@ type RestoreFilesParams struct {
 	Timestamp   int64    `json:"timestamp" format:"int64"`
 } //	@name	RestoreFilesBody
 
-// RestoreCoreParams represents parameters for restoring core server configuration.
+// RestoreCoreParams names the new server for a restore, and the code that it shows.
 type RestoreCoreParams struct {
-	HostURL  string `json:"restoreUrl"`
-	ServerID string `json:"restoreID"`
+	Address string `json:"address" validate:"required"`
+	Code    string `json:"code" validate:"required"`
 } //	@name	RestoreCoreParams
 
 // APIKeyParams represents parameters for creating an API key.

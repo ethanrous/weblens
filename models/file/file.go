@@ -236,13 +236,13 @@ func (f *WeblensFileImpl) WithLock(fn func() error) error {
 }
 
 // Readable returns a reader for the file contents.
-func (f *WeblensFileImpl) Readable() (io.Reader, error) {
+func (f *WeblensFileImpl) Readable() (io.ReadCloser, error) {
 	if f.IsDir() {
 		return nil, fmt.Errorf("attempt to read from directory")
 	}
 
 	if f.memOnly {
-		return bytes.NewBuffer(f.buffer), nil
+		return io.NopCloser(bytes.NewBuffer(f.buffer)), nil
 	}
 
 	return f.open(os.O_RDONLY)

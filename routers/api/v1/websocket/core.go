@@ -2,6 +2,7 @@
 package websocket
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -30,12 +31,14 @@ const timeout = time.Second * 10
 // ConnectToCores is the only loop that connects to cores. It keeps a websocket connection to each one open, and opens new ones after a change of the cores.
 func ConnectToCores(ctx context_service.AppContext) {
 	for ctx.Err() == nil {
-		connections, disconnect := context.WithCancel(ctx)
-
 		var retry <-chan time.Time
 
+		// A restore changes the ID of this server
+		local, localErr := tower_model.GetLocal(ctx)
+		connections, disconnect := context.WithCancel(ctx.WithTowerID(local.TowerID))
+
 		remotes, err := tower_model.GetRemotes(ctx)
-		if err != nil {
+		if err = cmp.Or(localErr, err); err != nil {
 			ctx.Log().Error().Stack().Err(err).Msg("Failed to read the cores to connect to")
 
 			retry = time.After(retryInterval)

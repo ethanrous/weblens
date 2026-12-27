@@ -358,7 +358,6 @@ func AppContexter(ctx AppContext) func(next http.Handler) http.Handler {
 			}
 
 			reqContext.SetValue(requestContextKey{}, reqContext)
-			reqContext.SetValue("towerID", localCtx.LocalTowerID)
 			reqContext.Req = reqContext.Req.WithContext(reqContext)
 			next.ServeHTTP(reqContext.W, reqContext.Req)
 		})

@@ -451,15 +451,26 @@ func TestBackupDocuments(t *testing.T) {
 	key, err := auth.GenerateNewToken(coreSetup.ctx, "key", user.Username)
 	require.NoError(t, err)
 
-	// A backup that cannot store the keys is interrupted, and the next one completes it
-	setKeyValidator := func(validator bson.M) {
-		command := bson.D{{Key: "collMod", Value: backup_model.CollectionKey(auth.TokenCollectionKey)}, {Key: "validator", Value: validator}}
-		require.NoError(t, backupSetup.ctx.DB.RunCommand(backupSetup.ctx, command).Err())
+	// A backup that cannot store the new key is interrupted after the old ones are gone, and the next one completes it
+	oldKeys := bson.A{}
+	for _, oldKey := range manyKeys[:1000] {
+		oldKeys = append(oldKeys, oldKey.(auth.Token).ID)
 	}
 
-	setKeyValidator(bson.M{"row": nil})
+	_, err = coreKeys.DeleteMany(coreSetup.ctx, bson.M{"_id": bson.M{"$in": oldKeys}})
+	require.NoError(t, err)
+
+	keyCollection := backup_model.CollectionKey(auth.TokenCollectionKey)
+	setValidator(t, backupSetup, keyCollection, bson.M{"row.nickname": bson.M{"$ne": "key"}})
 	require.Error(t, launchBackup(t, backupSetup).ReadError())
-	setKeyValidator(bson.M{})
+
+	keysLeft, err := backup_model.GetIDs(backupSetup.ctx, auth.TokenCollectionKey, coreSetup.ctx.LocalTowerID)
+	require.NoError(t, err)
+	assert.NotContains(t, keysLeft, manyKeys[0].(auth.Token).ID.Hex())
+	assert.NotContains(t, keysLeft, manyKeys[999].(auth.Token).ID.Hex())
+	assert.Contains(t, keysLeft, manyKeys[1000].(auth.Token).ID.Hex())
+
+	setValidator(t, backupSetup, keyCollection, bson.M{})
 	backupAndCompare()
 
 	// The core knows itself and the backup server

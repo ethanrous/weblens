@@ -623,7 +623,13 @@ func TestGetChangedIDs(t *testing.T) {
 		requireChanges(false, nil, nil)
 	}
 
-	// There is no change event for each document of a dropped collection
+	// There is no change event for each document if $out replaces a collection
+	_, err = otherCol.Aggregate(ctx, bson.A{bson.M{"$out": testCollectionKey}})
+	require.NoError(t, err)
+	requireChanges(true, []string{"other"}, []string{"other"})
+	requireChanges(false, nil, nil)
+
+	// There is also none if a collection is dropped
 	require.NoError(t, col.Drop(ctx))
 	requireChanges(true, nil, []string{"other"})
 	requireChanges(false, nil, nil)

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ethanrous/weblens/models/db"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -78,12 +79,23 @@ func compileLifetimeOpts(opts ...GetLifetimesOptions) GetLifetimesOptions {
 }
 
 // GetLifetimes retrieves file lifetimes based on the provided filtering options.
-func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifetime, error) {
+func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) (lifetimes []FileLifetime, err error) {
+	err = EachLifetime(ctx, func(lt FileLifetime) error {
+		lifetimes = append(lifetimes, lt)
+
+		return nil
+	}, opts...)
+
+	return lifetimes, err
+}
+
+// EachLifetime calls handle for each file lifetime that matches the options, without loading all of them.
+func EachLifetime(ctx context.Context, handle func(FileLifetime) error, opts ...GetLifetimesOptions) error {
 	filter := bson.M{}
 
 	col, err := openHistory(ctx, filter)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	o := compileLifetimeOpts(opts...)
@@ -157,15 +169,23 @@ func GetLifetimes(ctx context.Context, opts ...GetLifetimesOptions) ([]FileLifet
 
 	cur, err := col.Aggregate(ctx, pipe)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	var lifetimes []FileLifetime
+	defer cur.Close(ctx) //nolint:errcheck
 
-	err = cur.All(ctx, &lifetimes)
-	if err != nil {
-		return nil, db.WrapError(err, "GetLifetimes")
+	for cur.Next(ctx) {
+		var lt FileLifetime
+
+		err = cur.Decode(&lt)
+		if err == nil {
+			err = handle(lt)
+		}
+
+		if err != nil {
+			return wlerrors.WithStack(err)
+		}
 	}
 
-	return lifetimes, nil
+	return db.WrapError(cur.Err(), "failed to read the file lifetimes")
 }

@@ -31,8 +31,11 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 		opts.SetResumeAfter(token)
 	}
 
+	watched := bson.M{"$in": collections}
+
 	stream, err := db.Watch(ctx, mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"ns.coll": bson.M{"$in": collections}}}},
+		// $out replaces a collection with a renamed one
+		{{Key: "$match", Value: bson.M{"$or": bson.A{bson.M{"ns.coll": watched}, bson.M{"to.coll": watched}}}}},
 		{{Key: "$project", Value: bson.M{"collection": "$ns.coll", "id": bson.M{"$toString": "$documentKey._id"}}}},
 	}, opts)
 	if err != nil && !isFull {
@@ -60,7 +63,7 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 			return nil, "", false, WrapError(err, "failed to decode a change")
 		}
 
-		// A dropped collection has a single change without an ID
+		// A collection that was dropped or replaced has a single change without an ID
 		if c.ID == "" {
 			return GetChangedIDs(ctx, "", collections)
 		}
@@ -119,11 +122,6 @@ func GetIDs(ctx context.Context, collection string, filter bson.M, field string)
 
 // GetByIDs returns the documents of a collection that have one of the given IDs, by ID.
 func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[string]*T, error) {
-	type result struct {
-		ID       string `bson:"_id"`
-		Document *T     `bson:"document"`
-	}
-
 	keys := make(bson.A, 0, len(ids))
 	for _, id := range ids {
 		keys = append(keys, id)
@@ -134,7 +132,17 @@ func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[
 		}
 	}
 
-	results, err := find[result](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": "$_id"}, "document": "$$ROOT"}))
+	return GetDocuments[T](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, "$_id", "$$ROOT")
+}
+
+// GetDocuments returns what the documents that match the filter have in a field, by the ID in idField. An ObjectID becomes its hex form.
+func GetDocuments[T any](ctx context.Context, collection string, filter bson.M, idField, field string) (map[string]*T, error) {
+	type result struct {
+		ID       string `bson:"_id"`
+		Document *T     `bson:"document"`
+	}
+
+	results, err := find[result](ctx, collection, filter, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": idField}, "document": field}))
 
 	documents := make(map[string]*T, len(results))
 	for _, r := range results {

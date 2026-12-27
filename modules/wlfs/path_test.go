@@ -384,6 +384,31 @@ func TestToAbsolute(t *testing.T) {
 			want:     filepath.Join(tmpDir, "foo/bar.txt"),
 		},
 		{
+			name:     "folder with dots in its name",
+			filepath: wlfs.Filepath{RootAlias: "test", RelPath: "foo/..bar/"},
+			want:     filepath.Join(tmpDir, "foo/..bar"),
+		},
+		{
+			name:     "root",
+			filepath: wlfs.Filepath{RootAlias: "test"},
+			want:     tmpDir,
+		},
+		{
+			name:     "slash at the start",
+			filepath: wlfs.Filepath{RootAlias: "test", RelPath: "/foo"},
+			want:     filepath.Join(tmpDir, "foo"),
+		},
+		{
+			name:     "path out of the root",
+			filepath: wlfs.BuildFilePath("test", "foo/../../bar"),
+			want:     "",
+		},
+		{
+			name:     "folder out of the root",
+			filepath: wlfs.Filepath{RootAlias: "test", RelPath: "../"},
+			want:     "",
+		},
+		{
 			name:     "empty filepath",
 			filepath: wlfs.Filepath{},
 			want:     "",

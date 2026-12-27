@@ -195,13 +195,17 @@ type FileUploadProgress struct {
 // BackupMeta holds metadata for backup tasks.
 type BackupMeta struct {
 	Core tower.Instance
+
+	// RestoreTo is a blank server that becomes the core before the backup, with the code of the restore as key
+	RestoreTo tower.Instance
 }
 
 // MetaString returns a JSON string representation of the backup metadata.
 func (m BackupMeta) MetaString() string {
 	data := map[string]any{
-		"JobName":  BackupTask,
-		"remoteID": m.Core.TowerID,
+		"JobName":   m.JobName(),
+		"remoteID":  m.Core.TowerID,
+		"restoreTo": m.RestoreTo.Address,
 	}
 
 	bs, err := json.Marshal(data)
@@ -222,6 +226,10 @@ func (m BackupMeta) FormatToResult() task.Result {
 
 // JobName returns the job name for backup tasks.
 func (m BackupMeta) JobName() string {
+	if m.RestoreTo.Address != "" {
+		return RestoreCoreTask
+	}
+
 	return BackupTask
 }
 
@@ -274,6 +282,9 @@ func (m LoadFilesystemMeta) Verify() error {
 type BackupCoreFileMeta struct {
 	Core    tower.Instance
 	Content history.Content
+
+	// RestoreTo gets the content from the backup of the core, if it has an address
+	RestoreTo tower.Instance
 }
 
 // MetaString returns a JSON string representation of the backup core file metadata.
@@ -282,6 +293,7 @@ func (m BackupCoreFileMeta) MetaString() string {
 		"JobName":   CopyFileFromCoreTask,
 		"coreID":    m.Core.TowerID,
 		"contentID": m.Content.ID,
+		"restoreTo": m.RestoreTo.Address,
 	}
 
 	bs, err := json.Marshal(data)

@@ -4207,6 +4207,33 @@ var TowersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
+     * @summary Turn the new server into the lost one
+     * @param {string} attempt ID of the attempt that sent the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    finishRestore: async (attempt, options = {}) => {
+      assertParamExists("finishRestore", "attempt", attempt);
+      const localVarPath = `/tower/restore/{attempt}/finish`.replace(`{${"attempt"}}`, encodeURIComponent(String(attempt)));
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "POST" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Accept"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
      * @summary Flush Cache
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -4380,6 +4407,31 @@ var TowersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents: async (options = {}) => {
+      const localVarPath = `/tower/restore/contents`;
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "GET" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Accept"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -4543,6 +4595,116 @@ var TowersApiAxiosParamCreator = function(configuration) {
         url: toPathString(localVarUrlObj),
         options: localVarRequestOptions
       };
+    },
+    /**
+     * 
+     * @summary Restore a core from its backup on a new server
+     * @param {string} serverID Server ID of the core
+     * @param {RestoreCoreParams} request The new server
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore: async (serverID, request, options = {}) => {
+      assertParamExists("restoreCore", "serverID", serverID);
+      assertParamExists("restoreCore", "request", request);
+      const localVarPath = `/tower/{serverID}/restore`.replace(`{${"serverID"}}`, encodeURIComponent(String(serverID)));
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "POST" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Content-Type"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost server to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent: async (contentID, options = {}) => {
+      assertParamExists("saveRestoreContent", "contentID", contentID);
+      const localVarPath = `/tower/restore/contents/{contentID}`.replace(`{${"contentID"}}`, encodeURIComponent(String(contentID)));
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "PUT" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Accept"] = "*/*";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * The body has the documents by ID, as Extended JSON of MongoDB.
+     * @summary Send documents of the lost server to the new one
+     * @param {string} attempt ID of this attempt to restore the server
+     * @param {string} collection Collection of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments: async (attempt, collection, options = {}) => {
+      assertParamExists("saveRestoreDocuments", "attempt", attempt);
+      assertParamExists("saveRestoreDocuments", "collection", collection);
+      const localVarPath = `/tower/restore/{attempt}/documents/{collection}`.replace(`{${"attempt"}}`, encodeURIComponent(String(attempt))).replace(`{${"collection"}}`, encodeURIComponent(String(collection)));
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "PUT" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
+     * @summary Make a blank server wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore: async (options = {}) => {
+      const localVarPath = `/tower/restore`;
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "POST" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Accept"] = "text/plain";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
     }
   };
 };
@@ -4589,6 +4751,20 @@ var TowersApiFp = function(configuration) {
       const localVarAxiosArgs = await localVarAxiosParamCreator.enableTraceLogging(options);
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.enableTraceLogging"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
+     * @summary Turn the new server into the lost one
+     * @param {string} attempt ID of the attempt that sent the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async finishRestore(attempt, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.finishRestore(attempt, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.finishRestore"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
     },
     /**
@@ -4677,6 +4853,19 @@ var TowersApiFp = function(configuration) {
     },
     /**
      * 
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async getRestoreContents(options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.getRestoreContents(options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.getRestoreContents"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -4757,6 +4946,63 @@ var TowersApiFp = function(configuration) {
       const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
       const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.resetTower"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
+     * @summary Restore a core from its backup on a new server
+     * @param {string} serverID Server ID of the core
+     * @param {RestoreCoreParams} request The new server
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async restoreCore(serverID, request, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.restoreCore(serverID, request, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.restoreCore"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost server to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async saveRestoreContent(contentID, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.saveRestoreContent(contentID, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.saveRestoreContent"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * The body has the documents by ID, as Extended JSON of MongoDB.
+     * @summary Send documents of the lost server to the new one
+     * @param {string} attempt ID of this attempt to restore the server
+     * @param {string} collection Collection of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async saveRestoreDocuments(attempt, collection, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.saveRestoreDocuments(attempt, collection, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.saveRestoreDocuments"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
+     * @summary Make a blank server wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async startRestore(options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.startRestore(options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.startRestore"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
     }
   };
 };
@@ -4792,6 +5038,16 @@ var TowersApiFactory = function(configuration, basePath, axios) {
      */
     enableTraceLogging(options) {
       return localVarFp.enableTraceLogging(options).then((request) => request(axios, basePath));
+    },
+    /**
+     * 
+     * @summary Turn the new server into the lost one
+     * @param {string} attempt ID of the attempt that sent the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    finishRestore(attempt, options) {
+      return localVarFp.finishRestore(attempt, options).then((request) => request(axios, basePath));
     },
     /**
      * 
@@ -4855,6 +5111,15 @@ var TowersApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents(options) {
+      return localVarFp.getRestoreContents(options).then((request) => request(axios, basePath));
+    },
+    /**
+     * 
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -4911,6 +5176,47 @@ var TowersApiFactory = function(configuration, basePath, axios) {
      */
     resetTower(options) {
       return localVarFp.resetTower(options).then((request) => request(axios, basePath));
+    },
+    /**
+     * 
+     * @summary Restore a core from its backup on a new server
+     * @param {string} serverID Server ID of the core
+     * @param {RestoreCoreParams} request The new server
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore(serverID, request, options) {
+      return localVarFp.restoreCore(serverID, request, options).then((request2) => request2(axios, basePath));
+    },
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost server to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent(contentID, options) {
+      return localVarFp.saveRestoreContent(contentID, options).then((request) => request(axios, basePath));
+    },
+    /**
+     * The body has the documents by ID, as Extended JSON of MongoDB.
+     * @summary Send documents of the lost server to the new one
+     * @param {string} attempt ID of this attempt to restore the server
+     * @param {string} collection Collection of the documents
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments(attempt, collection, options) {
+      return localVarFp.saveRestoreDocuments(attempt, collection, options).then((request) => request(axios, basePath));
+    },
+    /**
+     * 
+     * @summary Make a blank server wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore(options) {
+      return localVarFp.startRestore(options).then((request) => request(axios, basePath));
     }
   };
 };
@@ -4944,6 +5250,16 @@ var TowersApi = class extends BaseAPI {
    */
   enableTraceLogging(options) {
     return TowersApiFp(this.configuration).enableTraceLogging(options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Turn the new server into the lost one
+   * @param {string} attempt ID of the attempt that sent the documents
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  finishRestore(attempt, options) {
+    return TowersApiFp(this.configuration).finishRestore(attempt, options).then((request) => request(this.axios, this.basePath));
   }
   /**
    * 
@@ -5007,6 +5323,15 @@ var TowersApi = class extends BaseAPI {
   }
   /**
    * 
+   * @summary Get the contents that a restore does not have to send any more
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  getRestoreContents(options) {
+    return TowersApiFp(this.configuration).getRestoreContents(options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
    * @summary Get Running Tasks
    * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
    * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -5063,6 +5388,47 @@ var TowersApi = class extends BaseAPI {
    */
   resetTower(options) {
     return TowersApiFp(this.configuration).resetTower(options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Restore a core from its backup on a new server
+   * @param {string} serverID Server ID of the core
+   * @param {RestoreCoreParams} request The new server
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  restoreCore(serverID, request, options) {
+    return TowersApiFp(this.configuration).restoreCore(serverID, request, options).then((request2) => request2(this.axios, this.basePath));
+  }
+  /**
+   * The body is the content.
+   * @summary Send a content of the lost server to the new one
+   * @param {string} contentID Content ID
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  saveRestoreContent(contentID, options) {
+    return TowersApiFp(this.configuration).saveRestoreContent(contentID, options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * The body has the documents by ID, as Extended JSON of MongoDB.
+   * @summary Send documents of the lost server to the new one
+   * @param {string} attempt ID of this attempt to restore the server
+   * @param {string} collection Collection of the documents
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  saveRestoreDocuments(attempt, collection, options) {
+    return TowersApiFp(this.configuration).saveRestoreDocuments(attempt, collection, options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Make a blank server wait for a restore
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  startRestore(options) {
+    return TowersApiFp(this.configuration).startRestore(options).then((request) => request(this.axios, this.basePath));
   }
 };
 var DeleteRemoteRoleEnum = {

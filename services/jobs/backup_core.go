@@ -27,7 +27,7 @@ import (
 func init() {
 	startup.RegisterHook(func(ctx context.Context, cp config.Provider) error {
 		local, err := tower_model.GetLocal(ctx)
-		if err != nil || !cp.DoAutomaticBackup || local.Role == tower_model.RoleUninitialized {
+		if err != nil || !cp.DoAutomaticBackup || local.Role != tower_model.RoleCore {
 			return err
 		}
 
@@ -83,7 +83,7 @@ func BackupOne(ctx context.Context, core tower_model.Instance) (*task.Task, erro
 	return appCtx.DispatchJob(job.BackupTask, meta, nil)
 }
 
-// DoBackup executes the backup task for a core server, downloading all changed data and metadata.
+// DoBackup executes the backup task for a core server, downloading all changed data and metadata. It is also the last part of a restore.
 func DoBackup(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.BackupMeta)
 
@@ -101,7 +101,7 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
-	tsk.Log().Info().Msgf("Starting backup of [%s] with address [%s]", core.Name, core.Address)
+	tsk.Log().Info().Msgf("Starting [%s] for [%s] with address [%s]", tsk.JobName(), core.Name, core.Address)
 
 	tsk.SetResult(task.Result{
 		"coreID": core.TowerID,
@@ -116,6 +116,15 @@ func DoBackup(tsk *task.Task) {
 
 	stopProgress := sendProgress(ctx, tsk, core)
 	defer stopProgress()
+
+	if meta.RestoreTo.Address != "" {
+		core, err = restoreCore(ctx, tsk, core, meta.RestoreTo)
+		if err != nil {
+			tsk.Fail(err)
+
+			return
+		}
+	}
 
 	err = tower_service.BackUpDocuments(tsk.Ctx, core)
 	if err != nil {
@@ -211,7 +220,7 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		return !ok || size < c.Size
 	}
 
-	err = copyContents(ctx, tsk, core, wlslices.Filter(contents, isMissing))
+	err = copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core}, wlslices.Filter(contents, isMissing))
 	if err != nil {
 		return err
 	}
@@ -245,8 +254,27 @@ func totalSize(contents []history_model.Content) int64 {
 	return wlslices.Reduce(contents, func(c history_model.Content, sum int64) int64 { return sum + c.Size }, 0)
 }
 
+// restoreCore sends the backup of a core to a new server, which becomes the core, and adds it in place of the lost one.
+func restoreCore(ctx context_service.AppContext, tsk *task.Task, core, target tower_model.Instance) (tower_model.Instance, error) {
+	missing, err := tower_service.SendBackup(ctx, core, target, func(contents []history_model.Content) error {
+		return copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core, RestoreTo: target}, contents)
+	})
+	if err != nil {
+		return core, err
+	}
+
+	tsk.SetResult(task.Result{"missingFiles": missing})
+
+	_, err = tower_service.AddCore(ctx, target.Address, core.OutgoingKey)
+	if err != nil {
+		return core, err
+	}
+
+	return tower_model.GetRemote(ctx, core.TowerID, tower_model.RoleCore)
+}
+
 // copyContents runs one copy task for each content and waits for all of them. One that fails does not stop the others.
-func copyContents(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, contents []history_model.Content) error {
+func copyContents(ctx context_service.AppContext, tsk *task.Task, meta job.BackupCoreFileMeta, contents []history_model.Content) error {
 	pool, err := ctx.TaskService.NewTaskPool(tsk)
 	if err != nil {
 		return err
@@ -254,8 +282,8 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 	tsk.SetResult(task.Result{"totalBytesToCopy": totalSize(contents), "totalBytesCopied": int64(0)})
 
-	for _, content := range contents {
-		_, err = ctx.DispatchJob(job.CopyFileFromCoreTask, job.BackupCoreFileMeta{Core: core, Content: content}, pool)
+	for _, meta.Content = range contents {
+		_, err = ctx.DispatchJob(job.CopyFileFromCoreTask, meta, pool)
 		if err != nil {
 			return err
 		}

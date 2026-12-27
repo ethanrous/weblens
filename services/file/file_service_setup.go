@@ -106,6 +106,11 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
+	err = file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))
+	if err != nil {
+		return err
+	}
+
 	fs := appCtx.FileService.(*ServiceImpl)
 
 	start := time.Now()
@@ -121,13 +126,8 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
-	if local.Role != tower_model.RoleUninitialized {
+	if local.Role == tower_model.RoleCore {
 		appCtx = appCtx.WithValue(doFileCreationContextKey{}, true)
-
-		err := file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))
-		if err != nil {
-			return err
-		}
 
 		if err := fs.makeRoot(appCtx, file_model.UsersRootPath); err != nil {
 			return err

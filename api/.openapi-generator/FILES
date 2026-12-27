@@ -51,6 +51,7 @@ docs/NewUserParams.md
 docs/PasswordUpdateParams.md
 docs/PermissionsInfo.md
 docs/PermissionsParams.md
+docs/RestoreCoreParams.md
 docs/RestoreFilesBody.md
 docs/RestoreFilesInfo.md
 docs/SearchResult.md
@@ -106,6 +107,7 @@ model_new_user_params.go
 model_password_update_params.go
 model_permissions_info.go
 model_permissions_params.go
+model_restore_core_params.go
 model_restore_files_body.go
 model_restore_files_info.go
 model_search_result.go

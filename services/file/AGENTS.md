@@ -16,4 +16,5 @@ The file service: every change to a file goes through it, because it has to reac
 - Of the `CACHES` tree, only the zips are in memory. `GetMediaCacheByFilename` returns a file without a parent. `DeleteCacheFile` handles both.
 - Of the files of a core, a backup server has only the content, no names or folders. `StoreContent` hashes a download under a temporary name and only renames it if it has the wanted content ID. So the name of a file is always right, and several backups can run at the same time.
 - `GetContentPath` finds a content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree.
+- `RebuildFiles` makes the user files from the history and the `RESTORE` tree, and keeps their IDs, while `RestoreFiles` makes new ones. The files are hard links, so files with the same content share one modification time.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.

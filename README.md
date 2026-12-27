@@ -55,7 +55,7 @@ Every Weblens server can back up other ones, besides the files of its own users.
 
 The first backup starts at once, and the next ones follow every hour. The page shows their progress, and which servers back up this one. When you remove a server there, its copy stays.
 
-In the event of a disaster, the copy has all data of the server. Restoring this data to a new server is not possible yet. If you only need protection against accidental deletion, the built-in file history is sufficient - a second server is optional.
+In the event of a disaster, the copy has all data of the server and can bring it back on a new one, so far only through the API (`/tower/restore`). If you only need protection against accidental deletion, the built-in file history is sufficient - a second server is optional.
 
 ## Configuration
 

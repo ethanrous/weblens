@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -205,6 +206,27 @@ func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 	}
 }
 
+// RequireRestoreCode returns a middleware that only accepts the backup server that has the code of a restore, while this server waits for it.
+func RequireRestoreCode(next Handler) Handler {
+	return HandlerFunc(func(ctx context_service.RequestContext) {
+		local, err := tower_model.GetLocal(ctx)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		hasCode := subtle.ConstantTimeCompare([]byte(ctx.Header("Authorization")), []byte("Bearer "+local.IncomingKey)) == 1
+		if local.Role != tower_model.RoleRestore || !hasCode {
+			ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(ErrNotAuthorized, "not the code of a restore"))
+
+			return
+		}
+
+		next.ServeHTTP(ctx)
+	})
+}
+
 // ShareInjector returns a middleware that loads share information from the shareID query parameter into the request context.
 func ShareInjector(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {
@@ -238,7 +260,10 @@ func WeblensAuth(next Handler) Handler {
 			return
 		}
 
-		if local.Role == tower_model.RoleUninitialized {
+		ctx.AppContext = ctx.WithTowerID(local.TowerID)
+
+		// Nobody has a login on a server that is not set up, or that waits for a restore
+		if local.Role != tower_model.RoleCore {
 			next.ServeHTTP(ctx)
 
 			return

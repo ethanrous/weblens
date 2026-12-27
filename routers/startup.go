@@ -30,6 +30,7 @@ import (
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
+	tower_service "github.com/ethanrous/weblens/services/tower"
 	_ "github.com/ethanrous/weblens/services/userservice" // Required to register user service routes
 	"github.com/rs/zerolog"
 )
@@ -207,12 +208,14 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 		return appCtx, nil, wlerrors.Errorf("Local tower ID is empty after load")
 	}
 
-	appCtx.LocalTowerID = local.TowerID
-
-	appCtx = appCtx.WithValue("towerID", local.TowerID)
+	appCtx = appCtx.WithTowerID(local.TowerID)
 
 	// Run setup functions for various services
 	err = startup.RunStartups(appCtx, cnf)
+	if err == nil && local.Role == tower_model.RoleFinishRestore {
+		_, err = tower_service.CompleteRestore(appCtx, cnf)
+	}
+
 	if err != nil {
 		return appCtx, nil, err
 	}
@@ -250,7 +253,7 @@ func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance,
 		ctx.Log().Info().Msgf("Existing local tower found with id [%s] and role [%s]", local.TowerID, local.Role)
 	}
 
-	if local.Role != tower_model.RoleUninitialized {
+	if local.Role != tower_model.RoleUninitialized && local.Role != tower_model.RoleFinishRestore {
 		_, err := user_model.GetServerOwner(ctx)
 		if err != nil && !db.IsNotFound(err) {
 			return local, err

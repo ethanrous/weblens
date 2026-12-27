@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	ctxservice "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/stretchr/testify/assert"
@@ -1916,4 +1918,71 @@ func TestGetContentPath(t *testing.T) {
 	path, err := GetContentPath(ctx, fs, children[0].GetContentID())
 	require.NoError(t, err)
 	assert.Equal(t, file.GetPortablePath(), path)
+}
+
+func TestRebuildFiles(t *testing.T) {
+	ctx, _ := newIntegrationTestContext(t)
+
+	content := []byte("content")
+	contentHash := sha256.New()
+	_, _ = contentHash.Write(content)
+	contentID := file_model.HashToContentID(contentHash)
+
+	require.NoError(t, StoreContent("", contentID, func(dest io.Writer) error {
+		_, err := dest.Write(content)
+
+		return err
+	}))
+
+	created := time.UnixMilli(1000).UTC()
+	home := file_model.UsersRootPath.Child("other", true)
+	longName := strings.Repeat("x", 300)
+
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(file_model.RestoreDirPath.ToAbsolute()), "secret"), content, 0o600))
+
+	for i, action := range []history.FileAction{
+		{Filepath: home.Child("unknown folder", true).Child("file", false), ContentID: contentID},
+		{Filepath: home.Child("copy", false), ContentID: contentID},
+		{Filepath: home.Child("empty", false)},
+		{Filepath: home.Child("empty folder", true)},
+		{Filepath: home.Child("lost", false), ContentID: "lost-content"},
+		{Filepath: home.Child("unfinished upload", false), Size: 1},
+		{Filepath: home.Child(longName, false), ContentID: contentID},
+		{Filepath: home.Child("empty folder", false), ContentID: contentID},
+		{Filepath: file_model.RestoreDirPath.Child("in another tree", false), ContentID: contentID},
+		{Filepath: home.Child("../../outside", false), ContentID: contentID},
+		{Filepath: home.Child("../../outside", true)},
+		{Filepath: home.Child("outside content", false), ContentID: "../secret"},
+	} {
+		action.ActionType, action.FileID, action.TowerID = history.FileCreate, fmt.Sprintf("file-%d", i), "lost-server"
+		action.Timestamp = created
+
+		require.NoError(t, history.SaveAction(ctx, &action))
+	}
+
+	// The second run finds the files of the first one
+	for range 2 {
+		missing, err := RebuildFiles(ctx)
+		require.NoError(t, err)
+
+		// Either the file or the folder gets the name
+		paths := wlslices.Map(missing, func(path string) string { return strings.TrimSuffix(path, "/") })
+		assert.ElementsMatch(t, []string{"USERS:other/lost", "USERS:other/unfinished upload", "USERS:other/" + longName, "USERS:other/empty folder", "USERS:../outside", "USERS:../outside", "USERS:other/outside content"}, paths)
+
+		for name, want := range map[string]string{"unknown folder/file": "content", "copy": "content", "empty": ""} {
+			path := filepath.Join(home.ToAbsolute(), name)
+
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, want, string(got))
+
+			info, err := os.Stat(path)
+			require.NoError(t, err)
+			assert.True(t, created.Equal(info.ModTime()))
+		}
+
+		assertFileExistsOnDisk(t, home.Child("empty folder", false))
+		assertFileNotExistsOnDisk(t, file_model.RestoreDirPath.Child("in another tree", false))
+		assert.NoFileExists(t, filepath.Join(filepath.Dir(file_model.UsersRootPath.AsFile().ToAbsolute()), "outside"))
+	}
 }

@@ -42,6 +42,7 @@ docs/NewUserParams.md
 docs/PasswordUpdateParams.md
 docs/PermissionsInfo.md
 docs/PermissionsParams.md
+docs/RestoreCoreParams.md
 docs/RestoreFilesBody.md
 docs/RestoreFilesInfo.md
 docs/SearchResult.md
