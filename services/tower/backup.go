@@ -9,6 +9,7 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
+	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
@@ -69,6 +70,17 @@ func newBackupCollection[M, D any](name string, docs *map[string]D, toInfo func(
 
 func backupCollectionNames() []string {
 	return wlslices.Map(backupCollections(&wlstructs.BackupDocuments{}), func(c backupCollection) string { return c.name })
+}
+
+func registerBackupIndexes(ctx context.Context, _ config.Provider) error {
+	for _, name := range backupCollectionNames() {
+		err := db.RegisterBackupIndexes(ctx, name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // GetBackupChanges returns the documents of this server that changed after position. It refuses collections that this server does not back up.

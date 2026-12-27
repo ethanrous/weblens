@@ -558,6 +558,9 @@ func TestWrapError_DoesNotMisclassifyWrappedCanceledError(t *testing.T) {
 func TestSaveBackup(t *testing.T) {
 	ctx := db.SetupTestDB(t, db.BackupCollectionKey(testCollectionKey))
 
+	col, err := db.GetCollection[db.BackupRow[TestDocument]](ctx, db.BackupCollectionKey(testCollectionKey))
+	require.NoError(t, err)
+
 	save := func(towerID string, value int, ids []string, deleted ...string) {
 		rows := map[string]*TestDocument{}
 		for _, id := range ids {
@@ -576,10 +579,10 @@ func TestSaveBackup(t *testing.T) {
 		values := map[string]int{}
 
 		for _, id := range ids {
-			row, err := db.GetByIDs[db.BackupRow[TestDocument]](ctx, db.BackupCollectionKey(testCollectionKey), []string{towerID + "/" + id})
+			row, err := col.FindOneAs(ctx, bson.M{"towerID": towerID, "id": id})
 			require.NoError(t, err)
 
-			values[id] = row[towerID+"/"+id].Row.Value
+			values[id] = row.Row.Value
 		}
 
 		require.Equal(t, want, values)

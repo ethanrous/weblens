@@ -90,7 +90,7 @@ func GetChangedIDs(ctx context.Context, position string, collections []string) (
 
 	if isFull {
 		for _, collection := range collections {
-			ids[collection], err = findIDs(ctx, collection, bson.M{})
+			ids[collection], err = findIDs(ctx, collection, "_id", bson.M{})
 			if err != nil {
 				return nil, "", false, err
 			}

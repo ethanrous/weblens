@@ -19,6 +19,7 @@ import (
 )
 
 func init() {
+	startup.RegisterHook(registerBackupIndexes)
 	startup.RegisterHook(initTower)
 }
 

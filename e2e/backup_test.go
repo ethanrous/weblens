@@ -173,17 +173,17 @@ func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResul
 		rows      []db.BackupRow[T]
 	)
 
-	readAll(t, coreSetup, collection, &documents)
-	readAll(t, backupSetup, db.BackupCollectionKey(collection), &rows)
+	readAll(t, coreSetup, collection, "_id", &documents)
+	readAll(t, backupSetup, db.BackupCollectionKey(collection), "id", &rows)
 
 	require.Equal(t, documents, wlslices.Map(rows, func(r db.BackupRow[T]) T { return r.Row }))
 }
 
-func readAll[T any](t *testing.T, setup setupResult, collection string, documents *[]T) {
+func readAll[T any](t *testing.T, setup setupResult, collection, sortField string, documents *[]T) {
 	col, err := db.GetCollection[T](setup.ctx, collection)
 	require.NoError(t, err)
 
-	cursor, err := col.Find(setup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
+	cursor, err := col.Find(setup.ctx, bson.M{}, options.Find().SetSort(bson.M{sortField: 1}))
 	require.NoError(t, err)
 	require.NoError(t, cursor.All(setup.ctx, documents))
 }
@@ -228,9 +228,13 @@ func TestBackupUsersAndKeys(t *testing.T) {
 
 	backupAndCompare()
 
-	// A backup asks only for changed documents, so these rows do not come back
+	// The index refuses a second row for the same document of a core
 	backupUsers, err := db.GetCollection[db.BackupRow[usermodel.User]](backupSetup.ctx, db.BackupCollectionKey(usermodel.UserCollectionKey))
 	require.NoError(t, err)
+	_, err = backupUsers.InsertOne(backupSetup.ctx, db.BackupRow[usermodel.User]{TowerID: coreSetup.ctx.LocalTowerID, ID: user.ID.Hex()})
+	require.ErrorContains(t, err, "duplicate key")
+
+	// A backup asks only for changed documents, so these rows do not come back
 	_, err = backupUsers.DeleteMany(backupSetup.ctx, bson.M{})
 	require.NoError(t, err)
 
