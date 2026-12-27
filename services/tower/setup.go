@@ -1,9 +1,8 @@
 package tower
 
 import (
-	"cmp"
 	"context"
-	"slices"
+	"errors"
 
 	"github.com/ethanrous/weblens/models/auth"
 	file_model "github.com/ethanrous/weblens/models/file"
@@ -33,18 +32,7 @@ func initTower(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
-	if localTower.Role != tower_model.RoleUninitialized {
-		return nil
-	}
-
-	params := wlstructs.InitServerParams{Username: "admin", Password: "adminadmin1", Role: cnf.InitRole}
-
-	switch tower_model.Role(cnf.InitRole) {
-	case tower_model.RoleCore:
-		params.Name, params.FullName = "Weblens Core", "Weblens Admin"
-	case tower_model.RoleBackup:
-		params.Name, params.FullName = "Weblens Backup", "Weblens Backup Admin"
-	default:
+	if localTower.Role != tower_model.RoleUninitialized || tower_model.Role(cnf.InitRole) != tower_model.RoleCore {
 		return nil
 	}
 
@@ -54,16 +42,12 @@ func initTower(ctx context.Context, cnf config.Provider) error {
 		return startup.ErrDeferStartup
 	}
 
+	params := wlstructs.InitServerParams{Name: "Weblens Core", Username: "admin", Password: "adminadmin1", FullName: "Weblens Admin"}
+
 	return Initialize(ctx, params, cnf)
 }
 
-// setupStep is one step of the setup of a tower. undo reverts a completed run, and is nil if a run leaves nothing to revert.
-type setupStep struct {
-	run  func() error
-	undo func() error
-}
-
-// Initialize gives an uninitialized tower its role and its owner. If a step fails, the steps before it are undone in reverse order.
+// Initialize gives an uninitialized tower its name and its owner. A setup that fails leaves no owner, and can run again.
 func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf config.Provider) error {
 	if initBody.Name == "" || initBody.Username == "" || initBody.Password == "" {
 		return wlerrors.New("missing required fields for server initialization")
@@ -79,10 +63,10 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		return err
 	}
 
-	local.Role = tower_model.Role(initBody.Role)
+	local.Role = tower_model.RoleCore
 	local.Name = initBody.Name
 
-	appCtx.Log().Info().Msgf("Initializing server [%s] with role [%s]", local.Name, local.Role)
+	appCtx.Log().Info().Msgf("Initializing server [%s]", local.Name)
 
 	owner := &user_model.User{
 		Username:    initBody.Username,
@@ -98,85 +82,51 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 		return err
 	}
 
-	saveRole := setupStep{
-		run:  func() error { return tower_model.InitializeLocal(ctx, &local) },
-		undo: func() error { return tower_model.ResetLocal(ctx) },
-	}
-	createOwner := setupStep{
-		run:  func() error { return saveOwner(appCtx, local, owner) },
-		undo: func() error { return owner.Delete(ctx) },
-	}
-	createCredentials := setupStep{run: func() error { return createOwnerCredentials(ctx, local, owner, cnf) }}
-	startServices := setupStep{run: func() error { return startup.RunStartups(ctx, cnf) }}
-
-	var steps []setupStep
-
-	if local.Role == tower_model.RoleCore {
-		local.Address = initBody.CoreAddress
-
-		// The home folder of the owner needs the file service of a core
-		steps = []setupStep{saveRole, startServices, createOwner, createCredentials}
-	} else {
-		var core tower_model.Instance
-
-		addCore := setupStep{
-			run: func() (err error) {
-				core, err = AddCore(ctx, cmp.Or(cnf.CoreAddress, initBody.CoreAddress), cmp.Or(cnf.CoreToken, initBody.CoreKey))
-
-				return err
-			},
-			undo: func() error { return DetachFromCore(ctx, core, local.TowerID) },
-		}
-
-		// The services start the first backup, which needs all of the other steps, and make the home folder of the owner
-		steps = []setupStep{saveRole, createOwner, addCore, createCredentials, startServices}
-	}
-
-	return runSetupSteps(ctx, steps)
-}
-
-func runSetupSteps(ctx context.Context, steps []setupStep) error {
-	for i, step := range steps {
-		err := step.run()
-		if err == nil {
-			continue
-		}
-
-		for _, done := range slices.Backward(steps[:i]) {
-			if done.undo == nil {
-				continue
-			}
-
-			if undoErr := done.undo(); undoErr != nil {
-				wlog.FromContext(ctx).Error().Stack().Err(undoErr).Msg("Failed to undo a step of the server setup")
-			}
-		}
-
+	err = tower_model.InitializeLocal(ctx, &local)
+	if err != nil {
 		return err
+	}
+
+	// The home folder of the owner needs the file service of an initialized server
+	err = startup.RunStartups(ctx, cnf)
+	if err == nil {
+		err = createOwner(appCtx, owner, cnf)
+	}
+
+	if err != nil {
+		return errors.Join(err, tower_model.ResetLocal(ctx))
 	}
 
 	return nil
 }
 
-// saveOwner saves the owner in place of any user with the same username. On a core, it creates the home folder too.
-func saveOwner(ctx context_service.AppContext, local tower_model.Instance, owner *user_model.User) error {
+// createOwner saves the owner in place of any user with the same username, and creates the home folder and the credentials.
+func createOwner(ctx context_service.AppContext, owner *user_model.User, cnf config.Provider) error {
 	err := owner.Delete(ctx)
 	if err != nil {
 		return err
 	}
 
-	if local.Role == tower_model.RoleCore {
-		err = ctx.FileService.CreateUserHome(ctx, owner)
-		if err != nil {
-			return err
-		}
+	err = ctx.FileService.CreateUserHome(ctx, owner)
+	if err != nil {
+		return err
 	}
 
-	return user_model.SaveUser(ctx, owner)
+	err = user_model.SaveUser(ctx, owner)
+	if err != nil {
+		return err
+	}
+
+	err = createOwnerCredentials(ctx, owner, cnf)
+	if err != nil {
+		return errors.Join(err, owner.Delete(ctx))
+	}
+
+	return nil
 }
 
 // createOwnerCredentials signs in the owner if the setup is an API request, and creates the initial API token if the config asks for it.
-func createOwnerCredentials(ctx context.Context, local tower_model.Instance, owner *user_model.User, cnf config.Provider) error {
+func createOwnerCredentials(ctx context.Context, owner *user_model.User, cnf config.Provider) error {
 	reqCtx, ok := context_service.ReqFromContext(ctx)
 	if ok {
 		reqCtx.Requester = owner
@@ -187,7 +137,7 @@ func createOwnerCredentials(ctx context.Context, local tower_model.Instance, own
 		}
 	}
 
-	if local.Role == tower_model.RoleCore && cnf.GenerateAdminAPIToken {
+	if cnf.GenerateAdminAPIToken {
 		wlog.FromContext(ctx).Debug().Msgf("Generating initial admin API token for user [%s]", owner.GetUsername())
 
 		_, err := auth.GenerateNewToken(ctx, "Initial Admin API Token", owner.GetUsername())

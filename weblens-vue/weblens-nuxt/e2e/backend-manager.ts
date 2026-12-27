@@ -81,7 +81,11 @@ function isProcessRunning(pid: number): boolean {
     }
 }
 
-export async function startTestBackend(workerIndex: number, testName: string): Promise<TestBackend> {
+export async function startTestBackend(
+    workerIndex: number,
+    testName: string,
+    initRole: string = 'core',
+): Promise<TestBackend> {
     const dbName = `pw-${testName.replaceAll(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 63) // MongoDB database names have a max length of 64
 
     // Fresh filesystem per test
@@ -123,8 +127,8 @@ export async function startTestBackend(workerIndex: number, testName: string): P
             WEBLENS_LOG_FORMAT: 'dev',
             WEBLENS_DO_CACHE: 'false',
             WEBLENS_DO_PROFILING: 'false',
-            // Auto-initialize with a default admin user to avoid manual setup in tests
-            WEBLENS_INIT_ROLE: 'core',
+            // With 'core', the server starts with a default admin user
+            WEBLENS_INIT_ROLE: initRole,
             // Use low bcrypt cost for faster tests, not to be used in production!
             WEBLENS_USE_DANGEROUSLY_INSECURE_PASSWORD_HASHING: 'true',
         },

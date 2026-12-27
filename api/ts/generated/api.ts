@@ -385,19 +385,10 @@ export interface WeblensErrorInfo {
     'error'?: string;
 }
 export interface WlstructsInitServerParams {
-    'coreAddress'?: string;
-    'coreKey'?: string;
     'fullName'?: string;
-    /**
-     * For restoring a server, remoind the core of its serverID and api key the remote last used
-     */
-    'localID'?: string;
     'name': string;
     'password': string;
-    'remoteID'?: string;
-    'role': string;
     'username': string;
-    'usingKeyInfo'?: string;
 }
 export interface WlstructsSetConfigParam {
     'configKey'?: string;

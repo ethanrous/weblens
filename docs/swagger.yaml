@@ -715,32 +715,17 @@ definitions:
     type: object
   wlstructs.InitServerParams:
     properties:
-      coreAddress:
-        type: string
-      coreKey:
-        type: string
       fullName:
-        type: string
-      localID:
-        description: For restoring a server, remoind the core of its serverID and
-          api key the remote last used
         type: string
       name:
         type: string
       password:
         type: string
-      remoteID:
-        type: string
-      role:
-        type: string
       username:
-        type: string
-      usingKeyInfo:
         type: string
     required:
     - name
     - password
-    - role
     - username
     type: object
   wlstructs.SetConfigParam:

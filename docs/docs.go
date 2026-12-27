@@ -4925,21 +4925,10 @@ const docTemplate = `{
             "required": [
                 "name",
                 "password",
-                "role",
                 "username"
             ],
             "properties": {
-                "coreAddress": {
-                    "type": "string"
-                },
-                "coreKey": {
-                    "type": "string"
-                },
                 "fullName": {
-                    "type": "string"
-                },
-                "localID": {
-                    "description": "For restoring a server, remoind the core of its serverID and api key the remote last used",
                     "type": "string"
                 },
                 "name": {
@@ -4948,16 +4937,7 @@ const docTemplate = `{
                 "password": {
                     "type": "string"
                 },
-                "remoteID": {
-                    "type": "string"
-                },
-                "role": {
-                    "type": "string"
-                },
                 "username": {
-                    "type": "string"
-                },
-                "usingKeyInfo": {
                     "type": "string"
                 }
             }

@@ -19,17 +19,15 @@ import (
 )
 
 func TestServerStartup(t *testing.T) {
-	// Setup a core server for the backup to connect to
 	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
 
-	for role, reportedRole := range map[tower.Role]tower.Role{
-		tower.RoleUninitialized: tower.RoleUninitialized,
-		tower.RoleCore:          tower.RoleCore,
-		tower.RoleBackup:        tower.RoleCore,
+	for _, role := range []tower.Role{
+		tower.RoleUninitialized,
+		tower.RoleCore,
 	} {
 		t.Run(string(role), func(t *testing.T) {
-			setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(role), CoreAddress: coreSetup.address, CoreToken: coreSetup.token})
+			setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(role)})
 			require.NoError(t, err, "Failed to start test server")
 
 			client := getAPIClientFromConfig(setup.cnf, "")
@@ -37,7 +35,7 @@ func TestServerStartup(t *testing.T) {
 			apiTowerInfo, _, err := client.TowersAPI.GetServerInfo(t.Context()).Execute()
 			require.NoError(t, err, "Failed to get server info")
 
-			assert.Equal(t, string(reportedRole), apiTowerInfo.GetRole())
+			assert.Equal(t, string(role), apiTowerInfo.GetRole())
 
 			// The generated client has no websocket support
 			_, resp, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws", nil)

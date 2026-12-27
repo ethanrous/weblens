@@ -34,9 +34,9 @@ just dev --namespace backup --no-embed
 ```
 Both print the addresses of their web app and their API, which are the same at every start. Use the printed address in the browser, because all ports of `localhost` share one login.
 
-1. Open the web app of `core`, set it up as a core server, sign in and upload a file.
+1. Open the web app of `core`, set it up, sign in and upload a file.
 2. Create an API key in the account settings.
-3. Open the web app of `backup` and set it up as a core server too.
+3. Open the web app of `backup` and set it up in the same way.
 4. Sign in, open Settings > Backups, and add the API key and the address of the API of the first server: `http://localhost:8080`. This starts a backup.
 5. The content of the file is now in `_build/fs/backup/data/.restore/`.
 

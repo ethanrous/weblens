@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures'
 
+test.use({ initRole: '' })
+
 test.describe('Setup Page', () => {
     test('should redirect to setup page when server is uninitialized', async ({ page }) => {
         await page.goto('/')
@@ -7,7 +9,7 @@ test.describe('Setup Page', () => {
         await expect(page).toHaveURL(/\/setup$/)
     })
 
-    test('should complete server setup and redirect to login', async ({ page }) => {
+    test('should complete server setup and sign in the owner', async ({ page }) => {
         await page.goto('/setup')
 
         // Fill in the server name
@@ -19,14 +21,17 @@ test.describe('Setup Page', () => {
         // Verify the owner username was auto-populated from the display name
         await expect(page.getByPlaceholder('Owner Username')).toHaveValue('test_admin')
 
+        await page.getByPlaceholder('Owner Username').fill('Bad User-Name!')
+        await expect(page.getByPlaceholder('Owner Username')).toHaveValue('bad_username')
+
         // Fill in the owner password
         await page.getByPlaceholder('Owner Password').fill('password123')
 
-        // Click the setup button
-        await page.getByRole('button', { name: 'Set up as a Core Server' }).click()
+        // There is only one kind of server
+        await expect(page.getByText(/core|backup/i)).toHaveCount(0)
 
-        // Wait for redirect to login page
-        await page.waitForURL('**/login')
-        await expect(page).toHaveURL(/\/login$/)
+        await page.getByRole('button', { name: 'Set up server' }).click()
+
+        await page.waitForURL('**/files/home')
     })
 })

@@ -39,18 +39,10 @@
                 :value="ownerUsername"
                 @update:value="
                     (u) => {
-                        if (u.includes(' ')) {
-                            u = u.replace(/ /g, '_')
-                        }
-                        if (u.match(/[^A-Za-z0-9_]/g)) {
-                            u = u.replace(/[^a-z0-9_]/g, '')
-                        }
-                        if (u !== u.toLowerCase()) {
-                            u = u.toLowerCase()
-                        }
-
-                        console.debug('Updating ownerUsername to', u)
                         ownerUsername = u
+                            .toLowerCase()
+                            .replace(/ /g, '_')
+                            .replace(/[^a-z0-9_]/g, '')
                         usernameSetManually = u.length > 0
                     }
                 "
@@ -62,7 +54,7 @@
                 square-size="{44}"
                 password
                 auto-complete="owner-password"
-                @keydown:enter="setUpServer"
+                @submit="setUpServer"
             />
             <span
                 v-if="formError"
@@ -72,104 +64,18 @@
             </span>
         </form>
 
-        <div
-            :class="{
-                'flex h-25 flex-col items-center overflow-hidden transition-[height]': true,
-                'h-0!': backupDropdownOpen,
-            }"
+        <WeblensButton
+            :label="loading ? 'Setting up...' : 'Set up server'"
+            :square-size="50"
+            :disabled="!canSubmit"
+            center-content
+            :class="{ 'mt-4 mb-3 w-110': true }"
+            @click="setUpServer"
         >
-            <WeblensButton
-                :label="loading && !backupDropdownOpen ? 'Setting up...' : 'Set up as a Core Server'"
-                :square-size="50"
-                :disabled="
-                    serverName === '' ||
-                    ownerDisplayName === '' ||
-                    ownerUsername === '' ||
-                    ownerPassword.length < 6 ||
-                    backupDropdownOpen ||
-                    loading
-                "
-                center-content
-                :class="{ 'mt-4 mb-3 w-110': true }"
-                @click="setUpServer(TowerRole.CORE)"
-            >
-                <template #rightIcon>
-                    <IconArrowRight />
-                </template>
-            </WeblensButton>
-
-            <span :class="{ 'mt-3': true }">Or</span>
-        </div>
-
-        <!-- The backup server options -->
-        <div
-            :class="{
-                'mt-6 flex w-110 flex-col rounded border transition-[height]': true,
-            }"
-        >
-            <span
-                :class="{
-                    'hover:bg-background-hover mx-auto inline-flex h-10 w-full cursor-pointer items-center rounded px-4': true,
-                }"
-                @click="backupDropdownOpen = !backupDropdownOpen"
-            >
-                <IconChevronRight
-                    v-if="!backupDropdownOpen"
-                    :class="{ inline: true }"
-                />
-                <IconChevronDown
-                    v-if="backupDropdownOpen"
-                    :class="{ inline: true }"
-                />
-                <span :class="{ 'inline w-full text-center': true }"> Set up as a Backup Server </span>
-            </span>
-
-            <form
-                :class="{
-                    'mx-auto flex w-full min-w-0 flex-col gap-3 overflow-hidden px-4': true,
-                    'mt-0 h-0': !backupDropdownOpen,
-                    'h-max border-t pt-4': backupDropdownOpen,
-                }"
-            >
-                <WeblensInput
-                    v-model:value="remoteAddress"
-                    key-name="https://weblens.example.com"
-                    placeholder="Core Server Address"
-                    square-size="{44}"
-                    auto-complete="core-server-address"
-                />
-                <WeblensInput
-                    v-model:value="apiKey"
-                    placeholder="API Key"
-                    square-size="{44}"
-                    password
-                    auto-complete="api-key"
-                    @keydown:enter="setUpServer"
-                />
-                <WeblensButton
-                    :label="loading ? 'Setting up...' : 'Set up Backup Server'"
-                    fill-width
-                    :square-size="50"
-                    :disabled="
-                        serverName === '' ||
-                        ownerDisplayName === '' ||
-                        ownerUsername === '' ||
-                        remoteAddress === '' ||
-                        apiKey === '' ||
-                        ownerPassword.length < 6 ||
-                        !validCoreUrl ||
-                        loading
-                    "
-                    center-content
-                    :class="{ 'mt-auto mb-3': true }"
-                    @click="setUpServer(TowerRole.BACKUP)"
-                >
-                    <template #rightIcon>
-                        <IconArrowRight />
-                    </template>
-                </WeblensButton>
-            </form>
-        </div>
+            <template #rightIcon>
+                <IconArrowRight />
+            </template>
+        </WeblensButton>
     </div>
 </template>
 
@@ -177,14 +83,13 @@
 import Logo from '~/components/atom/Logo.vue'
 import WeblensInput from '~/components/atom/WeblensInput.vue'
 import WeblensButton from '~/components/atom/WeblensButton.vue'
-import { IconArrowRight, IconChevronDown, IconChevronRight } from '@tabler/icons-vue'
+import { IconArrowRight } from '@tabler/icons-vue'
 import { useWeblensAPI } from '~/api/AllApi'
 import useLocationStore from '~/stores/location'
 import { WLError } from '~/types/wlError'
 import type { AxiosError } from 'axios'
 
 const towerStore = useTowerStore()
-const backupDropdownOpen = ref(false)
 
 // Hook into location store to ensure redirects work
 // properly before and after setup
@@ -194,60 +99,25 @@ const serverName = ref('')
 const ownerDisplayName = ref('')
 const ownerUsername = ref('')
 const ownerPassword = ref('')
-const remoteAddress = ref('')
-const apiKey = ref('')
 const formError = ref('')
 const loading = ref(false)
 
 const usernameSetManually = ref(false)
 
-const validCoreUrl = computed(() => {
-    if (remoteAddress.value === '') {
-        return false
-    }
-    try {
-        const url = new URL(remoteAddress.value)
-        return url.protocol === 'http:' || url.protocol === 'https:'
-    } catch {
-        return false
-    }
-})
+const canSubmit = computed(
+    () =>
+        !loading.value &&
+        serverName.value !== '' &&
+        ownerDisplayName.value !== '' &&
+        ownerUsername.value !== '' &&
+        ownerPassword.value.length >= 6,
+)
 
-function setUpServer(towerTypeSelection: TowerRole) {
+function setUpServer() {
+    if (!canSubmit.value) return
+
     loading.value = true
     formError.value = ''
-
-    if (serverName.value === '') {
-        formError.value = 'Server Name is required.'
-        loading.value = false
-        return
-    }
-
-    if (ownerUsername.value === '') {
-        formError.value = 'owner Username is required for core servers.'
-        loading.value = false
-        return
-    }
-
-    if (ownerPassword.value === '') {
-        formError.value = 'owner Password is required for core servers.'
-        loading.value = false
-        return
-    }
-
-    if (towerTypeSelection === TowerRole.BACKUP) {
-        if (remoteAddress.value === '') {
-            formError.value = 'Core server address is required for backup servers.'
-            loading.value = false
-            return
-        }
-
-        if (apiKey.value === '') {
-            formError.value = 'API Key is required for backup servers.'
-            loading.value = false
-            return
-        }
-    }
 
     useWeblensAPI()
         .TowersAPI.initializeTower({
@@ -255,17 +125,11 @@ function setUpServer(towerTypeSelection: TowerRole) {
             fullName: ownerDisplayName.value,
             username: ownerUsername.value,
             password: ownerPassword.value,
-            role: towerTypeSelection,
-            coreAddress: remoteAddress.value,
-            coreKey: apiKey.value,
         })
-        .then(() => {
-            return towerStore.refreshTowerInfo()
-        })
+        // A full page load gets the owner, who is signed in now
+        .then(() => reloadNuxtApp({ path: '/', force: true }))
         .catch((err: AxiosError) => {
             formError.value = new WLError(err).message ?? 'Failed to set up the server.'
-        })
-        .finally(() => {
             loading.value = false
         })
 }

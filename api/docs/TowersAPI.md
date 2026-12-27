@@ -796,7 +796,7 @@ import (
 )
 
 func main() {
-	request := *openapiclient.NewWlstructsInitServerParams("Name_example", "Password_example", "Role_example", "Username_example") // WlstructsInitServerParams | Server initialization body
+	request := *openapiclient.NewWlstructsInitServerParams("Name_example", "Password_example", "Username_example") // WlstructsInitServerParams | Server initialization body
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)

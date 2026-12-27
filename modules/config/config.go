@@ -65,15 +65,11 @@ type Provider struct {
 	LogPath   string
 
 	// Tower auto-initialization config options //
-	// If set, the server will attempt to initialize itself with the specified role on first startup.
+	// With the role "core", the server initializes itself on first startup.
 	InitRole string
 	// AllowPublicConnectionSetup permits initializing the server over a connection from outside a private network.
 	AllowPublicConnectionSetup bool
-	// The address of the Core tower to connect to when initializing as a Backup tower.
-	CoreAddress string
-	// The API token to use when connecting to the Core tower during initialization as a Backup tower.
-	CoreToken string `json:"-"`
-	// Whether to generate an initial admin API token on first startup (Core server only). Useful for automated testing that uses the API, but should be used with extreme caution (see: never) in production environments.
+	// Whether to generate an initial admin API token on first startup. Useful for automated testing that uses the API, but should be used with extreme caution (see: never) in production environments.
 	GenerateAdminAPIToken bool
 	// DangerouslyInsecurePasswordHashing is a flag that, when set to true, will use a much faster bcrypt hashing cost for password hashing. This is intended for testing purposes only, as it significantly reduces the security of stored passwords. It should never be enabled in production environments.
 	DangerouslyInsecurePasswordHashing bool
@@ -151,14 +147,6 @@ func (c Provider) Merge(o Provider) Provider {
 
 	if o.InitRole != "" {
 		c.InitRole = o.InitRole
-	}
-
-	if o.CoreToken != "" {
-		c.CoreToken = o.CoreToken
-	}
-
-	if o.CoreAddress != "" {
-		c.CoreAddress = o.CoreAddress
 	}
 
 	c.DoCache = o.DoCache

@@ -21,17 +21,10 @@ var _ MappedNullable = &WlstructsInitServerParams{}
 
 // WlstructsInitServerParams struct for WlstructsInitServerParams
 type WlstructsInitServerParams struct {
-	CoreAddress *string `json:"coreAddress,omitempty"`
-	CoreKey *string `json:"coreKey,omitempty"`
 	FullName *string `json:"fullName,omitempty"`
-	// For restoring a server, remoind the core of its serverID and api key the remote last used
-	LocalID *string `json:"localID,omitempty"`
 	Name string `json:"name"`
 	Password string `json:"password"`
-	RemoteID *string `json:"remoteID,omitempty"`
-	Role string `json:"role"`
 	Username string `json:"username"`
-	UsingKeyInfo *string `json:"usingKeyInfo,omitempty"`
 }
 
 type _WlstructsInitServerParams WlstructsInitServerParams
@@ -40,11 +33,10 @@ type _WlstructsInitServerParams WlstructsInitServerParams
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewWlstructsInitServerParams(name string, password string, role string, username string) *WlstructsInitServerParams {
+func NewWlstructsInitServerParams(name string, password string, username string) *WlstructsInitServerParams {
 	this := WlstructsInitServerParams{}
 	this.Name = name
 	this.Password = password
-	this.Role = role
 	this.Username = username
 	return &this
 }
@@ -55,70 +47,6 @@ func NewWlstructsInitServerParams(name string, password string, role string, use
 func NewWlstructsInitServerParamsWithDefaults() *WlstructsInitServerParams {
 	this := WlstructsInitServerParams{}
 	return &this
-}
-
-// GetCoreAddress returns the CoreAddress field value if set, zero value otherwise.
-func (o *WlstructsInitServerParams) GetCoreAddress() string {
-	if o == nil || IsNil(o.CoreAddress) {
-		var ret string
-		return ret
-	}
-	return *o.CoreAddress
-}
-
-// GetCoreAddressOk returns a tuple with the CoreAddress field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetCoreAddressOk() (*string, bool) {
-	if o == nil || IsNil(o.CoreAddress) {
-		return nil, false
-	}
-	return o.CoreAddress, true
-}
-
-// HasCoreAddress returns a boolean if a field has been set.
-func (o *WlstructsInitServerParams) HasCoreAddress() bool {
-	if o != nil && !IsNil(o.CoreAddress) {
-		return true
-	}
-
-	return false
-}
-
-// SetCoreAddress gets a reference to the given string and assigns it to the CoreAddress field.
-func (o *WlstructsInitServerParams) SetCoreAddress(v string) {
-	o.CoreAddress = &v
-}
-
-// GetCoreKey returns the CoreKey field value if set, zero value otherwise.
-func (o *WlstructsInitServerParams) GetCoreKey() string {
-	if o == nil || IsNil(o.CoreKey) {
-		var ret string
-		return ret
-	}
-	return *o.CoreKey
-}
-
-// GetCoreKeyOk returns a tuple with the CoreKey field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetCoreKeyOk() (*string, bool) {
-	if o == nil || IsNil(o.CoreKey) {
-		return nil, false
-	}
-	return o.CoreKey, true
-}
-
-// HasCoreKey returns a boolean if a field has been set.
-func (o *WlstructsInitServerParams) HasCoreKey() bool {
-	if o != nil && !IsNil(o.CoreKey) {
-		return true
-	}
-
-	return false
-}
-
-// SetCoreKey gets a reference to the given string and assigns it to the CoreKey field.
-func (o *WlstructsInitServerParams) SetCoreKey(v string) {
-	o.CoreKey = &v
 }
 
 // GetFullName returns the FullName field value if set, zero value otherwise.
@@ -151,38 +79,6 @@ func (o *WlstructsInitServerParams) HasFullName() bool {
 // SetFullName gets a reference to the given string and assigns it to the FullName field.
 func (o *WlstructsInitServerParams) SetFullName(v string) {
 	o.FullName = &v
-}
-
-// GetLocalID returns the LocalID field value if set, zero value otherwise.
-func (o *WlstructsInitServerParams) GetLocalID() string {
-	if o == nil || IsNil(o.LocalID) {
-		var ret string
-		return ret
-	}
-	return *o.LocalID
-}
-
-// GetLocalIDOk returns a tuple with the LocalID field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetLocalIDOk() (*string, bool) {
-	if o == nil || IsNil(o.LocalID) {
-		return nil, false
-	}
-	return o.LocalID, true
-}
-
-// HasLocalID returns a boolean if a field has been set.
-func (o *WlstructsInitServerParams) HasLocalID() bool {
-	if o != nil && !IsNil(o.LocalID) {
-		return true
-	}
-
-	return false
-}
-
-// SetLocalID gets a reference to the given string and assigns it to the LocalID field.
-func (o *WlstructsInitServerParams) SetLocalID(v string) {
-	o.LocalID = &v
 }
 
 // GetName returns the Name field value
@@ -233,62 +129,6 @@ func (o *WlstructsInitServerParams) SetPassword(v string) {
 	o.Password = v
 }
 
-// GetRemoteID returns the RemoteID field value if set, zero value otherwise.
-func (o *WlstructsInitServerParams) GetRemoteID() string {
-	if o == nil || IsNil(o.RemoteID) {
-		var ret string
-		return ret
-	}
-	return *o.RemoteID
-}
-
-// GetRemoteIDOk returns a tuple with the RemoteID field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetRemoteIDOk() (*string, bool) {
-	if o == nil || IsNil(o.RemoteID) {
-		return nil, false
-	}
-	return o.RemoteID, true
-}
-
-// HasRemoteID returns a boolean if a field has been set.
-func (o *WlstructsInitServerParams) HasRemoteID() bool {
-	if o != nil && !IsNil(o.RemoteID) {
-		return true
-	}
-
-	return false
-}
-
-// SetRemoteID gets a reference to the given string and assigns it to the RemoteID field.
-func (o *WlstructsInitServerParams) SetRemoteID(v string) {
-	o.RemoteID = &v
-}
-
-// GetRole returns the Role field value
-func (o *WlstructsInitServerParams) GetRole() string {
-	if o == nil {
-		var ret string
-		return ret
-	}
-
-	return o.Role
-}
-
-// GetRoleOk returns a tuple with the Role field value
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetRoleOk() (*string, bool) {
-	if o == nil {
-		return nil, false
-	}
-	return &o.Role, true
-}
-
-// SetRole sets field value
-func (o *WlstructsInitServerParams) SetRole(v string) {
-	o.Role = v
-}
-
 // GetUsername returns the Username field value
 func (o *WlstructsInitServerParams) GetUsername() string {
 	if o == nil {
@@ -313,38 +153,6 @@ func (o *WlstructsInitServerParams) SetUsername(v string) {
 	o.Username = v
 }
 
-// GetUsingKeyInfo returns the UsingKeyInfo field value if set, zero value otherwise.
-func (o *WlstructsInitServerParams) GetUsingKeyInfo() string {
-	if o == nil || IsNil(o.UsingKeyInfo) {
-		var ret string
-		return ret
-	}
-	return *o.UsingKeyInfo
-}
-
-// GetUsingKeyInfoOk returns a tuple with the UsingKeyInfo field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *WlstructsInitServerParams) GetUsingKeyInfoOk() (*string, bool) {
-	if o == nil || IsNil(o.UsingKeyInfo) {
-		return nil, false
-	}
-	return o.UsingKeyInfo, true
-}
-
-// HasUsingKeyInfo returns a boolean if a field has been set.
-func (o *WlstructsInitServerParams) HasUsingKeyInfo() bool {
-	if o != nil && !IsNil(o.UsingKeyInfo) {
-		return true
-	}
-
-	return false
-}
-
-// SetUsingKeyInfo gets a reference to the given string and assigns it to the UsingKeyInfo field.
-func (o *WlstructsInitServerParams) SetUsingKeyInfo(v string) {
-	o.UsingKeyInfo = &v
-}
-
 func (o WlstructsInitServerParams) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -355,28 +163,12 @@ func (o WlstructsInitServerParams) MarshalJSON() ([]byte, error) {
 
 func (o WlstructsInitServerParams) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	if !IsNil(o.CoreAddress) {
-		toSerialize["coreAddress"] = o.CoreAddress
-	}
-	if !IsNil(o.CoreKey) {
-		toSerialize["coreKey"] = o.CoreKey
-	}
 	if !IsNil(o.FullName) {
 		toSerialize["fullName"] = o.FullName
 	}
-	if !IsNil(o.LocalID) {
-		toSerialize["localID"] = o.LocalID
-	}
 	toSerialize["name"] = o.Name
 	toSerialize["password"] = o.Password
-	if !IsNil(o.RemoteID) {
-		toSerialize["remoteID"] = o.RemoteID
-	}
-	toSerialize["role"] = o.Role
 	toSerialize["username"] = o.Username
-	if !IsNil(o.UsingKeyInfo) {
-		toSerialize["usingKeyInfo"] = o.UsingKeyInfo
-	}
 	return toSerialize, nil
 }
 
@@ -387,7 +179,6 @@ func (o *WlstructsInitServerParams) UnmarshalJSON(data []byte) (err error) {
 	requiredProperties := []string{
 		"name",
 		"password",
-		"role",
 		"username",
 	}
 

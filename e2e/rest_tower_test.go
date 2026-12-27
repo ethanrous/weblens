@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +51,6 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 
 			params := openapi.WlstructsInitServerParams{
 				Name:     "core",
-				Role:     string(tower.RoleCore),
 				Username: "admin",
 				Password: "short",
 			}
@@ -84,64 +82,43 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 }
 
 func TestInitializeTowerSessionError(t *testing.T) {
-	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
-	require.NoError(t, err, "Failed to start core test server")
+	setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+	require.NoError(t, err, "Failed to start test server")
 
-	for remoteCount, role := range []tower.Role{tower.RoleCore, tower.RoleBackup} {
-		t.Run(string(role), func(t *testing.T) {
-			setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
-			require.NoError(t, err, "Failed to start test server")
-
-			setSessionValidator := func(validator bson.M) {
-				err := setup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: session.CollectionKey}, {Key: "validator", Value: validator}}).Err()
-				require.NoError(t, err)
-			}
-
-			assertRemoteCount := func(s setupResult, count int) {
-				remotes, err := tower.GetRemotes(s.ctx)
-				require.NoError(t, err)
-				assert.Len(t, slices.DeleteFunc(remotes, func(r tower.Instance) bool { return !r.IsCore() && !r.IsBackup() }), count)
-			}
-
-			client := getAPIClientFromConfig(setup.cnf, "")
-			params := openapi.WlstructsInitServerParams{
-				Name:        "new server",
-				Role:        string(role),
-				Username:    "admin",
-				Password:    "adminadmin1",
-				CoreAddress: &coreSetup.address,
-				CoreKey:     &coreSetup.token,
-			}
-
-			// Make Mongo reject every new session
-			setSessionValidator(bson.M{"never": true})
-
-			_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
-			require.Error(t, err)
-
-			body, err := io.ReadAll(resp.Body)
-			require.NoError(t, err)
-			assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
-			assert.Contains(t, string(body), "session")
-
-			// The failed setup leaves nothing on either server, so it can run again
-			assertRemoteCount(setup, 0)
-			assertRemoteCount(coreSetup, 0)
-			setSessionValidator(bson.M{})
-
-			params.Username = "other-admin"
-			_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
-			require.NoError(t, err)
-
-			users, err := usermodel.GetAllUsers(setup.ctx)
-			require.NoError(t, err)
-			require.Len(t, users, 1)
-			assert.Equal(t, params.Username, users[0].Username)
-
-			assertRemoteCount(setup, remoteCount)
-			assertRemoteCount(coreSetup, remoteCount)
-		})
+	setSessionValidator := func(validator bson.M) {
+		err := setup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: session.CollectionKey}, {Key: "validator", Value: validator}}).Err()
+		require.NoError(t, err)
 	}
+
+	client := getAPIClientFromConfig(setup.cnf, "")
+	params := openapi.WlstructsInitServerParams{
+		Name:     "new server",
+		Username: "admin",
+		Password: "adminadmin1",
+	}
+
+	// Make Mongo reject every new session
+	setSessionValidator(bson.M{"never": true})
+
+	_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+	require.Error(t, err)
+
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
+	assert.Contains(t, string(body), "session")
+
+	// The failed setup leaves nothing, so it can run again
+	setSessionValidator(bson.M{})
+
+	params.Username = "other-admin"
+	_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+	require.NoError(t, err)
+
+	users, err := usermodel.GetAllUsers(setup.ctx)
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	assert.Equal(t, params.Username, users[0].Username)
 }
 
 func TestGetRemotes(t *testing.T) {

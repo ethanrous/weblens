@@ -27,15 +27,11 @@ const (
 	// RoleCore is the role of each initialized server, and of a remote that this server backs up.
 	RoleCore Role = "core"
 	// RoleBackup is the role of a remote that backs up this server.
-	RoleBackup  Role = "backup"
-	RoleRestore Role = "restore"
+	RoleBackup Role = "backup"
 )
 
 // ErrTowerNotFound is returned when a tower cannot be found.
 var ErrTowerNotFound = wlerrors.Statusf(http.StatusNotFound, "no tower found")
-
-// ErrTowerNotInitialized is returned when a tower has not been initialized.
-var ErrTowerNotInitialized = wlerrors.New("tower not initialized")
 
 // ErrTowerAlreadyInitialized is returned when attempting to initialize an already initialized tower.
 var ErrTowerAlreadyInitialized = wlerrors.Statusf(http.StatusConflict, "tower is already initialized")
