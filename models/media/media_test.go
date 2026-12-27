@@ -374,44 +374,6 @@ func TestRemoveFileFromMedia(t *testing.T) {
 	})
 }
 
-func TestAddFileToMedia(t *testing.T) {
-	ctx := db.SetupTestDB(t, media.MediaCollectionKey, media.IndexModels...)
-
-	m := newTestMedia("af-test", "alice")
-	m.FileIDs = []string{"f1"}
-	require.NoError(t, media.SaveMedia(ctx, m))
-
-	t.Run("adds new file", func(t *testing.T) {
-		require.NoError(t, m.AddFileToMedia(ctx, "f2"))
-
-		got, err := media.GetMediaByContentID(ctx, "af-test")
-		require.NoError(t, err)
-		assert.Contains(t, got.GetFiles(), "f1")
-		assert.Contains(t, got.GetFiles(), "f2")
-	})
-
-	t.Run("addToSet prevents duplicates in DB", func(t *testing.T) {
-		require.NoError(t, m.AddFileToMedia(ctx, "f1"))
-
-		got, err := media.GetMediaByContentID(ctx, "af-test")
-		require.NoError(t, err)
-		// DB should have no duplicate thanks to $addToSet
-		count := 0
-
-		for _, f := range got.GetFiles() {
-			if f == "f1" {
-				count++
-			}
-		}
-
-		assert.Equal(t, 1, count)
-	})
-
-	t.Run("in-memory struct also updated", func(t *testing.T) {
-		assert.Contains(t, m.GetFiles(), "f2")
-	})
-}
-
 func TestIsSufficentlyProcessed(t *testing.T) {
 	newMedia := func(mime string) *media.Media {
 		return &media.Media{

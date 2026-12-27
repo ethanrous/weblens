@@ -87,7 +87,7 @@ func GetConverted(ctx context.Context, m *media_model.Media, format media_model.
 
 // IsCached checks if the media is fully cached, meaning low-res and all high-res thumbs are available.
 // The high-res version of a video is the video itself, so only its low-res thumb is needed.
-func IsCached(ctx context_service.AppContext, m *media_model.Media) (bool, error) {
+func IsCached(ctx context_service.AppContext, m *media_model.Media) bool {
 	_, err := getCacheFile(ctx, m, media_model.LowRes, 0)
 
 	if !GetMediaType(m).IsVideo {
@@ -96,11 +96,7 @@ func IsCached(ctx context_service.AppContext, m *media_model.Media) (bool, error
 		}
 	}
 
-	if wlerrors.Is(err, file_model.ErrFileNotFound) {
-		return false, nil
-	}
-
-	return err == nil, err
+	return err == nil
 }
 
 // PurgeCache removes all cached files for the given media.

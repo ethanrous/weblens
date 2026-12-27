@@ -15,8 +15,8 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/embed"
+	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/ethanrous/weblens/services/notify"
-	"github.com/ethanrous/weblens/services/reshape"
 	"github.com/rs/zerolog"
 )
 
@@ -82,10 +82,6 @@ func IndexDirectory(t *task.Task) {
 	t.Log().Debug().Func(func(e *zerolog.Event) {
 		e.Msgf("Beginning directory index for [%s] (%s) - force re-index: %t", meta.File.GetPortablePath(), meta.File.ID(), meta.ForceReIndex)
 	})
-
-	var alreadyFiles []*file_model.WeblensFileImpl
-
-	var alreadyMedia []*media_model.Media
 
 	start := time.Now()
 
@@ -155,7 +151,7 @@ func IndexDirectory(t *task.Task) {
 	for _, discoFile := range discoveredFiles {
 		media := mediaMap[discoFile.GetContentID()]
 
-		err = queueFileIndexIfNeeded(ctx, t, discoFile, media, doEmbed, meta.ForceReIndex, &alreadyFiles, &alreadyMedia, pool)
+		err = queueFileIndexIfNeeded(ctx, t, discoFile, media, doEmbed, meta.ForceReIndex, pool)
 		if err != nil {
 			t.Fail(wlerrors.WithStack(err))
 
@@ -168,29 +164,6 @@ func IndexDirectory(t *task.Task) {
 		"state":                   "Done discovering files",
 		"discoveredFilesDuration": time.Since(start).String(),
 	})
-
-	// If the files are already in the media service, we need to update the clients
-	// that may be waiting for these files to be processed, but since we won't be
-	// adding those via the media service, we need to update the clients now
-	if len(alreadyFiles) > 0 {
-		updates := make([]websocket.WsResponseInfo, 0, len(alreadyFiles))
-
-		for i := range alreadyFiles {
-			mediaInfo := reshape.MediaToMediaInfo(alreadyMedia[i])
-			o := notify.FileNotificationOptions{MediaInfo: mediaInfo}
-
-			fInfo, err := reshape.WeblensFileToFileInfo(ctx, alreadyFiles[i])
-			if err != nil {
-				t.Fail(err)
-
-				return
-			}
-
-			updates = append(updates, notify.NewFileNotification(ctx, fInfo, websocket.FileUpdatedEvent, o)...)
-		}
-
-		ctx.Notify(ctx, updates...)
-	}
 
 	if err != nil {
 		t.ReqNoErr(err)
@@ -276,7 +249,7 @@ func GetScanResult(t *task.Task) task.Result {
 	return result
 }
 
-func queueFileIndexIfNeeded(ctx context_service.AppContext, t *task.Task, mf *file_model.WeblensFileImpl, media *media_model.Media, doEmbed, forceReIndex bool, alreadyFiles *[]*file_model.WeblensFileImpl, alreadyMedia *[]*media_model.Media, pool *task.Pool) error {
+func queueFileIndexIfNeeded(ctx context_service.AppContext, t *task.Task, mf *file_model.WeblensFileImpl, media *media_model.Media, doEmbed, forceReIndex bool, pool *task.Pool) error {
 	if mf.IsDir() {
 		t.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Skipping file %s, not regular file", mf.GetPortablePath()) })
 
@@ -310,17 +283,7 @@ func queueFileIndexIfNeeded(ctx context_service.AppContext, t *task.Task, mf *fi
 		mHasEmbedding = hasImageEmbedding(ctx, string(media.ContentID))
 	}
 
-	if media != nil && !forceReIndex && media.IsSufficentlyProcessed(doEmbed, mHasEmbedding) {
-		if !slices.Contains(media.FileIDs, mf.ID()) {
-			err := media.AddFileToMedia(ctx, mf.ID())
-			if err != nil {
-				return err
-			}
-
-			*alreadyFiles = append(*alreadyFiles, mf)
-			*alreadyMedia = append(*alreadyMedia, media)
-		}
-
+	if media != nil && !forceReIndex && slices.Contains(media.FileIDs, mf.ID()) && media.IsSufficentlyProcessed(doEmbed, mHasEmbedding) && media_service.IsCached(ctx, media) {
 		t.Log().Trace().Func(func(e *zerolog.Event) { e.Msgf("Skipping file %s, already imported", mf.GetPortablePath()) })
 
 		return nil

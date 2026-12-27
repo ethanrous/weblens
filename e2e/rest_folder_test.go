@@ -14,6 +14,8 @@ import (
 	media_model "github.com/ethanrous/weblens/models/media"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	file_service "github.com/ethanrous/weblens/services/file"
+	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,6 +52,10 @@ func TestScanFolder(t *testing.T) {
 	media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
 	require.NoError(t, err)
 
+	media.Location = [2]float64{52.52, 13.405}
+	media.FileIDs = append(media.FileIDs, "unloaded.jpg", "gone.jpg")
+	require.NoError(t, media_model.SaveMedia(coreSetup.ctx, media))
+
 	// The server has not loaded either of these files, but only "gone.jpg" is missing on disk
 	homePath := file_model.UsersRootPath.Child("admin", true)
 	require.NoError(t, os.WriteFile(homePath.Child("unloaded.jpg", false).ToAbsolute(), nil, 0644))
@@ -62,7 +68,6 @@ func TestScanFolder(t *testing.T) {
 			Timestamp:  time.Now(),
 			TowerID:    coreSetup.ctx.GetTowerID(),
 		}))
-		require.NoError(t, media.AddFileToMedia(coreSetup.ctx, name))
 	}
 
 	tests := []struct {
@@ -72,12 +77,15 @@ func TestScanFolder(t *testing.T) {
 		wantFileIDs []string
 	}{
 		{name: "home folder", scanID: homeID, wantFileIDs: []string{fileID, copyID, "unloaded.jpg", "gone.jpg"}},
+		{name: "file", scanID: copyID, wantFileIDs: []string{fileID, copyID, "unloaded.jpg", "gone.jpg"}},
 		{name: "forced folder", scanID: folder.GetId(), force: true, wantFileIDs: []string{fileID, copyID, "unloaded.jpg"}},
 		{name: "forced file", scanID: copyID, force: true, wantFileIDs: []string{fileID, copyID, "unloaded.jpg"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, file_service.RemoveCacheFilesWithFilter(coreSetup.ctx, []string{contentID}))
+
 			taskInfo, resp, err := client.FolderAPI.ScanFolder(t.Context(), tt.scanID).ForceReindex(tt.force).Execute()
 			require.NoError(t, err)
 			assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -89,6 +97,7 @@ func TestScanFolder(t *testing.T) {
 			media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
 			require.NoError(t, err)
 			assert.ElementsMatch(t, tt.wantFileIDs, media.FileIDs)
+			assert.True(t, media_service.IsCached(coreSetup.ctx, media), "the scan should make missing thumbnails")
 		})
 	}
 }
