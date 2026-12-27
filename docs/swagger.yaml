@@ -41,16 +41,17 @@ definitions:
           read it.
         type: string
     type: object
-  BackupDocuments:
+  BackupDocumentsParams:
     properties:
-      tokens:
-        additionalProperties:
-          $ref: '#/definitions/TokenInfo'
-        type: object
-      users:
-        additionalProperties:
-          $ref: '#/definitions/UserInfoArchive'
-        type: object
+      collection:
+        type: string
+      ids:
+        items:
+          type: string
+        type: array
+    required:
+    - collection
+    - ids
     type: object
   BackupInfo:
     properties:
@@ -703,13 +704,9 @@ definitions:
     properties:
       activated:
         type: boolean
-      createdBy:
-        type: string
       fullName:
         type: string
       homeID:
-        type: string
-      id:
         type: string
       isOnline:
         type: boolean
@@ -2576,23 +2573,21 @@ paths:
     post:
       operationId: GetBackupDocuments
       parameters:
-      - description: IDs of the documents by collection
+      - description: Collection and IDs of the documents
         in: body
         name: request
         required: true
         schema:
-          additionalProperties:
-            items:
-              type: string
-            type: array
-          type: object
+          $ref: '#/definitions/BackupDocumentsParams'
       produces:
       - application/json
       responses:
         "200":
-          description: Those documents that still exist
+          description: Those documents that still exist, by ID, as Extended JSON of
+            MongoDB
           schema:
-            $ref: '#/definitions/BackupDocuments'
+            additionalProperties: true
+            type: object
         "400":
           description: Bad Request
         "401":

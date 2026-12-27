@@ -289,7 +289,7 @@ func TestBackupUsersAndKeys(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
-	_, resp, err = admin.GetBackupDocuments(t.Context()).Request(map[string][]string{usermodel.UserCollectionKey: {user.ID.Hex()}}).Execute()
+	_, resp, err = admin.GetBackupDocuments(t.Context()).Request(openapi.BackupDocumentsParams{Collection: usermodel.UserCollectionKey, Ids: []string{user.ID.Hex()}}).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 

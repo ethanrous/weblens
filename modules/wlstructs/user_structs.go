@@ -28,11 +28,9 @@ type UserInfo struct {
 	UpdatedAt       int64  `json:"updatedAt" validate:"required" swaggertype:"integer" format:"int64"`
 } //	@name	UserInfo
 
-// UserInfoArchive extends UserInfo with the rest of the user for backup/restore operations.
+// UserInfoArchive extends UserInfo with password for backup/restore operations.
 type UserInfoArchive struct {
 	UserInfo
 
-	ID        string `json:"id"`
-	CreatedBy string `json:"createdBy"`
-	Password  string `json:"password"`
+	Password string `json:"password" omitEmpty:"true"`
 } //	@name	UserInfoArchive

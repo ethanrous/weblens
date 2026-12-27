@@ -47,9 +47,9 @@ export interface BackupChanges {
      */
     'position'?: string;
 }
-export interface BackupDocuments {
-    'tokens'?: { [key: string]: TokenInfo; };
-    'users'?: { [key: string]: UserInfoArchive; };
+export interface BackupDocumentsParams {
+    'collection': string;
+    'ids': Array<string>;
 }
 export interface BackupInfo {
     /**
@@ -394,10 +394,8 @@ export interface UserInfo {
 }
 export interface UserInfoArchive {
     'activated': boolean;
-    'createdBy'?: string;
     'fullName': string;
     'homeID': string;
-    'id'?: string;
     'isOnline'?: boolean;
     'password'?: string;
     'permissionLevel': number;
@@ -5188,11 +5186,11 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         /**
          * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
-         * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+         * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getBackupDocuments: async (request: { [key: string]: Array<string>; }, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        getBackupDocuments: async (request: BackupDocumentsParams, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'request' is not null or undefined
             assertParamExists('getBackupDocuments', 'request', request)
             const localVarPath = `/tower/backup/documents`;
@@ -5600,11 +5598,11 @@ export const TowersApiFp = function(configuration?: Configuration) {
         /**
          * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
-         * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+         * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getBackupDocuments(request: { [key: string]: Array<string>; }, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BackupDocuments>> {
+        async getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<{ [key: string]: any; }>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getBackupDocuments(request, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.getBackupDocuments']?.[localVarOperationServerIndex]?.url;
@@ -5786,11 +5784,11 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         /**
          * 
          * @summary Get documents of this server for a backup, including password hashes and API keys
-         * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+         * @param {BackupDocumentsParams} request Collection and IDs of the documents
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getBackupDocuments(request: { [key: string]: Array<string>; }, options?: RawAxiosRequestConfig): AxiosPromise<BackupDocuments> {
+        getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): AxiosPromise<{ [key: string]: any; }> {
             return localVarFp.getBackupDocuments(request, options).then((request) => request(axios, basePath));
         },
         /**
@@ -5945,11 +5943,11 @@ export class TowersApi extends BaseAPI {
     /**
      * 
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public getBackupDocuments(request: { [key: string]: Array<string>; }, options?: RawAxiosRequestConfig) {
+    public getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig) {
         return TowersApiFp(this.configuration).getBackupDocuments(request, options).then((request) => request(this.axios, this.basePath));
     }
 

@@ -6,7 +6,7 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 - Only a backup knows the address of the other side. A core asks for a backup over the websocket that the backup opened, see `LaunchBackup`.
 - On a backup, towers that came from a core have the tower ID of the core in `CreatedBy`. Users and API keys of a core are in `backup.users` and `backup.tokens` (`db.SaveBackup`), they do not work on the backup.
 - `getAPIClient` sets the token and the header `Weblens-TowerID`. Leave out the header with `noTowerIDHeader` as long as the core does not know this tower.
-- `backup.go` copies documents. A new collection is a line in `backupCollections`, a field in `wlstructs.BackupDocuments`, and its two conversions in `services/reshape`. Add it to `TestBackupKeepsEveryField` too, which fails if a field of the model does not arrive.
+- `backup.go` copies documents. A new collection is a line in `backupCollections`. Its documents go over the network as Extended JSON of MongoDB, so the `bson` tags of its model are the format.
 - The core lists the IDs of changed documents in the collections that the backup names, and refuses one that it does not know. The backup asks for the documents in chunks. An ID that comes back without a document is deleted. The backup stores the position for its next request last, so an interrupted backup is repeated.
 - A backup does not notice that the database of its core was replaced with an older copy. Remove the backup server on the core and the core on the backup server, and add the core again. The next backup then compares all documents.
 - Those documents have password hashes and API keys, so a backup needs an API key of the owner of its core. The core refuses another key when the backup registers.

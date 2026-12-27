@@ -7,6 +7,7 @@ import (
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/jobs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
@@ -52,14 +53,14 @@ func GetChanges(ctx ctxservice.RequestContext) {
 //	@Security	SessionAuth[owner]
 //	@Security	ApiKeyAuth[owner]
 //
-//	@Param		request	body		map[string][]string			true	"IDs of the documents by collection"
-//	@Success	200		{object}	wlstructs.BackupDocuments	"Those documents that still exist"
+//	@Param		request	body		wlstructs.BackupDocumentsParams	true	"Collection and IDs of the documents"
+//	@Success	200		{object}	map[string]any					"Those documents that still exist, by ID, as Extended JSON of MongoDB"
 //	@Failure	400
 //	@Failure	401
 //	@Failure	500
 //	@Router		/tower/backup/documents [post]
-func GetDocuments(ctx ctxservice.RequestContext, ids map[string][]string) {
-	documents, err := tower_service.GetBackupDocuments(ctx, ids)
+func GetDocuments(ctx ctxservice.RequestContext, params wlstructs.BackupDocumentsParams) {
+	documents, err := tower_service.GetBackupDocuments(ctx, params.Collection, params.IDs)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

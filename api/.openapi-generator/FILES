@@ -17,7 +17,7 @@ docs/APIKeyParams.md
 docs/APIKeysAPI.md
 docs/AddUserParams.md
 docs/BackupChanges.md
-docs/BackupDocuments.md
+docs/BackupDocumentsParams.md
 docs/BackupInfo.md
 docs/Bundle.md
 docs/CreateFolderBody.md
@@ -78,7 +78,7 @@ go.sum
 model_add_user_params.go
 model_api_key_params.go
 model_backup_changes.go
-model_backup_documents.go
+model_backup_documents_params.go
 model_backup_info.go
 model_bundle.go
 model_create_folder_body.go

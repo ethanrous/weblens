@@ -4263,7 +4263,7 @@ var TowersApiAxiosParamCreator = function(configuration) {
     /**
      * 
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4616,7 +4616,7 @@ var TowersApiFp = function(configuration) {
     /**
      * 
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4808,7 +4808,7 @@ var TowersApiFactory = function(configuration, basePath, axios) {
     /**
      * 
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4958,7 +4958,7 @@ var TowersApi = class extends BaseAPI {
   /**
    * 
    * @summary Get documents of this server for a backup, including password hashes and API keys
-   * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+   * @param {BackupDocumentsParams} request Collection and IDs of the documents
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */

@@ -168,7 +168,7 @@ Class | Method | HTTP request | Description
  - [APIKeyParams](docs/APIKeyParams.md)
  - [AddUserParams](docs/AddUserParams.md)
  - [BackupChanges](docs/BackupChanges.md)
- - [BackupDocuments](docs/BackupDocuments.md)
+ - [BackupDocumentsParams](docs/BackupDocumentsParams.md)
  - [BackupInfo](docs/BackupInfo.md)
  - [Bundle](docs/Bundle.md)
  - [CreateFolderBody](docs/CreateFolderBody.md)

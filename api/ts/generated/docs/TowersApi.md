@@ -268,7 +268,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **getBackupDocuments**
-> BackupDocuments getBackupDocuments(request)
+> { [key: string]: any; } getBackupDocuments(request)
 
 
 ### Example
@@ -276,13 +276,14 @@ No authorization required
 ```typescript
 import {
     TowersApi,
-    Configuration
+    Configuration,
+    BackupDocumentsParams
 } from './api';
 
 const configuration = new Configuration();
 const apiInstance = new TowersApi(configuration);
 
-let request: { [key: string]: Array<string>; }; //IDs of the documents by collection
+let request: BackupDocumentsParams; //Collection and IDs of the documents
 
 const { status, data } = await apiInstance.getBackupDocuments(
     request
@@ -293,12 +294,12 @@ const { status, data } = await apiInstance.getBackupDocuments(
 
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
-| **request** | **{ [key: string]: Array<string>; }**| IDs of the documents by collection | |
+| **request** | **BackupDocumentsParams**| Collection and IDs of the documents | |
 
 
 ### Return type
 
-**BackupDocuments**
+**{ [key: string]: any; }**
 
 ### Authorization
 
@@ -313,7 +314,7 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**200** | Those documents that still exist |  -  |
+|**200** | Those documents that still exist, by ID, as Extended JSON of MongoDB |  -  |
 |**400** | Bad Request |  -  |
 |**401** | Unauthorized |  -  |
 |**500** | Internal Server Error |  -  |

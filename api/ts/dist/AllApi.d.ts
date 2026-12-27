@@ -148,13 +148,9 @@ interface BackupChanges {
      */
     'position'?: string;
 }
-interface BackupDocuments {
-    'tokens'?: {
-        [key: string]: TokenInfo;
-    };
-    'users'?: {
-        [key: string]: UserInfoArchive;
-    };
+interface BackupDocumentsParams {
+    'collection': string;
+    'ids': Array<string>;
 }
 interface BackupInfo {
     /**
@@ -502,10 +498,8 @@ interface UserInfo {
 }
 interface UserInfoArchive {
     'activated': boolean;
-    'createdBy'?: string;
     'fullName': string;
     'homeID': string;
-    'id'?: string;
     'isOnline'?: boolean;
     'password'?: string;
     'permissionLevel': number;
@@ -2798,13 +2792,11 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     /**
      *
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getBackupDocuments: (request: {
-        [key: string]: Array<string>;
-    }, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    getBackupDocuments: (request: BackupDocumentsParams, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Get information about a file
@@ -2922,13 +2914,13 @@ declare const TowersApiFp: (configuration?: Configuration) => {
     /**
      *
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getBackupDocuments(request: {
-        [key: string]: Array<string>;
-    }, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<BackupDocuments>>;
+    getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<{
+        [key: string]: any;
+    }>>;
     /**
      *
      * @summary Get information about a file
@@ -3046,13 +3038,13 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
     /**
      *
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getBackupDocuments(request: {
-        [key: string]: Array<string>;
-    }, options?: RawAxiosRequestConfig): AxiosPromise<BackupDocuments>;
+    getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): AxiosPromise<{
+        [key: string]: any;
+    }>;
     /**
      *
      * @summary Get information about a file
@@ -3170,13 +3162,13 @@ declare class TowersApi extends BaseAPI {
     /**
      *
      * @summary Get documents of this server for a backup, including password hashes and API keys
-     * @param {{ [key: string]: Array<string>; }} request IDs of the documents by collection
+     * @param {BackupDocumentsParams} request Collection and IDs of the documents
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getBackupDocuments(request: {
-        [key: string]: Array<string>;
-    }, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<BackupDocuments, any, {}>>;
+    getBackupDocuments(request: BackupDocumentsParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<{
+        [key: string]: any;
+    }, any, {}>>;
     /**
      *
      * @summary Get information about a file
@@ -3670,4 +3662,4 @@ type WLAPI = {
 };
 declare function WeblensAPIFactory(apiEndpoint: string): WLAPI;
 
-export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocuments, type BackupInfo, type Bundle, type CreateFolderBody, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, type UserInfoArchive, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };
+export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type BackupInfo, type Bundle, type CreateFolderBody, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, type UserInfoArchive, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };

@@ -2,9 +2,11 @@ package tower
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 
+	api "github.com/ethanrous/weblens/api"
 	auth_model "github.com/ethanrous/weblens/models/auth"
 	"github.com/ethanrous/weblens/models/db"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -14,62 +16,54 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
-	"github.com/ethanrous/weblens/services/reshape"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 // backupChunkSize is the number of documents in one request.
 const backupChunkSize = 1000
 
-// backupCollections lists what a backup contains. Each entry connects a collection with its field in docs.
-func backupCollections(docs *wlstructs.BackupDocuments) []backupCollection {
-	return []backupCollection{
-		newBackupCollection(user_model.UserCollectionKey, &docs.Users, reshape.UserToUserInfoArchive, reshape.UserInfoArchiveToUser),
-		newBackupCollection(auth_model.TokenCollectionKey, &docs.Tokens, reshape.TokenToTokenInfo, reshape.TokenInfoToToken),
-	}
+// backupCollections lists what a backup contains.
+var backupCollections = []backupCollection{
+	newBackupCollection[user_model.User](user_model.UserCollectionKey),
+	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
 }
 
 type backupCollection struct {
 	name string
 
-	// load fills the field with documents of this server
-	load func(ctx context.Context, ids []string) error
+	// load returns the documents of this server that have the given IDs, by ID, as Extended JSON of MongoDB
+	load func(ctx context.Context, ids []string) (json.RawMessage, error)
 
-	// save stores the documents of the field for a core, and deletes those IDs that are not in it
-	save func(ctx context.Context, towerID string, ids []string) error
+	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has
+	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
 }
 
-func newBackupCollection[M, D any](name string, docs *map[string]D, toInfo func(context.Context, *M) D, toModel func(context.Context, D) (*M, error)) backupCollection {
+func newBackupCollection[T any](name string) backupCollection {
 	return backupCollection{
 		name: name,
-		load: func(ctx context.Context, ids []string) error {
-			rows, err := db.GetByIDs[M](ctx, name, ids)
+		load: func(ctx context.Context, ids []string) (json.RawMessage, error) {
+			documents, err := db.GetByIDs[T](ctx, name, ids)
 			if err != nil {
-				return err
+				return nil, err
 			}
 
-			*docs = make(map[string]D, len(rows))
-			for id, row := range rows {
-				(*docs)[id] = toInfo(ctx, row)
-			}
-
-			return nil
+			return bson.MarshalExtJSON(documents, false, false)
 		},
-		save: func(ctx context.Context, towerID string, ids []string) (err error) {
-			rows := make(map[string]*M, len(*docs))
-			for id, info := range *docs {
-				rows[id], err = toModel(ctx, info)
-				if err != nil {
-					return err
-				}
+		save: func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error {
+			rows := map[string]*T{}
+
+			err := bson.UnmarshalExtJSON(documents, false, &rows)
+			if err != nil {
+				return wlerrors.WithStack(err)
 			}
 
-			return db.SaveBackup(ctx, name, towerID, ids, rows)
+			return db.SaveBackup(ctx, name, coreID, ids, rows)
 		},
 	}
 }
 
 func backupCollectionNames() []string {
-	return wlslices.Map(backupCollections(&wlstructs.BackupDocuments{}), func(c backupCollection) string { return c.name })
+	return wlslices.Map(backupCollections, func(c backupCollection) string { return c.name })
 }
 
 func registerBackupIndexes(ctx context.Context, _ config.Provider) error {
@@ -95,16 +89,15 @@ func GetBackupChanges(ctx context.Context, position string, collections []string
 	return changes, err
 }
 
-// GetBackupDocuments returns the documents of this server that have the given IDs, which are listed by collection.
-func GetBackupDocuments(ctx context.Context, ids map[string][]string) (docs wlstructs.BackupDocuments, err error) {
-	for _, c := range backupCollections(&docs) {
-		err = c.load(ctx, ids[c.name])
-		if err != nil {
-			return docs, err
+// GetBackupDocuments returns the documents of this server that have the given IDs, by ID.
+func GetBackupDocuments(ctx context.Context, collection string, ids []string) (json.RawMessage, error) {
+	for _, c := range backupCollections {
+		if c.name == collection {
+			return c.load(ctx, ids)
 		}
 	}
 
-	return docs, nil
+	return nil, wlerrors.Statusf(http.StatusBadRequest, "the core cannot back up %s", collection)
 }
 
 // BackUpDocuments copies the documents of a core that changed since the last backup to this server.
@@ -126,9 +119,7 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 		return err
 	}
 
-	var docs wlstructs.BackupDocuments
-
-	for _, c := range backupCollections(&docs) {
+	for _, c := range backupCollections {
 		ids := changes.IDs[c.name]
 
 		// A row that the core no longer has comes back without a document, so it is deleted
@@ -142,14 +133,14 @@ func BackUpDocuments(ctx context.Context, coreID string) error {
 		}
 
 		for chunk := range slices.Chunk(ids, backupChunkSize) {
-			_, resp, err = client.TowersAPI.GetBackupDocuments(ctx).Request(map[string][]string{c.name: chunk}).Execute()
+			_, resp, err := client.TowersAPI.GetBackupDocuments(ctx).Request(api.BackupDocumentsParams{Collection: c.name, Ids: chunk}).Execute()
 
-			docs, err = readResponse[wlstructs.BackupDocuments](ctx, resp, err)
+			documents, err := readResponse[json.RawMessage](ctx, resp, err)
 			if err != nil {
 				return err
 			}
 
-			err = c.save(ctx, coreID, chunk)
+			err = c.save(ctx, coreID, chunk, documents)
 			if err != nil {
 				return err
 			}

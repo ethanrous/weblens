@@ -24,8 +24,8 @@ type BackupChanges struct {
 	IsFull bool `json:"isFull"`
 } //	@name	BackupChanges
 
-// BackupDocuments has documents of a core by their ID, in one field for each collection.
-type BackupDocuments struct {
-	Users  map[string]UserInfoArchive `json:"users"`
-	Tokens map[string]TokenInfo       `json:"tokens"`
-} //	@name	BackupDocuments
+// BackupDocumentsParams names the documents of a collection that a backup server needs.
+type BackupDocumentsParams struct {
+	Collection string   `json:"collection" validate:"required"`
+	IDs        []string `json:"ids" validate:"required"`
+} //	@name	BackupDocumentsParams

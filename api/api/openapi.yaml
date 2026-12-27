@@ -1957,20 +1957,18 @@ paths:
         content:
           '*/*':
             schema:
-              additionalProperties:
-                items:
-                  type: string
-                type: array
-              type: object
-        description: IDs of the documents by collection
+              $ref: "#/components/schemas/BackupDocumentsParams"
+        description: Collection and IDs of the documents
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BackupDocuments"
-          description: Those documents that still exist
+                additionalProperties: true
+                type: object
+          description: "Those documents that still exist, by ID, as Extended JSON\
+            \ of MongoDB"
         "400":
           content: {}
           description: Bad Request
@@ -2861,41 +2859,22 @@ components:
             can read it.
           type: string
       type: object
-    BackupDocuments:
+    BackupDocumentsParams:
       example:
-        tokens:
-          key:
-            lastUsed: 6
-            owner: owner
-            createdBy: createdBy
-            nickname: nickname
-            remoteUsing: remoteUsing
-            createdTime: 0
-            id: id
-            token: token
-        users:
-          key:
-            password: password
-            permissionLevel: 6
-            createdBy: createdBy
-            fullName: fullName
-            isOnline: true
-            id: id
-            trashID: trashID
-            homeID: homeID
-            activated: true
-            token: token
-            updatedAt: 1
-            username: username
+        ids:
+        - ids
+        - ids
+        collection: collection
       properties:
-        tokens:
-          additionalProperties:
-            $ref: "#/components/schemas/TokenInfo"
-          type: object
-        users:
-          additionalProperties:
-            $ref: "#/components/schemas/UserInfoArchive"
-          type: object
+        collection:
+          type: string
+        ids:
+          items:
+            type: string
+          type: array
+      required:
+      - collection
+      - ids
       type: object
     BackupInfo:
       example:
@@ -2972,10 +2951,8 @@ components:
         users:
         - password: password
           permissionLevel: 6
-          createdBy: createdBy
           fullName: fullName
           isOnline: true
-          id: id
           trashID: trashID
           homeID: homeID
           activated: true
@@ -2984,10 +2961,8 @@ components:
           username: username
         - password: password
           permissionLevel: 6
-          createdBy: createdBy
           fullName: fullName
           isOnline: true
-          id: id
           trashID: trashID
           homeID: homeID
           activated: true
@@ -4244,10 +4219,8 @@ components:
       example:
         password: password
         permissionLevel: 6
-        createdBy: createdBy
         fullName: fullName
         isOnline: true
-        id: id
         trashID: trashID
         homeID: homeID
         activated: true
@@ -4257,13 +4230,9 @@ components:
       properties:
         activated:
           type: boolean
-        createdBy:
-          type: string
         fullName:
           type: string
         homeID:
-          type: string
-        id:
           type: string
         isOnline:
           type: boolean

@@ -336,7 +336,7 @@ No authorization required
 
 ## GetBackupDocuments
 
-> BackupDocuments GetBackupDocuments(ctx).Request(request).Execute()
+> map[string]interface{} GetBackupDocuments(ctx).Request(request).Execute()
 
 Get documents of this server for a backup, including password hashes and API keys
 
@@ -353,7 +353,7 @@ import (
 )
 
 func main() {
-	request := map[string][]string{"key": []string{"Inner_example"}} // map[string][]string | IDs of the documents by collection
+	request := *openapiclient.NewBackupDocumentsParams("Collection_example", []string{"Ids_example"}) // BackupDocumentsParams | Collection and IDs of the documents
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
@@ -362,7 +362,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetBackupDocuments``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
 	}
-	// response from `GetBackupDocuments`: BackupDocuments
+	// response from `GetBackupDocuments`: map[string]interface{}
 	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetBackupDocuments`: %v\n", resp)
 }
 ```
@@ -378,11 +378,11 @@ Other parameters are passed through a pointer to a apiGetBackupDocumentsRequest 
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **request** | **map[string][]string** | IDs of the documents by collection | 
+ **request** | [**BackupDocumentsParams**](BackupDocumentsParams.md) | Collection and IDs of the documents | 
 
 ### Return type
 
-[**BackupDocuments**](BackupDocuments.md)
+**map[string]interface{}**
 
 ### Authorization
 

@@ -526,16 +526,16 @@ func (a *TowersAPIService) GetBackupChangesExecute(r ApiGetBackupChangesRequest)
 type ApiGetBackupDocumentsRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService
-	request *map[string][]string
+	request *BackupDocumentsParams
 }
 
-// IDs of the documents by collection
-func (r ApiGetBackupDocumentsRequest) Request(request map[string][]string) ApiGetBackupDocumentsRequest {
+// Collection and IDs of the documents
+func (r ApiGetBackupDocumentsRequest) Request(request BackupDocumentsParams) ApiGetBackupDocumentsRequest {
 	r.request = &request
 	return r
 }
 
-func (r ApiGetBackupDocumentsRequest) Execute() (*BackupDocuments, *http.Response, error) {
+func (r ApiGetBackupDocumentsRequest) Execute() (map[string]interface{}, *http.Response, error) {
 	return r.ApiService.GetBackupDocumentsExecute(r)
 }
 
@@ -553,13 +553,13 @@ func (a *TowersAPIService) GetBackupDocuments(ctx context.Context) ApiGetBackupD
 }
 
 // Execute executes the request
-//  @return BackupDocuments
-func (a *TowersAPIService) GetBackupDocumentsExecute(r ApiGetBackupDocumentsRequest) (*BackupDocuments, *http.Response, error) {
+//  @return map[string]interface{}
+func (a *TowersAPIService) GetBackupDocumentsExecute(r ApiGetBackupDocumentsRequest) (map[string]interface{}, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodPost
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  *BackupDocuments
+		localVarReturnValue  map[string]interface{}
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.GetBackupDocuments")

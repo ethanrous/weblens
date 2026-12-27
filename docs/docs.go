@@ -2699,26 +2699,21 @@ const docTemplate = `{
                 "operationId": "GetBackupDocuments",
                 "parameters": [
                     {
-                        "description": "IDs of the documents by collection",
+                        "description": "Collection and IDs of the documents",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string"
-                                }
-                            }
+                            "$ref": "#/definitions/BackupDocumentsParams"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Those documents that still exist",
+                        "description": "Those documents that still exist, by ID, as Extended JSON of MongoDB",
                         "schema": {
-                            "$ref": "#/definitions/BackupDocuments"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "400": {
@@ -3922,19 +3917,20 @@ const docTemplate = `{
                 }
             }
         },
-        "BackupDocuments": {
+        "BackupDocumentsParams": {
             "type": "object",
+            "required": [
+                "collection",
+                "ids"
+            ],
             "properties": {
-                "tokens": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/TokenInfo"
-                    }
+                "collection": {
+                    "type": "string"
                 },
-                "users": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "$ref": "#/definitions/UserInfoArchive"
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 }
             }
@@ -4889,16 +4885,10 @@ const docTemplate = `{
                 "activated": {
                     "type": "boolean"
                 },
-                "createdBy": {
-                    "type": "string"
-                },
                 "fullName": {
                     "type": "string"
                 },
                 "homeID": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 },
                 "isOnline": {
