@@ -377,8 +377,30 @@ func TestFileService_DeleteFiles_Integration(t *testing.T) {
 		fileID := file.ID()
 		filePath := file.GetPortablePath()
 
-		err = fs.DeleteFiles(ctx, file)
+		caches, err := fs.GetFileByFilepath(ctx, file_model.CacheRootPath)
 		require.NoError(t, err)
+
+		_, err = fs.CreateFolder(ctx, caches, file_model.ZipsDirPath.Filename())
+		require.NoError(t, err)
+
+		zip, err := fs.NewZip(ctx, "takeout.zip")
+		require.NoError(t, err)
+
+		for _, path := range []wlfs.Filepath{userHome.GetPortablePath(), file_model.UsersRootPath, file_model.CacheRootPath, file_model.ZipsDirPath, file_model.RestoreDirPath} {
+			folder, err := fs.GetFileByFilepath(ctx, path)
+			require.NoError(t, err)
+			require.ErrorContains(t, fs.DeleteFiles(ctx, folder), "cannot move, rename or delete", path)
+		}
+
+		err = fs.DeleteFiles(ctx, zip, file)
+		require.NoError(t, err)
+
+		// The content is kept, also if the first file is not one of a user
+		assertFileExistsOnDisk(t, file_model.RestoreDirPath.Child(file.GetContentID(), false))
+
+		action, err := history.GetLastActionByFileIDBefore(ctx, fileID, time.Now())
+		require.NoError(t, err)
+		assert.Equal(t, history.FileDelete, action.ActionType)
 
 		// Verify: file removed from service
 		assertFileNotInService(t, ctx, fs, fileID)

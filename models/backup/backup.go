@@ -95,32 +95,19 @@ func Clear(ctx context.Context, collection string) error {
 
 // GetIDs returns the IDs of the documents of a core. If towerID is empty, they are those of this server. An ObjectID becomes its hex form.
 func GetIDs(ctx context.Context, collection, towerID string) ([]string, error) {
-	filter, idField := bson.M{}, "$_id"
-	if towerID != "" {
-		collection, filter, idField = CollectionKey(collection), bson.M{"towerID": towerID}, "$id"
-	}
-
-	rows, err := find[struct{}](ctx, collection, filter, idField, "")
+	rows, err := find[struct{}](ctx, collection, towerID, nil)
 
 	return wlslices.Map(rows, func(r Row[*struct{}]) string { return r.ID }), err
 }
 
 // GetByIDs returns the documents of a core that have one of the given IDs, by ID. If towerID is empty, they are those of this server.
 func GetByIDs[T any](ctx context.Context, collection, towerID string, ids []string) (map[string]*T, error) {
-	filter, idField, field := bson.M{"towerID": towerID, "id": bson.M{"$in": ids}}, "$id", "$row"
-
-	if towerID == "" {
-		keys := make(bson.A, 0, len(ids))
-		for _, id := range ids {
-			keys = append(keys, id, parseID(id))
-		}
-
-		filter, idField, field = bson.M{"_id": bson.M{"$in": keys}}, "$_id", "$$ROOT"
-	} else {
-		collection = CollectionKey(collection)
+	keys := make(bson.A, 0, len(ids))
+	for _, id := range ids {
+		keys = append(keys, id, parseID(id))
 	}
 
-	rows, err := find[T](ctx, collection, filter, idField, field)
+	rows, err := find[T](ctx, collection, towerID, keys)
 
 	documents := make(map[string]*T, len(rows))
 	for _, r := range rows {
@@ -130,16 +117,21 @@ func GetByIDs[T any](ctx context.Context, collection, towerID string, ids []stri
 	return documents, err
 }
 
-// find returns the documents that match the filter as rows, with their ID from idField and their content from field, if it is not empty.
-func find[T any](ctx context.Context, collection string, filter bson.M, idField, field string) (rows []Row[*T], err error) {
+// find returns the documents that have one of the keys as rows. If keys is nil, it returns all of them, but only their IDs.
+func find[T any](ctx context.Context, collection, towerID string, keys bson.A) (rows []Row[*T], err error) {
+	filter, idField, document := bson.M{}, "_id", "$$ROOT"
+	if towerID != "" {
+		collection, filter, idField, document = CollectionKey(collection), bson.M{"towerID": towerID}, "id", "$row"
+	}
+
+	projection := bson.M{"_id": 0, "id": bson.M{"$toString": "$" + idField}}
+	if keys != nil {
+		filter[idField], projection["row"] = bson.M{"$in": keys}, document
+	}
+
 	col, err := db.GetCollection[Row[*T]](ctx, collection)
 	if err != nil {
 		return nil, err
-	}
-
-	projection := bson.M{"_id": 0, "id": bson.M{"$toString": idField}}
-	if field != "" {
-		projection["row"] = field
 	}
 
 	cursor, err := col.Find(ctx, filter, options.Find().SetProjection(projection))

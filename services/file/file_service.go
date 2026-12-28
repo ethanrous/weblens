@@ -253,7 +253,7 @@ func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.Weble
 	}
 
 	source := file_model.RestoreDirPath.Child(contentID, false)
-	if contentID == "" || !exists(source) {
+	if contentID == "" || !isTaken(source) {
 		// This can load other folders, so it comes before the lock
 		file, err := fs.GetFileByContentID(ctx, contentID)
 		if err != nil {
@@ -309,8 +309,9 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		return nil
 	}
 
-	// Only the files of users have a history, an owner and events
-	if files[0].GetPortablePath().RootName() != file_model.UsersTreeKey {
+	// Only the files of users have a history, an owner and events. With one of them, all files take the way that keeps the content.
+	isUserFile := func(f *file_model.WeblensFileImpl) bool { return f.GetPortablePath().RootName() == file_model.UsersTreeKey }
+	if !slices.ContainsFunc(files, isUserFile) {
 		for _, file := range files {
 			err = errors.Join(err, fs.discardFile(ctx, file))
 		}

@@ -21,11 +21,11 @@ func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_
 	return user_model.GetUserByUsername(ctx, username)
 }
 
-// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user.
+// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the server needs.
 func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
 	for _, f := range files {
 		path := f.GetPortablePath()
-		if path.Dir() == file_model.UsersRootPath || path.Filename() == file_model.UserTrashDirName {
+		if path.Dir() == file_model.UsersRootPath || path.IsDir() && path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
 			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
 		}
 	}

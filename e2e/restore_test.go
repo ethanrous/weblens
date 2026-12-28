@@ -186,10 +186,10 @@ func TestRestoreCore(t *testing.T) {
 	lost := create(home, "lost", "lost content")
 	damaged := create(home, "damaged", "damaged content")
 
-	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this server backed up
 	// A file on the disk has replaced a folder
 	require.NoError(t, os.WriteFile(home.GetPortablePath().Child("replaced", false).ToAbsolute(), []byte("photo"), 0o600))
 
+	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this server backed up
 	for name, action := range map[string]history.FileAction{
 		"unfinished":     {TowerID: coreSetup.ctx.LocalTowerID, Size: 1},
 		"../../outside":  {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
