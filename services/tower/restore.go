@@ -72,7 +72,7 @@ func SendBackup(ctx context_service.AppContext, core, target tower_model.Instanc
 	defer body.Close() //nolint:errcheck
 
 	go func() {
-		_ = dest.CloseWithError(writeDocuments(ctx, core.TowerID, dest))
+		_ = dest.CloseWithError(readDocuments(ctx, core.TowerID, dest))
 	}()
 
 	err = stream(ctx, target, streamTransport{body: body, size: -1}, func(client *api.APIClient) (resp *http.Response, err error) {
@@ -101,8 +101,8 @@ func SendContent(ctx context.Context, core, target tower_model.Instance, content
 	})
 }
 
-// writeDocuments writes all documents in the backup of a core.
-func writeDocuments(ctx context.Context, coreID string, dest io.Writer) error {
+// readDocuments reads all documents in the backup of a core, and writes them to dest.
+func readDocuments(ctx context.Context, coreID string, dest io.Writer) error {
 	encoder := json.NewEncoder(dest)
 
 	for _, c := range backupCollections {
@@ -126,9 +126,9 @@ func writeDocuments(ctx context.Context, coreID string, dest io.Writer) error {
 	return nil
 }
 
-// ReadDocuments replaces the documents of this server with those from writeDocuments, and can be repeated.
+// WriteDocuments replaces the documents of this server with those from readDocuments, and can be repeated.
 // It returns the lost server itself without saving it, because that turns this server into the lost one.
-func ReadDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
+func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
 	// The users leave last and come first, because a restart without users makes this server blank
 	for _, c := range slices.Backward(backupCollections) {
 		if c.name != tower_model.TowerCollectionKey {

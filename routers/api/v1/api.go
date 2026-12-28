@@ -39,15 +39,13 @@ func Routes(cnf config.Provider) *router.Router {
 	r.Group("/tower/restore", func() {
 		r.Post("", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), backup_api.StartRestore)
 
-		r.Group("", func() {
-			r.Get("/content", backup_api.GetRestoreContents)
-			r.Put("/content/{contentID}", backup_api.SaveRestoreContent)
+		r.Get("/content", router.RequireRestoreCode, backup_api.GetRestoreContents)
+		r.Put("/content/{contentID}", router.RequireRestoreCode, backup_api.SaveRestoreContent)
 
-			// One request after the other, because they write the same documents and files
-			r.Put("/documents", middleware.ThrottleBacklog(1, 10, time.Hour), func(ctx context_service.RequestContext) {
-				backup_api.SaveRestoreDocuments(ctx, cnf)
-			})
-		}, router.RequireRestoreCode)
+		// One request after the other, because they write the same data. The check of the code comes after the wait, because the first one can end the restore.
+		r.Put("/documents", middleware.ThrottleBacklog(1, 10, time.Hour), router.RequireRestoreCode, func(ctx context_service.RequestContext) {
+			backup_api.SaveRestoreDocuments(ctx, cnf)
+		})
 	})
 
 	r.Use(router.LimitBody)

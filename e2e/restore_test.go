@@ -261,7 +261,7 @@ func TestRestoreCore(t *testing.T) {
 		assert.Equal(t, coreSetup.ctx.LocalTowerID, msg.Content["coreID"])
 
 		if event == websocket_mod.RestoreCompleteEvent {
-			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", "USERS:alice/replaced/", "USERS:alice/replaced/child", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
+			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", "USERS:alice/replaced/child", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
 		}
 	}
 

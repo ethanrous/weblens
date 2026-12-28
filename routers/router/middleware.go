@@ -100,8 +100,8 @@ func RequireFilePermissions(permissions ...share_model.Permission) func(next Han
 			}
 
 			var (
-				file       *file_model.WeblensFileImpl
-				accessErr  error
+				file      *file_model.WeblensFileImpl
+				accessErr error
 			)
 
 			if hasTimestamp {

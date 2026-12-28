@@ -310,7 +310,9 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	}
 
 	// Only the files of users have a history, an owner and events. With one of them, all files take the way that keeps the content.
-	isUserFile := func(f *file_model.WeblensFileImpl) bool { return f.GetPortablePath().RootName() == file_model.UsersTreeKey }
+	isUserFile := func(f *file_model.WeblensFileImpl) bool {
+		return f.GetPortablePath().RootName() == file_model.UsersTreeKey
+	}
 	if !slices.ContainsFunc(files, isUserFile) {
 		for _, file := range files {
 			err = errors.Join(err, fs.discardFile(ctx, file))

@@ -15,7 +15,6 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
@@ -183,9 +182,39 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 //	@Failure		500
 //	@Router			/tower/restore/documents [put]
 func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
-	missing, err := becomeCore(ctx, cnf)
+	lost, err := tower_service.WriteDocuments(ctx, ctx.Req.Body)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	var users *file_model.WeblensFileImpl
+
+	missing, err := placeFiles(ctx)
+	if err == nil {
+		// This gives the server its role, its ID and its keys, so everything that a new request repeats comes before
+		err = tower_model.ReplaceLocal(ctx, lost)
+	}
+
+	if err == nil {
+		ctx.AppContext = ctx.WithTowerID(lost.TowerID)
+		err = startup.RunStartups(ctx, cnf)
+	}
+
+	if err == nil {
+		ctx.ClientService.ReconnectCores()
+
+		users, err = ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
+	}
+
+	if err == nil {
+		// Thumbnails and search data are not in a backup
+		_, err = ctx.DispatchJob(job.ScanDirectoryTask, job.IndexMeta{File: users}, nil)
+	}
+
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first"))
 
 		return
 	}
@@ -193,115 +222,62 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	ctx.JSON(http.StatusOK, missing)
 }
 
-// becomeCore reads the documents of the lost server, places its files, and starts the services as this server. It returns the paths of the files that it cannot create.
-func becomeCore(ctx ctxservice.RequestContext, cnf config.Provider) (missing []string, err error) {
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return nil, err
-	} else if local.Role != tower_model.RoleRestore {
-		return nil, wlerrors.WithStack(tower_model.ErrTowerAlreadyInitialized)
-	}
-
-	lost, err := tower_service.ReadDocuments(ctx, ctx.Req.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	defer func() {
-		err = wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first")
-	}()
-
-	missing, err = placeFiles(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	// This gives the server its role, its ID and its keys, so everything that a new request repeats comes before
-	err = tower_model.ReplaceLocal(ctx, lost)
-	if err != nil {
-		return nil, err
-	}
-
-	ctx.AppContext = ctx.WithTowerID(lost.TowerID)
-
-	err = startup.RunStartups(ctx, cnf)
-	if err != nil {
-		return nil, err
-	}
-
-	ctx.ClientService.ReconnectCores()
-
-	users, err := ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
-	if err != nil {
-		return nil, err
-	}
-
-	// Thumbnails and search data are not in a backup
-	_, err = ctx.DispatchJob(job.ScanDirectoryTask, job.IndexMeta{File: users}, nil)
-
-	return missing, err
-}
-
-// placeFiles creates the files and folders that the file history has. It returns the paths of those that it cannot create.
+// placeFiles creates the files and folders that the file history has, and can be repeated. It returns the paths of those that it cannot create.
 func placeFiles(ctx ctxservice.RequestContext) (missing []string, err error) {
-	root, err := ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
-	if err != nil {
-		return nil, err
-	}
-
 	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
 	if err != nil {
 		return nil, err
 	}
 
-	path := func(lt history.FileLifetime) wlfs.Filepath { return lt.Actions[len(lt.Actions)-1].GetDestinationPath() }
+	files := wlslices.Map(lifetimes, func(lt history.FileLifetime) history.FileAction {
+		file := lt.Actions[len(lt.Actions)-1]
+		for _, a := range slices.Backward(lt.Actions) {
+			file.ContentID = cmp.Or(file.ContentID, a.ContentID)
+		}
+
+		return file
+	})
 
 	// Folders come before what is in them
-	slices.SortFunc(lifetimes, func(a, b history.FileLifetime) int { return cmp.Compare(path(a).String(), path(b).String()) })
+	slices.SortFunc(files, func(a, b history.FileAction) int {
+		return cmp.Compare(a.GetDestinationPath().String(), b.GetDestinationPath().String())
+	})
 
-	folders := map[wlfs.Filepath]*file_model.WeblensFileImpl{file_model.UsersRootPath: root}
 	missing = []string{}
 
-	for _, lt := range lifetimes {
-		file, err := placeFile(ctx, folders[path(lt).Dir()], path(lt), lt.Actions)
-		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrUnusableFilename) {
-			ctx.Log().Warn().Err(err).Msgf("Cannot restore [%s]", path(lt))
-
-			missing = append(missing, path(lt).String())
-		} else if err != nil {
+	for _, file := range files {
+		err = placeFile(ctx, file)
+		if wlerrors.Ignore(err, file_model.ErrFileNotFound, file_model.ErrUnusableFilename, file_model.ErrDirectoryRequired) != nil {
 			return nil, err
-		} else if path(lt).IsDir() {
-			folders[path(lt)] = file
+		} else if err != nil {
+			ctx.Log().Warn().Err(err).Msgf("Cannot restore [%s]", file.GetDestinationPath())
+
+			missing = append(missing, file.GetDestinationPath().String())
 		}
 	}
 
 	return missing, nil
 }
 
-// placeFile creates a file or folder of the file history, or returns the one that an earlier request has created.
-func placeFile(ctx ctxservice.RequestContext, parent *file_model.WeblensFileImpl, path wlfs.Filepath, actions []history.FileAction) (file *file_model.WeblensFileImpl, err error) {
-	placeCtx, contentID := journal.WithRestoredFile(ctx, actions[0].FileID), ""
-	for _, a := range actions {
-		contentID = cmp.Or(a.ContentID, contentID)
+func placeFile(ctx ctxservice.RequestContext, file history.FileAction) error {
+	path := file.GetDestinationPath()
+
+	parent, err := ctx.FileService.GetFileByFilepath(ctx, path.Dir())
+	if err != nil {
+		return err
 	}
+
+	placeCtx := journal.WithRestoredFile(ctx, file.FileID)
 
 	switch {
-	case parent == nil:
-		return nil, wlerrors.Wrapf(file_model.ErrFileNotFound, "folder [%s]", path.Dir())
 	case path.IsDir():
-		file, err = ctx.FileService.CreateFolder(placeCtx, parent, path.Filename())
-	case file_model.IsEmptyContentID(contentID) && actions[len(actions)-1].Size == 0:
-		file, err = ctx.FileService.CreateFile(placeCtx, parent, path.Filename(), []byte{})
+		_, err = ctx.FileService.CreateFolder(placeCtx, parent, path.Filename())
+	case file.Size == 0 && file_model.IsEmptyContentID(file.ContentID):
+		_, err = ctx.FileService.CreateFile(placeCtx, parent, path.Filename(), []byte{})
 	default:
-		file, err = ctx.FileService.LinkContent(placeCtx, parent, path.Filename(), contentID)
+		_, err = ctx.FileService.LinkContent(placeCtx, parent, path.Filename(), file.ContentID)
 	}
 
-	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-		file, err = ctx.FileService.GetFileByFilepath(ctx, path)
-		if err == nil && file.IsDir() != path.IsDir() {
-			err = wlerrors.Wrap(file_model.ErrUnusableFilename, "a file and a folder have the same name")
-		}
-	}
-
-	return file, err
+	// An earlier request can have created it
+	return wlerrors.Ignore(err, file_model.ErrFileAlreadyExists, file_model.ErrDirectoryAlreadyExists)
 }
