@@ -2740,12 +2740,11 @@ paths:
       - application/json
       responses:
         "200":
-          description: Sizes of the contents by content ID
+          description: Content IDs
           schema:
-            additionalProperties:
-              format: int64
-              type: integer
-            type: object
+            items:
+              type: string
+            type: array
         "401":
           description: Unauthorized
         "500":

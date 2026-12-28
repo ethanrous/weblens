@@ -26,7 +26,7 @@ func CopyFileFromCore(tsk *task.Task) {
 	if meta.RestoreTo.Address != "" {
 		err = tower_service.SendContent(ctx, meta.Core, meta.RestoreTo, meta.Content.ID)
 	} else {
-		err = ctx.FileService.StoreContent(tower_service.ContentFolder(meta.Core.TowerID), meta.Content.ID, func(dest io.Writer) error {
+		err = tower_service.SaveContent(ctx, meta.Core.TowerID, meta.Content.ID, func(dest io.Writer) error {
 			return tower_service.DownloadContentFromCore(ctx, meta.Core, meta.Content.ID, dest)
 		})
 	}

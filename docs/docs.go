@@ -2999,12 +2999,11 @@ const docTemplate = `{
                 "operationId": "GetRestoreContents",
                 "responses": {
                     "200": {
-                        "description": "Sizes of the contents by content ID",
+                        "description": "Content IDs",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "integer",
-                                "format": "int64"
+                            "type": "array",
+                            "items": {
+                                "type": "string"
                             }
                         }
                     },

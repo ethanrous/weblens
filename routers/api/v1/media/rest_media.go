@@ -789,10 +789,6 @@ func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, for
 			return
 		}
 
-		if _, err := auth.RequireFileAccessOne(ctx, f.ID(), share.SharePermissionViewMedia); err != nil {
-			return
-		}
-
 		multiPageBytes, err := f.ReadAll()
 		if err != nil {
 			ctx.Error(http.StatusInternalServerError, err)

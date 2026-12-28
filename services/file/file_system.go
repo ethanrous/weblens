@@ -95,9 +95,9 @@ func link(source, dest wlfs.Filepath) error {
 	return wlerrors.Wrapf(err, "link %s to %s", source, dest)
 }
 
-// isNameRefused reports whether the disk refused the name of a file, and not the file itself.
-func isNameRefused(err error) bool {
-	return slices.ContainsFunc([]error{syscall.ENOTDIR, syscall.ENAMETOOLONG, syscall.EINVAL, syscall.EILSEQ}, func(target error) bool {
+// isRefused reports whether the disk refuses a single name: it is not valid there, or its file has too many names already.
+func isRefused(err error) bool {
+	return slices.ContainsFunc([]error{syscall.ENOTDIR, syscall.ENAMETOOLONG, syscall.EINVAL, syscall.EILSEQ, syscall.EMLINK}, func(target error) bool {
 		return wlerrors.Is(err, target)
 	})
 }

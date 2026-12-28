@@ -2174,11 +2174,10 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties:
-                  format: int64
-                  type: integer
-                type: object
-          description: Sizes of the contents by content ID
+                items:
+                  type: string
+                type: array
+          description: Content IDs
         "401":
           content: {}
           description: Unauthorized

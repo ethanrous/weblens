@@ -481,7 +481,7 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **getRestoreContents**
-> { [key: string]: number; } getRestoreContents()
+> Array<string> getRestoreContents()
 
 
 ### Example
@@ -504,7 +504,7 @@ This endpoint does not have any parameters.
 
 ### Return type
 
-**{ [key: string]: number; }**
+**Array<string>**
 
 ### Authorization
 
@@ -519,7 +519,7 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**200** | Sizes of the contents by content ID |  -  |
+|**200** | Content IDs |  -  |
 |**401** | Unauthorized |  -  |
 |**500** | Internal Server Error |  -  |
 

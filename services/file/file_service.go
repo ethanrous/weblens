@@ -16,15 +16,16 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	media_model "github.com/ethanrous/weblens/models/media"
 	takeout_model "github.com/ethanrous/weblens/models/takeout"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/cryptography"
+	"github.com/ethanrous/weblens/modules/set"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/ethanrous/weblens/services/notify"
@@ -162,27 +163,47 @@ func (fs *ServiceImpl) GetFileByFilepath(ctx context.Context, filepath file_syst
 	return childFile, nil
 }
 
-// GetFileByContentID retrieves a file by its content identifier.
+// GetFileByContentID retrieves a file by its content identifier: the one in the restore tree, or a live file that has this content.
 func (fs *ServiceImpl) GetFileByContentID(ctx context.Context, contentID string) (*file_model.WeblensFileImpl, error) {
-	media, err := media_model.GetMediaByContentID(ctx, contentID)
+	if contentID == "" {
+		return nil, wlerrors.WrapStatus(http.StatusNotFound, file_model.ErrFileNotFound)
+	}
+
+	actions, err := history.GetActionsByContentID(ctx, contentID)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, fID := range media.FileIDs {
-		f, err := fs.GetFileByID(ctx, fID)
-		if err != nil {
-			continue
+	fileIDs := set.New(wlslices.Map(actions, func(a history.FileAction) string { return a.FileID })...)
+
+	// If one of several files was changed on the disk, another one still has the content
+	hasContent := func(path file_system.Filepath) bool {
+		if !isTaken(path) || fileIDs.Len() == 1 {
+			return isTaken(path)
 		}
 
-		if f.GetContentID() == media.ContentID {
-			return f, nil
-		}
+		actualID, hashErr := file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: path}))
+		err = cmp.Or(err, hashErr)
 
-		return nil, wlerrors.Errorf("file [%s] does not match media content ID [%s]", f.GetPortablePath(), media.ContentID)
+		return actualID == contentID
 	}
 
-	return nil, wlerrors.Errorf("Failed getting file from media: %w", file_model.ErrFileNotFound)
+	restorePath := file_model.RestoreDirPath.Child(contentID, false)
+	if fileIDs.Len() != 0 && hasContent(restorePath) {
+		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: restorePath, ContentID: contentID}), nil
+	}
+
+	for fileID := range fileIDs {
+		// Another file can have the path of a deleted one
+		file, fileErr := fs.GetFileByID(ctx, fileID)
+		if fileErr == nil && file.ID() == fileID && hasContent(file.GetPortablePath()) {
+			return file, nil
+		}
+
+		err = cmp.Or(err, wlerrors.Ignore(fileErr, file_model.ErrFileNotFound, file_model.ErrDirectoryRequired))
+	}
+
+	return nil, cmp.Or(err, wlerrors.WrapStatus(http.StatusNotFound, file_model.ErrFileNotFound))
 }
 
 // CreateFile creates a new file in the specified parent directory with optional initial data.
@@ -225,16 +246,21 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 	})
 }
 
-// LinkContent creates a new file in the specified parent directory, with a content that this server already has.
+// LinkContent creates a new file in the specified parent directory, as a hard link to a content that this server already has.
 func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.WeblensFileImpl, filename, contentID string) (*file_model.WeblensFileImpl, error) {
 	if err := cryptography.ValidateFilename(filename); err != nil {
 		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
 	}
 
-	// Finding the content can load other folders, so it comes before the lock
-	source, err := fs.FindContent(ctx, contentID)
-	if err != nil {
-		return nil, err
+	source := file_model.RestoreDirPath.Child(contentID, false)
+	if contentID == "" || !exists(source) {
+		// This can load other folders, so it comes before the lock
+		file, err := fs.GetFileByContentID(ctx, contentID)
+		if err != nil {
+			return nil, err
+		}
+
+		source = file.GetPortablePath()
 	}
 
 	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
@@ -281,6 +307,15 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 
 	if len(files) == 0 {
 		return nil
+	}
+
+	// Only the files of users have a history, an owner and events
+	if files[0].GetPortablePath().RootName() != file_model.UsersTreeKey {
+		for _, file := range files {
+			err = errors.Join(err, fs.discardFile(ctx, file))
+		}
+
+		return err
 	}
 
 	appCtx, ok := context_service.FromContext(ctx)
@@ -337,31 +372,18 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 
 // NewZip creates a new zip file for archiving purposes.
 func (fs *ServiceImpl) NewZip(ctx context.Context, zipName string) (*file_model.WeblensFileImpl, error) {
-	newZipPath := file_model.ZipsDirPath.Child(zipName, false)
-
 	zipsDir, err := fs.GetFileByFilepath(ctx, file_model.ZipsDirPath)
 	if err != nil {
 		return nil, err
 	}
 
-	newZip := file_model.NewWeblensFile(file_model.NewFileOptions{Path: newZipPath, GenerateID: true})
-
-	err = newZip.CreateSelf()
+	// A zip from before a restart is on disk, but not in the file tree
+	err = removeSingle(file_model.ZipsDirPath.Child(zipName, false))
 	if err != nil {
 		return nil, err
 	}
 
-	err = newZip.SetParent(zipsDir)
-	if err != nil {
-		return nil, err
-	}
-
-	err = fs.AddFile(ctx, newZip)
-	if err != nil {
-		return nil, err
-	}
-
-	return newZip, nil
+	return fs.CreateFile(ctx, zipsDir, zipName)
 }
 
 // GetZip retrieves a zip file by its identifier.
@@ -618,7 +640,7 @@ const SkipJournalKey = journal.SkipKey
 func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensFileImpl, create func() (*file_model.WeblensFileImpl, error)) (newF *file_model.WeblensFileImpl, err error) {
 	err = parent.WithLock(func() error {
 		newF, err = create()
-		if isNameRefused(err) {
+		if isRefused(err) {
 			err = wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
 		}
 
@@ -653,8 +675,9 @@ func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_mode
 		return err
 	}
 
+	// Only the files of users have an owner who gets events
 	err = fs.AddFile(ctx, newF)
-	if err != nil {
+	if err != nil || newF.GetPortablePath().RootName() != file_model.UsersTreeKey {
 		return err
 	}
 

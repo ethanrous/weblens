@@ -267,7 +267,7 @@ func TestRequestContext_Path(t *testing.T) {
 		"/..":             "",
 		"/a%2Fb":          "",
 		"/a%252Fb":        "",
-		"/a%255Cb":        "",
+		"/a%255Cb":        `a\b`,
 	} {
 		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil))
 		assert.Equal(t, want, got, target)

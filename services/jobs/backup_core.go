@@ -236,23 +236,17 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		return err
 	}
 
-	stored, err := ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.TowerID))
-	if err != nil {
-		return err
-	}
+	getSize := func(c history_model.Content) int64 {
+		file := tower_service.GetContentFile(core.TowerID, c.ID)
+		if !file.Exists() {
+			return -1
+		}
 
-	isMissing := func(c history_model.Content) bool {
-		size, ok := stored[c.ID]
-
-		return !ok || size < c.Size
+		return file.Size()
 	}
+	isMissing := func(c history_model.Content) bool { return getSize(c) < c.Size }
 
 	err = copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core}, wlslices.Filter(contents, isMissing))
-	if err != nil {
-		return err
-	}
-
-	stored, err = ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.TowerID))
 	if err != nil {
 		return err
 	}
@@ -262,10 +256,7 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		tsk.Log().Warn().Msgf("The core no longer has %d contents of its file history, one of them is [%s]", len(lost), lost[0].ID)
 	}
 
-	backupSize := int64(0)
-	for _, size := range stored {
-		backupSize += size
-	}
+	backupSize := wlslices.Reduce(contents, func(c history_model.Content, sum int64) int64 { return sum + max(getSize(c), 0) }, 0)
 
 	err = tower_model.SetLastBackup(ctx, core, time.Now(), backupSize)
 	if err != nil {

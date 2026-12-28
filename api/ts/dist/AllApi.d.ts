@@ -2961,9 +2961,7 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getRestoreContents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<{
-        [key: string]: number;
-    }>>;
+    getRestoreContents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
     /**
      *
      * @summary Get Running Tasks
@@ -3127,9 +3125,7 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getRestoreContents(options?: RawAxiosRequestConfig): AxiosPromise<{
-        [key: string]: number;
-    }>;
+    getRestoreContents(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
     /**
      *
      * @summary Get Running Tasks
@@ -3293,9 +3289,7 @@ declare class TowersApi extends BaseAPI {
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    getRestoreContents(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<{
-        [key: string]: number;
-    }, any, {}>>;
+    getRestoreContents(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
     /**
      *
      * @summary Get Running Tasks

@@ -16,8 +16,10 @@ import (
 	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/journal"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -74,10 +76,10 @@ func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCorePara
 func StartRestore(ctx ctxservice.RequestContext) {
 	local, err := tower_model.GetLocal(ctx)
 	users, usersErr := user_model.GetAllUsers(ctx)
-	files, filesErr := ctx.FileService.GetFileSizes(file_model.UsersRootPath)
+	files, filesErr := getChildren(ctx, file_model.UsersTreeKey)
 
 	err = cmp.Or(err, usersErr, filesErr)
-	if err == nil && len(users)+len(files) != 0 {
+	if err == nil && (len(users) != 0 || slices.ContainsFunc(files, (*file_model.WeblensFileImpl).Exists)) {
 		err = wlerrors.Statusf(http.StatusConflict, "this server has users or files, a restore needs one with an empty database and an empty data folder")
 	}
 
@@ -96,6 +98,15 @@ func StartRestore(ctx ctxservice.RequestContext) {
 	ctx.Bytes(http.StatusCreated, []byte(local.IncomingKey))
 }
 
+func getChildren(ctx ctxservice.RequestContext, rootKey string) ([]*file_model.WeblensFileImpl, error) {
+	root, err := ctx.FileService.GetFileByID(ctx, rootKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return ctx.FileService.GetChildren(ctx, root)
+}
+
 // GetRestoreContents godoc
 //
 //	@ID			GetRestoreContents
@@ -106,19 +117,19 @@ func StartRestore(ctx ctxservice.RequestContext) {
 //
 //	@Security	ApiKeyAuth
 //
-//	@Success	200	{object}	map[string]int64	"Sizes of the contents by content ID"
+//	@Success	200	{array}	string	"Content IDs"
 //	@Failure	401
 //	@Failure	500
 //	@Router		/tower/restore/content [get]
 func GetRestoreContents(ctx ctxservice.RequestContext) {
-	contents, err := ctx.FileService.GetFileSizes(file_model.RestoreDirPath)
+	contents, err := getChildren(ctx, file_model.RestoreTreeKey)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
 
-	ctx.JSON(http.StatusOK, contents)
+	ctx.JSON(http.StatusOK, wlslices.Map(contents, (*file_model.WeblensFileImpl).Name))
 }
 
 // SaveRestoreContent godoc
@@ -139,7 +150,7 @@ func GetRestoreContents(ctx ctxservice.RequestContext) {
 //	@Failure		500
 //	@Router			/tower/restore/content/{contentID} [put]
 func SaveRestoreContent(ctx ctxservice.RequestContext) {
-	err := ctx.FileService.StoreContent(file_model.RestoreDirPath, ctx.Path("contentID"), func(dest io.Writer) error {
+	err := tower_service.SaveContent(ctx.AppContext, "", ctx.Path("contentID"), func(dest io.Writer) error {
 		_, err := io.Copy(dest, ctx.Req.Body)
 
 		return err
@@ -172,18 +183,7 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 //	@Failure		500
 //	@Router			/tower/restore/documents [put]
 func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
-	missing := []string{}
-
-	restoreRoot, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
-	if err == nil {
-		// One request after the other, because they write the same documents and files
-		err = restoreRoot.WithLock(func() (err error) {
-			missing, err = becomeCore(ctx, cnf)
-
-			return err
-		})
-	}
-
+	missing, err := becomeCore(ctx, cnf)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -208,7 +208,7 @@ func becomeCore(ctx ctxservice.RequestContext, cnf config.Provider) (missing []s
 	}
 
 	defer func() {
-		err = wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server, or empty its database and its data folder before")
+		err = wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first")
 	}()
 
 	missing, err = placeFiles(ctx)
@@ -280,7 +280,7 @@ func placeFiles(ctx ctxservice.RequestContext) (missing []string, err error) {
 
 // placeFile creates a file or folder of the file history, or returns the one that an earlier request has created.
 func placeFile(ctx ctxservice.RequestContext, parent *file_model.WeblensFileImpl, path wlfs.Filepath, actions []history.FileAction) (file *file_model.WeblensFileImpl, err error) {
-	contentID := ""
+	placeCtx, contentID := journal.WithRestoredFile(ctx, actions[0].FileID), ""
 	for _, a := range actions {
 		contentID = cmp.Or(a.ContentID, contentID)
 	}
@@ -289,15 +289,18 @@ func placeFile(ctx ctxservice.RequestContext, parent *file_model.WeblensFileImpl
 	case parent == nil:
 		return nil, wlerrors.Wrapf(file_model.ErrFileNotFound, "folder [%s]", path.Dir())
 	case path.IsDir():
-		file, err = ctx.FileService.CreateFolder(ctx, parent, path.Filename())
+		file, err = ctx.FileService.CreateFolder(placeCtx, parent, path.Filename())
 	case file_model.IsEmptyContentID(contentID) && actions[len(actions)-1].Size == 0:
-		file, err = ctx.FileService.CreateFile(ctx, parent, path.Filename(), []byte{})
+		file, err = ctx.FileService.CreateFile(placeCtx, parent, path.Filename(), []byte{})
 	default:
-		file, err = ctx.FileService.LinkContent(ctx, parent, path.Filename(), contentID)
+		file, err = ctx.FileService.LinkContent(placeCtx, parent, path.Filename(), contentID)
 	}
 
 	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-		return ctx.FileService.GetFileByFilepath(ctx, path)
+		file, err = ctx.FileService.GetFileByFilepath(ctx, path)
+		if err == nil && file.IsDir() != path.IsDir() {
+			err = wlerrors.Wrap(file_model.ErrUnusableFilename, "a file and a folder have the same name")
+		}
 	}
 
 	return file, err

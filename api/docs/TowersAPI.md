@@ -600,7 +600,7 @@ No authorization required
 
 ## GetRestoreContents
 
-> map[string]int64 GetRestoreContents(ctx).Execute()
+> []string GetRestoreContents(ctx).Execute()
 
 Get the contents that a restore does not have to send any more
 
@@ -625,7 +625,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.GetRestoreContents``: %v\n", err)
 		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
 	}
-	// response from `GetRestoreContents`: map[string]int64
+	// response from `GetRestoreContents`: []string
 	fmt.Fprintf(os.Stdout, "Response from `TowersAPI.GetRestoreContents`: %v\n", resp)
 }
 ```
@@ -641,7 +641,7 @@ Other parameters are passed through a pointer to a apiGetRestoreContentsRequest 
 
 ### Return type
 
-**map[string]int64**
+**[]string**
 
 ### Authorization
 

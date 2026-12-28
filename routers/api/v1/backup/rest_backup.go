@@ -87,14 +87,14 @@ func GetDocuments(ctx ctxservice.RequestContext, params wlstructs.BackupDocument
 //	@Failure	500
 //	@Router		/tower/backup/content/{contentID} [get]
 func GetContent(ctx ctxservice.RequestContext) {
-	path, err := ctx.FileService.FindContent(ctx, ctx.Path("contentID"))
+	file, err := ctx.FileService.GetFileByContentID(ctx, ctx.Path("contentID"))
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
 
-	http.ServeFile(ctx.W, ctx.Req, path.ToAbsolute())
+	http.ServeFile(ctx.W, ctx.Req, file.GetPortablePath().ToAbsolute())
 }
 
 // LaunchBackup godoc

@@ -3,9 +3,10 @@ package e2e_test
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -39,6 +40,7 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/jobs"
@@ -341,6 +343,62 @@ func TestBackupFiles(t *testing.T) {
 	assert.False(t, strings.Contains(string(logs), coreSetup.token))
 }
 
+func TestSaveContent(t *testing.T) {
+	server, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore)})
+	require.NoError(t, err)
+
+	contentHash := sha256.New()
+	_, _ = io.WriteString(contentHash, "first half, second half")
+	contentID := file.HashToContentID(contentHash)
+
+	errInterrupted := wlerrors.New("interrupted")
+
+	// The contents of a core have a folder, and those of the server itself are next to it
+	for _, coreID := range []string{"core", ""} {
+		// These downloads run at the same time. One of them ends early, and one has other content.
+		var started, done sync.WaitGroup
+
+		for i, wantErr := range []error{nil, errInterrupted, file.ErrFileNotFound, nil, nil} {
+			started.Add(1)
+			done.Go(func() {
+				err := tower_service.SaveContent(server.ctx, coreID, contentID, func(dest io.Writer) error {
+					_, err := io.WriteString(dest, "first half, ")
+					assert.NoError(t, err)
+
+					started.Done()
+					started.Wait()
+
+					if errors.Is(wantErr, errInterrupted) {
+						return wantErr
+					} else if wantErr != nil {
+						return nil
+					}
+
+					_, err = io.WriteString(dest, "second half")
+
+					return err
+				})
+				assert.ErrorIs(t, err, wantErr, "download %d", i)
+			})
+		}
+
+		done.Wait()
+
+		folder := file.RestoreDirPath
+		if coreID != "" {
+			folder = folder.Child(coreID, true)
+		}
+
+		content, err := os.ReadFile(folder.Child(contentID, false).ToAbsolute())
+		require.NoError(t, err)
+		assert.Equal(t, "first half, second half", string(content))
+
+		entries, err := os.ReadDir(folder.ToAbsolute())
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{contentID}, wlslices.Filter(wlslices.Map(entries, fs.DirEntry.Name), func(name string) bool { return name != "core" }))
+	}
+}
+
 // requireSameDocuments compares the documents of the core with those that the backup server has of it.
 func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResult, collection string) {
 	t.Helper()
@@ -589,9 +647,9 @@ func TestServersBackUpEachOther(t *testing.T) {
 			useFilesOf(t, core)
 			launchBackupAndWait(t, backup)
 
-			stored, err := core.ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.ctx.LocalTowerID))
+			stored, err := os.ReadDir(file.RestoreDirPath.Child(core.ctx.LocalTowerID, true).ToAbsolute())
 			require.NoError(t, err)
-			assert.ElementsMatch(t, contents[username], slices.Collect(maps.Keys(stored)))
+			assert.ElementsMatch(t, contents[username], wlslices.Map(stored, fs.DirEntry.Name))
 
 			requireSameDocuments[usermodel.User](t, core, backup, usermodel.UserCollectionKey)
 			requireSameDocuments[history.FileAction](t, core, backup, history.FileHistoryCollectionKey)

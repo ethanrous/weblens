@@ -119,17 +119,22 @@ func GetIDs(ctx context.Context, collection string, filter bson.M, field string)
 
 // GetByIDs returns the documents of a collection that have one of the given IDs, by ID.
 func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[string]*T, error) {
+	keys := make(bson.A, 0, len(ids))
+	for _, id := range ids {
+		keys = append(keys, id, parseID(id))
+	}
+
+	return GetDocuments[T](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, "$_id", "$$ROOT")
+}
+
+// GetDocuments returns what the documents that match the filter have in a field, by the ID in idField. An ObjectID becomes its hex form.
+func GetDocuments[T any](ctx context.Context, collection string, filter bson.M, idField, field string) (map[string]*T, error) {
 	type result struct {
 		ID       string `bson:"_id"`
 		Document *T     `bson:"document"`
 	}
 
-	keys := make(bson.A, 0, len(ids))
-	for _, id := range ids {
-		keys = append(keys, id, ParseID(id))
-	}
-
-	results, err := find[result](ctx, collection, bson.M{"_id": bson.M{"$in": keys}}, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": "$_id"}, "document": "$$ROOT"}))
+	results, err := find[result](ctx, collection, filter, options.Find().SetProjection(bson.M{"_id": bson.M{"$toString": idField}, "document": field}))
 
 	documents := make(map[string]*T, len(results))
 	for _, r := range results {
@@ -139,8 +144,27 @@ func GetByIDs[T any](ctx context.Context, collection string, ids []string) (map[
 	return documents, err
 }
 
-// ParseID returns the ID of a document for the string that GetIDs has for it.
-func ParseID(id string) any {
+// SaveByIDs saves documents under the IDs that GetByIDs returns for them, also those of a model without an ID.
+func SaveByIDs[T any](ctx context.Context, collection string, documents map[string]*T) error {
+	col, err := GetCollection[T](ctx, collection)
+	if err != nil {
+		return err
+	}
+
+	defer col.clearCache()
+
+	writes := make([]mongo.WriteModel, 0, len(documents))
+	for id, document := range documents {
+		writes = append(writes, mongo.NewReplaceOneModel().SetFilter(bson.M{"_id": parseID(id)}).SetReplacement(document).SetUpsert(true))
+	}
+
+	_, err = col.collection.BulkWrite(ctx, writes)
+
+	return WrapError(err, "failed to save documents of collection [%s]", collection)
+}
+
+// parseID returns the ID of a document for the string that GetIDs has for it.
+func parseID(id string) any {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {
 		return id

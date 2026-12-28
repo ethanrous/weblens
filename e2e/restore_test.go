@@ -165,13 +165,13 @@ func TestRestoreCore(t *testing.T) {
 
 	folder, err := files.CreateFolder(coreSetup.ctx, home, "folder")
 	require.NoError(t, err)
-	inner, err := files.CreateFolder(coreSetup.ctx, folder, "inner (1) é")
+	inner, err := files.CreateFolder(coreSetup.ctx, folder, `inner (1) \ é`)
 	require.NoError(t, err)
 	_, err = files.CreateFolder(coreSetup.ctx, inner, "empty")
 	require.NoError(t, err)
 
 	photo := create(inner, "photo.txt", "photo")
-	create(home, "copy of photo.txt", "photo")
+	create(home, `copy\of photo.txt`, "photo")
 	create(home, "nothing", "")
 	require.NoError(t, files.RenameFile(coreSetup.ctx, folder, "renamed folder"))
 	require.NoError(t, files.MoveFiles(coreSetup.ctx, []*file.WeblensFileImpl{create(home, "trashed", "trashed")}, trash))
@@ -187,12 +187,19 @@ func TestRestoreCore(t *testing.T) {
 	damaged := create(home, "damaged", "damaged content")
 
 	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this server backed up
+	// A file on the disk has replaced a folder
+	require.NoError(t, os.WriteFile(home.GetPortablePath().Child("replaced", false).ToAbsolute(), []byte("photo"), 0o600))
+
 	for name, action := range map[string]history.FileAction{
-		"unfinished":    {TowerID: coreSetup.ctx.LocalTowerID, Size: 1},
-		"../../outside": {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
-		"foreign":       {TowerID: "othercore", ContentID: photo.GetContentID()},
+		"unfinished":     {TowerID: coreSetup.ctx.LocalTowerID, Size: 1},
+		"../../outside":  {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
+		"foreign":        {TowerID: "othercore", ContentID: photo.GetContentID()},
+		"replaced":       {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
+		"replaced/":      {TowerID: coreSetup.ctx.LocalTowerID},
+		"replaced/child": {TowerID: coreSetup.ctx.LocalTowerID, ContentID: "replaced-content"},
 	} {
-		action.ActionType, action.FileID, action.Filepath, action.Timestamp = history.FileCreate, name, home.GetPortablePath().Child(name, false), time.Now()
+		path := home.GetPortablePath().Child(strings.TrimSuffix(name, "/"), strings.HasSuffix(name, "/"))
+		action.ActionType, action.FileID, action.Filepath, action.Timestamp = history.FileCreate, name, path, time.Now()
 		require.NoError(t, history.SaveAction(coreSetup.ctx, &action))
 	}
 
@@ -254,7 +261,7 @@ func TestRestoreCore(t *testing.T) {
 		assert.Equal(t, coreSetup.ctx.LocalTowerID, msg.Content["coreID"])
 
 		if event == websocket_mod.RestoreCompleteEvent {
-			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
+			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", "USERS:alice/replaced/", "USERS:alice/replaced/child", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
 		}
 	}
 
@@ -301,7 +308,7 @@ func TestRestoreCore(t *testing.T) {
 
 	copies := launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks()
 	contentIDs := wlslices.Map(copies, func(c *task.Task) string { return c.GetMeta().(job.BackupCoreFileMeta).Content.ID })
-	assert.ElementsMatch(t, []string{lost.GetContentID(), damaged.GetContentID()}, contentIDs)
+	assert.ElementsMatch(t, []string{lost.GetContentID(), damaged.GetContentID(), "replaced-content"}, contentIDs)
 	requireSameDocuments[history.FileAction](t, blank, backupSetup, history.FileHistoryCollectionKey)
 
 	for _, server := range []setupResult{blank, backupSetup} {
@@ -393,7 +400,7 @@ func TestRestoreInterrupted(t *testing.T) {
 		usermodel.UserCollectionKey: usermodel.User{Username: "stale", UserPerms: usermodel.UserPermissionOwner, Activated: true},
 		tower.TowerCollectionKey:    tower.Instance{TowerID: "stale", Name: "stale", Role: tower.RoleCore, IsThisTower: true},
 	} {
-		chunk, err := bson.MarshalExtJSON(bson.M{"collection": collection, "documents": bson.A{document}}, true, false)
+		chunk, err := bson.MarshalExtJSON(bson.M{"collection": collection, "documents": bson.M{"000000000000000000000000": document}}, true, false)
 		require.NoError(t, err)
 
 		documents = append(documents, chunk...)
@@ -543,7 +550,7 @@ func TestRestoreIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
 	// The backup server can only send collections of a backup, and needs the server itself
-	for _, body := range []string{`{"collection": "sessions", "documents": [{"_id": "session"}]}`, `{"collection": "users"`, `{"collection": "towers", "documents": []}`} {
+	for _, body := range []string{`{"collection": "sessions", "documents": {"session": {}}}`, `{"collection": "users"`, `{"collection": "towers", "documents": {}}`} {
 		resp, err = sendDocuments(t, blank, code, strings.NewReader(body))
 		require.Error(t, err)
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)

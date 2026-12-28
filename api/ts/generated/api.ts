@@ -5792,7 +5792,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async getRestoreContents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<{ [key: string]: number; }>> {
+        async getRestoreContents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.getRestoreContents(options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['TowersApi.getRestoreContents']?.[localVarOperationServerIndex]?.url;
@@ -6031,7 +6031,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        getRestoreContents(options?: RawAxiosRequestConfig): AxiosPromise<{ [key: string]: number; }> {
+        getRestoreContents(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>> {
             return localVarFp.getRestoreContents(options).then((request) => request(axios, basePath));
         },
         /**

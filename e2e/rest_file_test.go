@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -617,9 +618,9 @@ func TestRestoreFiles(t *testing.T) {
 		return f
 	}
 
-	restore := func(at time.Time, file *file_model.WeblensFileImpl) error {
+	restore := func(at time.Time, file, parent *file_model.WeblensFileImpl) error {
 		_, resp, err := client.FilesAPI.RestoreFiles(t.Context()).Request(openapi.RestoreFilesBody{
-			FileIDs: []string{file.ID()}, NewParentID: openapi.PtrString(home.ID()), Timestamp: openapi.PtrInt64(at.UnixMilli()),
+			FileIDs: []string{file.ID()}, NewParentID: openapi.PtrString(parent.ID()), Timestamp: openapi.PtrInt64(at.UnixMilli()),
 		}).Execute()
 		if err != nil {
 			return netwrk.ReadError(ctx, resp, err)
@@ -662,7 +663,7 @@ func TestRestoreFiles(t *testing.T) {
 		}, 5*time.Second, time.Millisecond)
 		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 
-		require.ErrorContains(t, restore(before, folder), "USERS:admin/folder/lost")
+		require.ErrorContains(t, restore(before, folder, home), "USERS:admin/folder/lost")
 
 		// The clients get the restored folder with the size of its files
 		restored := map[string]any{}
@@ -726,7 +727,7 @@ func TestRestoreFiles(t *testing.T) {
 				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content of "+name), 0o600))
 			}
 
-			require.NoError(t, restore(before, file))
+			require.NoError(t, restore(before, file, home))
 
 			content, err := os.ReadFile(home.GetPortablePath().Child(name+" (1)", false).ToAbsolute())
 			require.NoError(t, err)
@@ -739,10 +740,28 @@ func TestRestoreFiles(t *testing.T) {
 
 		pastEmpty, err := past.GetChild("deleted-empty.txt (1)")
 		require.NoError(t, err)
-		require.NoError(t, restore(now(), pastEmpty))
+		require.NoError(t, restore(now(), pastEmpty, home))
 
 		_, err = home.GetChild("deleted-empty.txt (1) (1)")
 		require.NoError(t, err)
+
+		// There is no free name for this one
+		long := create(home, strings.Repeat("x", 255))
+		require.ErrorContains(t, restore(now(), long, home), file_model.ErrUnusableFilename.Error())
+	})
+
+	t.Run("folder into itself, at a time in the future", func(t *testing.T) {
+		folder, err := files.CreateFolder(ctx, home, "outer")
+		require.NoError(t, err)
+		inner, err := files.CreateFolder(ctx, folder, "inner")
+		require.NoError(t, err)
+		require.NoError(t, restore(now().Add(time.Hour), folder, inner))
+
+		restored, err := inner.GetChild("outer")
+		require.NoError(t, err)
+		restored, err = restored.GetChild("inner")
+		require.NoError(t, err)
+		assert.Empty(t, restored.GetChildren())
 	})
 }
 

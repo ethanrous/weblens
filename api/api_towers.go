@@ -962,7 +962,7 @@ type ApiGetRestoreContentsRequest struct {
 	ApiService *TowersAPIService
 }
 
-func (r ApiGetRestoreContentsRequest) Execute() (map[string]int64, *http.Response, error) {
+func (r ApiGetRestoreContentsRequest) Execute() ([]string, *http.Response, error) {
 	return r.ApiService.GetRestoreContentsExecute(r)
 }
 
@@ -980,13 +980,13 @@ func (a *TowersAPIService) GetRestoreContents(ctx context.Context) ApiGetRestore
 }
 
 // Execute executes the request
-//  @return map[string]int64
-func (a *TowersAPIService) GetRestoreContentsExecute(r ApiGetRestoreContentsRequest) (map[string]int64, *http.Response, error) {
+//  @return []string
+func (a *TowersAPIService) GetRestoreContentsExecute(r ApiGetRestoreContentsRequest) ([]string, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodGet
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  map[string]int64
+		localVarReturnValue  []string
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.GetRestoreContents")

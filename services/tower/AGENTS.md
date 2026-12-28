@@ -30,8 +30,9 @@ The backup server sends its copy of a lost core to a blank server, which becomes
 - The role `restore` means that the server waits for data. Nobody has a login on it, it connects to no core, and it loads neither the files nor the users.
 - The contents come first, into the restore tree. All documents come in one request after that, straight into the collections of the server. Then the handler creates the files with the file service. The history already has them, so the journal service gives each file its old ID and writes no entry.
 - The local tower is the last write (`tower.ReplaceLocal`). It gives the server the ID, the keys and the role of the core at once, so a server that has only a part of the data is never in use.
-- Everything before it can be repeated, and each request with the documents starts from the beginning. The lock of the restore tree lets in one request after the other.
+- Everything before it can be repeated, and each request with the documents starts from the beginning. The route lets in one request after the other (`ThrottleBacklog`).
 - A restart without users makes the server blank again. With users it keeps the role and the code. So `ReadDocuments` deletes the users last and inserts them first.
 - The remotes come before the files, because the history leaves out the files of other cores by their IDs.
+- `SaveContent` writes a content under a temporary name and only renames it if it has the wanted content ID. So the name of a content is always right, also after a crash, and several backups can run at the same time.
 - What the backup server sends is not trusted. It can only name the collections of a backup, a content is stored under its real ID, and a path or an ID that leads out of a folder has no absolute path (`modules/wlfs`), so its file is missing after the restore.
 - The copies that the core had of other servers are lost, so `ReplaceRemotes` removes their backup positions.

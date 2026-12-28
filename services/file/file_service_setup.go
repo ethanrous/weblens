@@ -151,6 +151,11 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 	}
 
 	f := file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
+
+	if filepath.RootName() == file_model.RestoreTreeKey {
+		return f, journal.RecordNewFile(ctx, f)
+	}
+
 	action, ok := pathMap[filepath]
 
 	if !doFileCreation && !ok {

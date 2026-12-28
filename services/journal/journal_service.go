@@ -14,6 +14,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // SkipKey can be set in the context to skip journaling for file operations.
@@ -21,26 +22,32 @@ const SkipKey = "skipJournal"
 
 type restoredFileKey struct{}
 
-// WithRestoredFile returns a context in which a new file counts as the restore of a past one.
+// WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole server is restored.
 func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
 	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
 }
 
 // RecordNewFile adds a new file to the history of this server, and gives the file its ID.
 func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	// Only the files of users have a history
+	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
+		file.SetID(primitive.NewObjectID().Hex())
+
+		return nil
+	}
+
 	local, err := tower_model.GetLocal(ctx)
 	if err != nil {
 		return err
 	}
 
+	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
+
 	// The history of the lost server has all of its files already
 	if local.Role == tower_model.RoleRestore {
-		known, err := history.GetActionAtFilepath(ctx, file.GetPortablePath())
-		if err == nil {
-			file.SetID(known.FileID)
-		}
+		file.SetID(pastFileID)
 
-		return err
+		return nil
 	}
 
 	if _, ok := history.FileEventFromContext(ctx); !ok {
@@ -48,8 +55,6 @@ func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error 
 	}
 
 	action := history.NewCreateAction(ctx, file)
-
-	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
 	if isRestored {
 		action = history.NewRestoreAction(ctx, file, pastFileID)
 	}

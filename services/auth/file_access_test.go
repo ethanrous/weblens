@@ -2,7 +2,6 @@ package auth_test
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -77,19 +76,7 @@ func (s *stubFileService) DeleteFiles(_ context.Context, _ ...*file_model.Weblen
 	panic("not implemented")
 }
 
-func (s *stubFileService) GetFileSizes(_ file_system.Filepath) (map[string]int64, error) {
-	panic("not implemented")
-}
-
-func (s *stubFileService) StoreContent(_ file_system.Filepath, _ string, _ func(dest io.Writer) error) error {
-	panic("not implemented")
-}
-
 func (s *stubFileService) LinkContent(_ context.Context, _ *file_model.WeblensFileImpl, _, _ string) (*file_model.WeblensFileImpl, error) {
-	panic("not implemented")
-}
-
-func (s *stubFileService) FindContent(_ context.Context, _ string) (file_system.Filepath, error) {
 	panic("not implemented")
 }
 

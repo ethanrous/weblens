@@ -25,7 +25,7 @@ func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_
 func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
 	for _, f := range files {
 		path := f.GetPortablePath()
-		if path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
+		if path.Dir() == file_model.UsersRootPath || path.Filename() == file_model.UserTrashDirName {
 			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
 		}
 	}

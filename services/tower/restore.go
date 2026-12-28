@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -14,15 +15,17 @@ import (
 	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-// documentChunk is one of the values in the stream of all documents, as Extended JSON of MongoDB.
-type documentChunk[T any] struct {
-	Collection string `bson:"collection"`
-	Documents  []T    `bson:"documents"`
+// documentChunk is one of the JSON values in the stream of all documents.
+type documentChunk struct {
+	Collection string          `json:"collection"`
+	Documents  json.RawMessage `json:"documents"`
 }
 
 // SendBackup sends the backup of a core to a blank server and makes it that core. It returns the paths of the files that the server cannot create.
@@ -49,25 +52,19 @@ func SendBackup(ctx context_service.AppContext, core, target tower_model.Instanc
 
 	_, resp, err := client.TowersAPI.GetRestoreContents(ctx).Execute()
 
-	received, err := readResponse[map[string]int64](ctx, resp, err)
+	received, err := readResponse[[]string](ctx, resp, err)
 	if err != nil {
 		return nil, err
 	}
 
-	stored, err := ctx.FileService.GetFileSizes(ContentFolder(core.TowerID))
+	contents, err := history.GetBackupContents(ctx, core.TowerID)
 	if err != nil {
 		return nil, err
 	}
 
-	unsent := []history.Content{}
+	receivedIDs := set.New(received...)
 
-	for contentID, size := range stored {
-		if received[contentID] != size {
-			unsent = append(unsent, history.Content{ID: contentID, Size: size})
-		}
-	}
-
-	err = sendContents(unsent)
+	err = sendContents(wlslices.Filter(contents, func(c history.Content) bool { return !receivedIDs.Has(c.ID) }))
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +87,10 @@ func SendBackup(ctx context_service.AppContext, core, target tower_model.Instanc
 
 // SendContent streams a content of a core from its backup to a new server. If the backup has another content under this ID, the error is ErrFileNotFound.
 func SendContent(ctx context.Context, core, target tower_model.Instance, contentID string) error {
-	content := file_model.NewWeblensFile(file_model.NewFileOptions{Path: ContentFolder(core.TowerID).Child(contentID, false)})
+	content := GetContentFile(core.TowerID, contentID)
+	if !content.Exists() {
+		return wlerrors.WithStack(file_model.ErrFileNotFound)
+	}
 
 	body, err := content.Readable()
 	if err != nil {
@@ -104,21 +104,18 @@ func SendContent(ctx context.Context, core, target tower_model.Instance, content
 
 // writeDocuments writes all documents in the backup of a core.
 func writeDocuments(ctx context.Context, coreID string, dest io.Writer) error {
-	for _, collection := range backupCollectionNames() {
-		ids, err := backup_model.GetIDs(ctx, collection, coreID)
+	encoder := json.NewEncoder(dest)
+
+	for _, c := range backupCollections {
+		ids, err := backup_model.GetIDs(ctx, c.name, coreID)
 		if err != nil {
 			return err
 		}
 
 		for chunk := range slices.Chunk(ids, backupChunkSize) {
-			documents, err := backup_model.GetDocuments(ctx, collection, coreID, chunk)
-			if err != nil {
-				return err
-			}
-
-			value, err := bson.MarshalExtJSON(documentChunk[any]{Collection: collection, Documents: documents}, true, false)
+			documents, err := c.load(ctx, coreID, chunk)
 			if err == nil {
-				_, err = dest.Write(value)
+				err = encoder.Encode(documentChunk{Collection: c.name, Documents: documents})
 			}
 
 			if err != nil {
@@ -133,61 +130,53 @@ func writeDocuments(ctx context.Context, coreID string, dest io.Writer) error {
 // ReadDocuments replaces the documents of this server with those from writeDocuments, and can be repeated.
 // It returns the lost server itself without saving it, because that turns this server into the lost one.
 func ReadDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
-	collections := slices.DeleteFunc(backupCollectionNames(), func(name string) bool { return name == tower_model.TowerCollectionKey })
-	towers := []*tower_model.Instance{}
-
-	err = tower_model.ReplaceRemotes(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-
 	// The users leave last and come first, because a restart without users makes this server blank
-	for _, collection := range slices.Backward(collections) {
-		err = db.DeleteDocuments(ctx, collection)
-		if err != nil {
-			return nil, err
+	for _, c := range slices.Backward(backupCollections) {
+		if c.name != tower_model.TowerCollectionKey {
+			err = db.DeleteDocuments(ctx, c.name)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
+	towers := map[string]*tower_model.Instance{}
 	decoder := json.NewDecoder(src)
 
 	for {
-		value, chunk := json.RawMessage{}, documentChunk[any]{}
+		chunk := documentChunk{}
 
-		err = decoder.Decode(&value)
+		err = decoder.Decode(&chunk)
 		if err == io.EOF { //nolint:errorlint // Other errors can wrap it
 			break
-		}
-
-		if err == nil {
-			err = bson.UnmarshalExtJSON(value, true, &chunk)
-		}
-
-		if err != nil {
+		} else if err != nil {
 			return nil, wlerrors.Statusf(http.StatusBadRequest, "could not read the documents: %w", err)
 		}
 
-		if chunk.Collection == tower_model.TowerCollectionKey {
-			servers := documentChunk[*tower_model.Instance]{}
-			err = bson.UnmarshalExtJSON(value, true, &servers)
-			towers = append(towers, servers.Documents...)
-		} else if slices.Contains(collections, chunk.Collection) {
-			err = db.InsertDocuments(ctx, chunk.Collection, chunk.Documents)
-		} else {
-			err = wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", chunk.Collection)
-		}
-
+		c, err := getBackupCollection(chunk.Collection)
 		if err != nil {
 			return nil, err
 		}
+
+		if c.name == tower_model.TowerCollectionKey {
+			err = bson.UnmarshalExtJSON(chunk.Documents, false, &towers)
+		} else {
+			err = c.save(ctx, "", nil, chunk.Documents)
+		}
+
+		if err != nil {
+			return nil, wlerrors.WithStack(err)
+		}
 	}
 
-	i := slices.IndexFunc(towers, func(t *tower_model.Instance) bool { return t.IsThisTower })
+	remotes := slices.Collect(maps.Values(towers))
+
+	i := slices.IndexFunc(remotes, func(t *tower_model.Instance) bool { return t.IsThisTower })
 	if i == -1 {
 		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the server are not complete")
 	}
 
-	local = towers[i]
+	local = remotes[i]
 
-	return local, tower_model.ReplaceRemotes(ctx, slices.Delete(towers, i, i+1))
+	return local, tower_model.ReplaceRemotes(ctx, slices.Delete(remotes, i, i+1))
 }

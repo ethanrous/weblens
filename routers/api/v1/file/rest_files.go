@@ -874,6 +874,11 @@ func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFile
 
 	restoreTime := time.UnixMilli(body.Timestamp)
 
+	// The files that this request creates are not part of the past
+	if latest := time.Now().Add(-time.Millisecond); restoreTime.After(latest) {
+		restoreTime = latest
+	}
+
 	for _, fileID := range body.FileIDs {
 		if _, err := auth.CanUserAccessPastFileByID(ctx, fileID, restoreTime); err != nil {
 			ctx.Error(http.StatusInternalServerError, err)
@@ -958,7 +963,7 @@ func restoreFiles(ctx context_service.RequestContext, fileIDs []string, newParen
 		}
 	}
 
-	// The folders have their size now
+	// The folders have the size of their files
 	for _, file := range changed {
 		info, err := reshape.WeblensFileToFileInfo(ctx, file)
 		if err != nil {
@@ -988,7 +993,7 @@ func restoreFile(ctx context.Context, files file_model.Service, past, parent *fi
 
 	ctx = journal.WithRestoredFile(ctx, past.ID())
 
-	for name := past.Name(); ; {
+	for i, name := 1, past.Name(); ; i++ {
 		switch {
 		case past.IsDir():
 			restored, err = files.CreateFolder(ctx, parent, name)
@@ -1002,12 +1007,7 @@ func restoreFile(ctx context.Context, files file_model.Service, past, parent *fi
 			return restored, err
 		}
 
-		free, err := file_service.MakeUniqueChildName(parent.GetPortablePath(), past.Name(), past.IsDir())
-		if err != nil {
-			return nil, err
-		}
-
-		name = free.Filename()
+		name = fmt.Sprintf("%s (%d)", past.Name(), i)
 	}
 }
 

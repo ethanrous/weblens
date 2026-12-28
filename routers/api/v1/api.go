@@ -42,7 +42,9 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Group("", func() {
 			r.Get("/content", backup_api.GetRestoreContents)
 			r.Put("/content/{contentID}", backup_api.SaveRestoreContent)
-			r.Put("/documents", func(ctx context_service.RequestContext) {
+
+			// One request after the other, because they write the same documents and files
+			r.Put("/documents", middleware.ThrottleBacklog(1, 10, time.Hour), func(ctx context_service.RequestContext) {
 				backup_api.SaveRestoreDocuments(ctx, cnf)
 			})
 		}, router.RequireRestoreCode)

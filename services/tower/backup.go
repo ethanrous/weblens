@@ -22,7 +22,6 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"go.mongodb.org/mongo-driver/bson"
@@ -47,16 +46,16 @@ var backupCollections = []backupCollection{
 type backupCollection struct {
 	name string
 
-	// load returns the documents of this server that have the given IDs, by ID, as Extended JSON of MongoDB
-	load func(ctx context.Context, ids []string) (json.RawMessage, error)
+	// load returns the documents of a core that have the given IDs, by ID, as Extended JSON of MongoDB. They are those of this server if coreID is empty.
+	load func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error)
 
-	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has
+	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has. It stores them as those of this server if coreID is empty.
 	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
 }
 
-// ContentFolder returns the folder for the contents of a core that this server backs up.
-func ContentFolder(coreID string) wlfs.Filepath {
-	return file_model.RestoreDirPath.Child(coreID, true)
+// GetContentFile returns the file for a content of a core that this server backs up. It does not have to exist.
+func GetContentFile(coreID, contentID string) *file_model.WeblensFileImpl {
+	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: file_model.RestoreDirPath.Child(coreID, true).Child(contentID, false)})
 }
 
 func init() {
@@ -68,8 +67,8 @@ func init() {
 func newBackupCollection[T any](name string) backupCollection {
 	return backupCollection{
 		name: name,
-		load: func(ctx context.Context, ids []string) (json.RawMessage, error) {
-			documents, err := db.GetByIDs[T](ctx, name, ids)
+		load: func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error) {
+			documents, err := backup_model.GetByIDs[T](ctx, name, coreID, ids)
 			if err != nil {
 				return nil, err
 			}
@@ -87,6 +86,15 @@ func newBackupCollection[T any](name string) backupCollection {
 			return backup_model.Save(ctx, name, coreID, ids, rows)
 		},
 	}
+}
+
+func getBackupCollection(name string) (backupCollection, error) {
+	i := slices.IndexFunc(backupCollections, func(c backupCollection) bool { return c.name == name })
+	if i == -1 {
+		return backupCollection{}, wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", name)
+	}
+
+	return backupCollections[i], nil
 }
 
 func backupCollectionNames() []string {
@@ -107,13 +115,12 @@ func GetBackupChanges(ctx context.Context, position string, collections []string
 
 // GetBackupDocuments returns the documents of this server that have the given IDs, by ID.
 func GetBackupDocuments(ctx context.Context, collection string, ids []string) (json.RawMessage, error) {
-	for _, c := range backupCollections {
-		if c.name == collection {
-			return c.load(ctx, ids)
-		}
+	c, err := getBackupCollection(collection)
+	if err != nil {
+		return nil, err
 	}
 
-	return nil, wlerrors.Statusf(http.StatusBadRequest, "the core cannot back up %s", collection)
+	return c.load(ctx, "", ids)
 }
 
 // BackUpDocuments copies the documents of a core that changed since the last backup to this server.

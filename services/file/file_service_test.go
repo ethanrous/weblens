@@ -3,9 +3,7 @@ package file //nolint:testpackage
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1646,65 +1644,6 @@ func TestFileSystemErrors(t *testing.T) {
 	assert.NoError(t, removeSingle(path))
 	assert.NoError(t, removeSingle(locked))
 	assert.DirExists(t, locked.ToAbsolute())
-}
-
-func TestStoreContent(t *testing.T) {
-	ctx, _ := newIntegrationTestContext(t)
-	appCtx, ok := ctxservice.FromContext(ctx)
-	require.True(t, ok)
-
-	fs := appCtx.GetFileService()
-
-	folder := file_model.RestoreDirPath.Child("core", true)
-
-	contentHash := sha256.New()
-	_, _ = io.WriteString(contentHash, "first half, second half")
-	contentID := file_model.HashToContentID(contentHash)
-
-	stored, err := fs.GetFileSizes(folder)
-	require.NoError(t, err)
-	require.Empty(t, stored)
-
-	// These downloads run at the same time. One of them ends early, and one has other content.
-	var started, done sync.WaitGroup
-
-	errInterrupted := wlerrors.New("interrupted")
-
-	for i, wantErr := range []error{nil, errInterrupted, file_model.ErrFileNotFound, nil} {
-		started.Add(1)
-		done.Go(func() {
-			err := fs.StoreContent(folder, contentID, func(dest io.Writer) error {
-				_, err := io.WriteString(dest, "first half, ")
-				assert.NoError(t, err)
-
-				started.Done()
-				started.Wait()
-
-				if errors.Is(wantErr, errInterrupted) {
-					return wantErr
-				} else if wantErr != nil {
-					return nil
-				}
-
-				_, err = io.WriteString(dest, "second half")
-
-				return err
-			})
-			assert.ErrorIs(t, err, wantErr, "download %d", i)
-		})
-	}
-
-	done.Wait()
-
-	paths, err := getChildFilepaths(folder)
-	require.NoError(t, err)
-	require.Len(t, paths, 1)
-
-	assert.Equal(t, contentID, paths[0].Filename())
-
-	content, err := os.ReadFile(paths[0].ToAbsolute())
-	require.NoError(t, err)
-	assert.Equal(t, "first half, second half", string(content))
 }
 
 func TestLinkContent(t *testing.T) {
