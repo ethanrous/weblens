@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	file_model "github.com/ethanrous/weblens/models/file"
-	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -18,7 +17,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
-	"github.com/ethanrous/weblens/services/journal"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -191,7 +189,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 
 	var users *file_model.WeblensFileImpl
 
-	missing, err := placeFiles(ctx)
+	missing, err := tower_service.LinkRestoredFiles(ctx.AppContext)
 	if err == nil {
 		// This gives the server its role, its ID and its keys, so everything that a new request repeats comes before
 		err = tower_model.ReplaceLocal(ctx, lost)
@@ -220,64 +218,4 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	}
 
 	ctx.JSON(http.StatusOK, missing)
-}
-
-// placeFiles creates the files and folders that the file history has, and can be repeated. It returns the paths of those that it cannot create.
-func placeFiles(ctx ctxservice.RequestContext) (missing []string, err error) {
-	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
-	if err != nil {
-		return nil, err
-	}
-
-	files := wlslices.Map(lifetimes, func(lt history.FileLifetime) history.FileAction {
-		file := lt.Actions[len(lt.Actions)-1]
-		for _, a := range slices.Backward(lt.Actions) {
-			file.ContentID = cmp.Or(file.ContentID, a.ContentID)
-		}
-
-		return file
-	})
-
-	// Folders come before what is in them
-	slices.SortFunc(files, func(a, b history.FileAction) int {
-		return cmp.Compare(a.GetDestinationPath().String(), b.GetDestinationPath().String())
-	})
-
-	missing = []string{}
-
-	for _, file := range files {
-		err = placeFile(ctx, file)
-		if wlerrors.Ignore(err, file_model.ErrFileNotFound, file_model.ErrUnusableFilename, file_model.ErrDirectoryRequired) != nil {
-			return nil, err
-		} else if err != nil {
-			ctx.Log().Warn().Err(err).Msgf("Cannot restore [%s]", file.GetDestinationPath())
-
-			missing = append(missing, file.GetDestinationPath().String())
-		}
-	}
-
-	return missing, nil
-}
-
-func placeFile(ctx ctxservice.RequestContext, file history.FileAction) error {
-	path := file.GetDestinationPath()
-
-	parent, err := ctx.FileService.GetFileByFilepath(ctx, path.Dir())
-	if err != nil {
-		return err
-	}
-
-	placeCtx := journal.WithRestoredFile(ctx, file.FileID)
-
-	switch {
-	case path.IsDir():
-		_, err = ctx.FileService.CreateFolder(placeCtx, parent, path.Filename())
-	case file.Size == 0 && file_model.IsEmptyContentID(file.ContentID):
-		_, err = ctx.FileService.CreateFile(placeCtx, parent, path.Filename(), []byte{})
-	default:
-		_, err = ctx.FileService.LinkContent(placeCtx, parent, path.Filename(), file.ContentID)
-	}
-
-	// An earlier request can have created it
-	return wlerrors.Ignore(err, file_model.ErrFileAlreadyExists, file_model.ErrDirectoryAlreadyExists)
 }

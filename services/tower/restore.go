@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"maps"
 	"net/http"
 	"slices"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
-	"go.mongodb.org/mongo-driver/bson"
 )
 
 // documentChunk is one of the JSON values in the stream of all documents.
@@ -124,58 +122,4 @@ func readDocuments(ctx context.Context, coreID string, dest io.Writer) error {
 	}
 
 	return nil
-}
-
-// WriteDocuments replaces the documents of this server with those from readDocuments, and can be repeated.
-// It returns the lost server itself without saving it, because that turns this server into the lost one.
-func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
-	// The users leave last and come first, because a restart without users makes this server blank
-	for _, c := range slices.Backward(backupCollections) {
-		if c.name != tower_model.TowerCollectionKey {
-			err = backup_model.Clear(ctx, c.name)
-			if err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	towers := map[string]*tower_model.Instance{}
-	decoder := json.NewDecoder(src)
-
-	for {
-		chunk := documentChunk{}
-
-		err = decoder.Decode(&chunk)
-		if err == io.EOF { //nolint:errorlint // Other errors can wrap it
-			break
-		} else if err != nil {
-			return nil, wlerrors.Statusf(http.StatusBadRequest, "could not read the documents: %w", err)
-		}
-
-		c, err := getBackupCollection(chunk.Collection)
-		if err != nil {
-			return nil, err
-		}
-
-		if c.name == tower_model.TowerCollectionKey {
-			err = bson.UnmarshalExtJSON(chunk.Documents, false, &towers)
-		} else {
-			err = c.save(ctx, "", nil, chunk.Documents)
-		}
-
-		if err != nil {
-			return nil, wlerrors.WithStack(err)
-		}
-	}
-
-	remotes := slices.Collect(maps.Values(towers))
-
-	i := slices.IndexFunc(remotes, func(t *tower_model.Instance) bool { return t.IsThisTower })
-	if i == -1 {
-		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the server are not complete")
-	}
-
-	local = remotes[i]
-
-	return local, tower_model.ReplaceRemotes(ctx, slices.Delete(remotes, i, i+1))
 }

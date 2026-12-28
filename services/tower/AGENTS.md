@@ -25,10 +25,10 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 
 ## Restore
 
-The backup server sends its copy of a lost core to a blank server, which becomes the core (`restore.go`, `services/jobs/backup_core.go`). Then it adds the core again and starts a backup. The handlers of the new server are in `routers/api/v1/backup/rest_restore.go`.
+The backup server sends its copy of a lost core to a blank server, which becomes the core. Then it adds the core again and starts a backup. `restore.go` and `services/jobs/backup_core.go` run on the backup server, `receive_restore.go` and the handlers in `routers/api/v1/backup/rest_restore.go` on the new one.
 
 - The role `restore` means that the server waits for data. Nobody has a login on it, it connects to no core, and it loads neither the files nor the users.
-- The contents come first, into the restore tree. All documents come in one request after that, straight into the collections of the server. Then the handler creates the files with the file service. The history already has them, so the journal service gives each file its old ID and writes no entry.
+- The contents come first, into the restore tree. All documents come in one request after that, straight into the collections of the server. Then `LinkRestoredFiles` creates the files with the file service, as links to the contents. The history already has them, so the journal service gives each file its old ID and writes no entry.
 - The local tower is the last write (`tower.ReplaceLocal`). It gives the server the ID, the keys and the role of the core at once, so a server that has only a part of the data is never in use.
 - Everything before it can be repeated, and each request with the documents starts from the beginning. The route lets in one request after the other (`ThrottleBacklog`).
 - A restart without users makes the server blank again. With users it keeps the role and the code. So `WriteDocuments` deletes the users last and inserts them first.

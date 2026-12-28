@@ -18,6 +18,6 @@ The file service: every change to a file goes through it, because it has to reac
 - Of the files of a core, a backup server has only the content, no names or folders (`SaveContent` in `services/tower`).
 - `GetFileByContentID` finds any content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree. It reads the content if several files have it, because one of them can be changed on the disk.
 - `linkToRestore` puts deleted content into the `RESTORE` tree on the disk only, so do not rely on the files that are in memory there.
-- The methods know nothing about restores, backups or cores. The handlers do: `restoreFiles` for past files of a user, `placeFiles` for a whole server.
+- The methods know nothing about restores, backups or cores. Their callers do: the handler `restoreFiles` for past files of a user, `LinkRestoredFiles` in `services/tower` for a whole server.
 - `journal.RecordNewFile` decides if a new file gets a history entry, which one, and its ID. A method here has no check of its own for that.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.
