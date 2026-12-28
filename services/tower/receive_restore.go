@@ -131,6 +131,10 @@ func linkRestoredFile(ctx context_service.AppContext, file history.FileAction) e
 		_, err = ctx.FileService.LinkContent(fileCtx, parent, path.Filename(), file.ContentID)
 	}
 
-	// An earlier request can have created it
-	return wlerrors.Ignore(err, file_model.ErrFileAlreadyExists, file_model.ErrDirectoryAlreadyExists)
+	// An earlier request can have created it. If not, a disk that ignores case has another file with this name.
+	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+		_, err = ctx.FileService.GetFileByFilepath(ctx, path)
+	}
+
+	return err
 }

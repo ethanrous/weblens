@@ -42,8 +42,8 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Get("/content", router.RequireRestoreCode, backup_api.GetRestoreContents)
 		r.Put("/content/{contentID}", router.RequireRestoreCode, backup_api.SaveRestoreContent)
 
-		// One request after the other, because they write the same data. The check of the code comes after the wait, because the first one can end the restore.
-		r.Put("/documents", middleware.ThrottleBacklog(1, 10, time.Hour), router.RequireRestoreCode, func(ctx context_service.RequestContext) {
+		// One request after the other, because they write the same data. Only those with the code can wait, and the first one can end the restore during the wait.
+		r.Put("/documents", router.RequireRestoreCode, middleware.ThrottleBacklog(1, 10, time.Hour), router.RequireRestoreCode, func(ctx context_service.RequestContext) {
 			backup_api.SaveRestoreDocuments(ctx, cnf)
 		})
 	})
