@@ -206,7 +206,7 @@ func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 	}
 }
 
-// RequireRestoreCode returns a middleware that only accepts the backup server that has the code of a restore, while this server waits for it.
+// RequireRestoreCode only accepts requests with the code from the setup page as bearer token, while this server waits for a restore.
 func RequireRestoreCode(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {
 		local, err := tower_model.GetLocal(ctx)
