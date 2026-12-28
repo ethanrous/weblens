@@ -3,36 +3,42 @@ package e2e_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
-	backup_model "github.com/ethanrous/weblens/models/backup"
 	"github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/featureflags"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/media"
+	"github.com/ethanrous/weblens/models/session"
 	"github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/tag"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
+	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
@@ -69,7 +75,7 @@ func restoreCore(t *testing.T, coreSetup, backupSetup, target setupResult, code 
 	require.NoError(t, err)
 
 	tasks := wlslices.Filter(backupSetup.ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask), func(tsk *task.Task) bool {
-		return tsk.GetMeta().(job.BackupMeta).RestoreTo.Address == target.address
+		return tsk.GetMeta().(job.RestoreCoreMeta).Target.Address == target.address
 	})
 	require.Len(t, tasks, 1)
 	tasks[0].Wait()
@@ -180,6 +186,16 @@ func TestRestoreCore(t *testing.T) {
 	lost := create(home, "lost", "lost content")
 	damaged := create(home, "damaged", "damaged content")
 
+	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this server backed up
+	for name, action := range map[string]history.FileAction{
+		"unfinished":    {TowerID: coreSetup.ctx.LocalTowerID, Size: 1},
+		"../../outside": {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
+		"foreign":       {TowerID: "othercore", ContentID: photo.GetContentID()},
+	} {
+		action.ActionType, action.FileID, action.Filepath, action.Timestamp = history.FileCreate, name, home.GetPortablePath().Child(name, false), time.Now()
+		require.NoError(t, history.SaveAction(coreSetup.ctx, &action))
+	}
+
 	publicShare, err := share.NewFileShare(coreSetup.ctx, folder.ID(), alice, []*usermodel.User{}, true, false, false)
 	require.NoError(t, err)
 	require.NoError(t, share.SaveFileShare(coreSetup.ctx, publicShare))
@@ -224,9 +240,23 @@ func TestRestoreCore(t *testing.T) {
 	blankID := blank.ctx.LocalTowerID
 	code := startRestore(t, blank)
 
-	restore := restoreCore(t, coreSetup, backupSetup, blank, code)
-	require.NoError(t, restore.ReadError())
-	assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged"}, restore.GetResults()["missingFiles"])
+	conn := openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
+	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	// The backups go on after the restore
+	for _, event := range []websocket_mod.WsEvent{websocket_mod.RestoreProgressEvent, websocket_mod.RestoreCompleteEvent, websocket_mod.BackupCompleteEvent} {
+		msg := websocket_mod.WsResponseInfo{}
+		for msg.EventTag != event {
+			require.NoError(t, conn.ReadJSON(&msg))
+		}
+
+		assert.Equal(t, coreSetup.ctx.LocalTowerID, msg.Content["coreID"])
+
+		if event == websocket_mod.RestoreCompleteEvent {
+			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
+		}
+	}
 
 	// It is the lost server now, and does not copy anything of the other core before a full comparison
 	for _, server := range wantDocuments[tower.TowerCollectionKey] {
@@ -243,10 +273,6 @@ func TestRestoreCore(t *testing.T) {
 	assert.Equal(t, wantFiles, getFiles(t, blank))
 
 	assert.Equal(t, coreSetup.ctx.LocalTowerID, <-connectedIDs)
-
-	backupRows, err := blank.ctx.DB.Collection(backup_model.CollectionKey(usermodel.UserCollectionKey)).CountDocuments(t.Context(), bson.M{})
-	require.NoError(t, err)
-	assert.Zero(t, backupRows)
 
 	// Passwords, API keys, shares and past files work
 	signIn(t, blank.cnf, alice.Username, "AlicePass1")
@@ -273,8 +299,6 @@ func TestRestoreCore(t *testing.T) {
 	// The backup server goes on with the restored one, and only asks for the content that both do not have
 	awaitConnection(t, blank)
 
-	launchBackupAndWait(t, backupSetup)
-
 	copies := launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks()
 	contentIDs := wlslices.Map(copies, func(c *task.Task) string { return c.GetMeta().(job.BackupCoreFileMeta).Content.ID })
 	assert.ElementsMatch(t, []string{lost.GetContentID(), damaged.GetContentID()}, contentIDs)
@@ -295,6 +319,26 @@ func setValidator(t *testing.T, server setupResult, collection string, validator
 	require.NoError(t, server.ctx.DB.RunCommand(t.Context(), command).Err())
 }
 
+// bodyTransport is a transport that sends this body.
+type bodyTransport struct{ io.Reader }
+
+func (b bodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.Body, req.ContentLength = io.NopCloser(b), -1
+
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// sendDocuments sends the body of the last request of a restore.
+func sendDocuments(t *testing.T, server setupResult, code string, body io.Reader) (*http.Response, error) {
+	t.Helper()
+
+	client := getAPIClientFromConfig(server.cnf, code)
+	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
+	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
+
+	return resp, err
+}
+
 func TestRestoreInterrupted(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 
@@ -307,10 +351,10 @@ func TestRestoreInterrupted(t *testing.T) {
 	wantFiles := getFiles(t, coreSetup)
 	blank := newBlankServer(t, coreSetup, backupSetup)
 
-	requireRole := func(server setupResult, role tower.Role) {
+	requireRole := func(role tower.Role) {
 		t.Helper()
 
-		info, _, err := getAPIClientFromConfig(server.cnf, "").TowersAPI.GetServerInfo(t.Context()).Execute()
+		info, _, err := getAPIClientFromConfig(blank.cnf, "").TowersAPI.GetServerInfo(t.Context()).Execute()
 		require.NoError(t, err)
 		require.Equal(t, string(role), info.Role)
 	}
@@ -322,9 +366,7 @@ func TestRestoreInterrupted(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	getSent := func(restore *task.Task) int { return len(restore.GetChildTaskPool().GetTasks()) }
-
-	// A server with files is not blank, neither at the start nor at the end
+	// A server with files is not blank
 	newFile := filepath.Join(blank.cnf.DataPath, "users", "file")
 	require.NoError(t, os.WriteFile(newFile, []byte("new"), 0o600))
 
@@ -334,52 +376,106 @@ func TestRestoreInterrupted(t *testing.T) {
 
 	require.NoError(t, os.Remove(newFile))
 
+	// A restart without any documents ends the code, and the server can be set up or restored
 	code := startRestore(t, blank)
 
-	require.NoError(t, os.WriteFile(newFile, []byte("new"), 0o600))
-
-	restore := restoreCore(t, coreSetup, backupSetup, blank, code)
-	require.ErrorContains(t, restore.ReadError(), "empty data folder")
-	assert.Equal(t, 1, getSent(restore))
-	requireRole(blank, tower.RoleRestore)
-	require.NoError(t, os.Remove(newFile))
-
-	// A restart ends the code, and the server can be set up or restored
 	restart()
-	requireRole(blank, tower.RoleUninitialized)
+	requireRole(tower.RoleUninitialized)
 	require.ErrorContains(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError(), "does not wait for a restore")
 
 	newCode := startRestore(t, blank)
 	require.ErrorContains(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError(), "not the code of a restore")
 
-	// The documents of an earlier restore stayed, but not all of them
-	require.NoError(t, backup_model.Save(blank.ctx, usermodel.UserCollectionKey, "restore-earlier", []string{}, map[string]*usermodel.User{"earlier": {Username: "earlier"}}))
-	require.NoError(t, backup_model.Save(blank.ctx, tower.TowerCollectionKey, "restore-earlier", []string{}, map[string]*tower.Instance{"earlier": {TowerID: "earlier", Name: "earlier", Role: tower.RoleFinishRestore, IsThisTower: true}}))
+	// The sender stops after documents of an older backup, while another one waits
+	documents := []byte{}
 
-	// The last step does not end, so a restart completes it
-	setValidator(t, blank, history.FileHistoryCollectionKey, bson.M{"never": true})
-	restore = restoreCore(t, coreSetup, backupSetup, blank, newCode)
-	require.ErrorContains(t, restore.ReadError(), "Restart it")
-	assert.Zero(t, getSent(restore), "the contents are there from the first attempt")
-	requireRole(blank, tower.RoleFinishRestore)
-	require.ErrorContains(t, restoreCore(t, coreSetup, backupSetup, blank, newCode).ReadError(), "does not wait for a restore")
+	for collection, document := range map[string]any{
+		usermodel.UserCollectionKey: usermodel.User{Username: "stale", UserPerms: usermodel.UserPermissionOwner, Activated: true},
+		tower.TowerCollectionKey:    tower.Instance{TowerID: "stale", Name: "stale", Role: tower.RoleCore, IsThisTower: true},
+	} {
+		chunk, err := bson.MarshalExtJSON(bson.M{"collection": collection, "documents": bson.A{document}}, true, false)
+		require.NoError(t, err)
 
-	_, resp, err = getAPIClientFromConfig(blank.cnf, "").UsersAPI.GetUser(t.Context()).Execute()
+		documents = append(documents, chunk...)
+	}
+
+	body, sender := io.Pipe()
+
+	var requests sync.WaitGroup
+
+	requests.Go(func() {
+		_, err := sendDocuments(t, blank, newCode, body)
+		assert.ErrorContains(t, err, "interrupted")
+	})
+
+	_, err = sender.Write(documents)
+	require.NoError(t, err)
+
+	getUsers := func() []string {
+		users, err := usermodel.GetAllUsers(blank.ctx)
+		require.NoError(t, err)
+
+		return wlslices.Map(users, func(u *usermodel.User) string { return u.Username })
+	}
+
+	require.Eventually(t, func() bool { return slices.Equal(getUsers(), []string{"stale"}) }, 5*time.Second, 10*time.Millisecond)
+
+	requests.Go(func() {
+		resp, err := sendDocuments(t, blank, newCode, strings.NewReader(""))
+		assert.Error(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+	assert.Never(t, func() bool { return len(getUsers()) == 0 }, 100*time.Millisecond, 10*time.Millisecond)
+
+	require.NoError(t, sender.CloseWithError(wlerrors.New("interrupted")))
+	requests.Wait()
+	requireRole(tower.RoleRestore)
+	assert.Empty(t, getUsers())
+
+	// The last write fails, and the documents and files that are there stay unused after a restart
+	setValidator(t, blank, tower.TowerCollectionKey, bson.M{"towerRole": bson.M{"$ne": tower.RoleCore}})
+	require.ErrorContains(t, restoreCore(t, coreSetup, backupSetup, blank, newCode).ReadError(), "Restart it")
+	setValidator(t, blank, tower.TowerCollectionKey, bson.M{})
+	restart()
+	requireRole(tower.RoleRestore)
+	assert.Equal(t, []string{"admin"}, getUsers())
+
+	_, resp, err = signIn(t, blank.cnf, "admin", "adminadmin1").UsersAPI.GetUser(t.Context()).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
-	setValidator(t, blank, history.FileHistoryCollectionKey, bson.M{})
-	restart()
-	requireRole(blank, tower.RoleCore)
+	// The code is still valid, and the contents are there. Another request that waited changes nothing
+	body, sender = io.Pipe()
+
+	requests.Go(func() { _, _ = sendDocuments(t, blank, newCode, body) })
+
+	_, err = sender.Write(documents)
+	require.NoError(t, err)
+
+	requests.Go(func() {
+		time.Sleep(200 * time.Millisecond)
+
+		waiting, stopWaiting := io.Pipe()
+
+		requests.Go(func() { _, _ = sendDocuments(t, blank, newCode, waiting) })
+		time.Sleep(50 * time.Millisecond)
+		assert.NoError(t, sender.CloseWithError(wlerrors.New("interrupted")))
+		assert.NoError(t, stopWaiting.Close())
+	})
+
+	restore := restoreCore(t, coreSetup, backupSetup, blank, newCode)
+
+	requests.Wait()
+	require.NoError(t, restore.ReadError())
+	assert.Empty(t, restore.GetChildTaskPool().GetTasks())
+	requireRole(tower.RoleCore)
+	assert.Equal(t, []string{"admin"}, getUsers())
 	assert.Equal(t, wantFiles, getFiles(t, blank))
 
-	users, err := usermodel.GetAllUsers(blank.ctx)
-	require.NoError(t, err)
-	assert.Len(t, users, 1)
-
+	// If the answer was lost, the backup server only adds the core again
 	restore = restoreCore(t, coreSetup, backupSetup, blank, newCode)
 	require.NoError(t, restore.ReadError())
-	assert.Zero(t, getSent(restore))
+	assert.Nil(t, restore.GetChildTaskPool())
 	awaitConnection(t, blank)
 }
 
@@ -399,11 +495,10 @@ func TestRestoreIsRefused(t *testing.T) {
 
 		towers := getAPIClientFromConfig(server.cnf, code).TowersAPI
 		_, contents, _ := towers.GetRestoreContents(t.Context()).Execute()
-		documents, _ := towers.SaveRestoreDocuments(t.Context(), "attempt", usermodel.UserCollectionKey).Execute()
 		content, _ := towers.SaveRestoreContent(t.Context(), "content").Execute()
-		_, finish, _ := towers.FinishRestore(t.Context(), "attempt").Execute()
+		_, documents, _ := towers.SaveRestoreDocuments(t.Context()).Execute()
 
-		for _, resp := range []*http.Response{contents, documents, content, finish} {
+		for _, resp := range []*http.Response{contents, content, documents} {
 			assert.Equal(t, status, resp.StatusCode, resp.Request.URL.Path)
 		}
 	}
@@ -447,24 +542,19 @@ func TestRestoreIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
-	// The data of the backup server stays in the collections of a backup and in the folders of the server
-	resp, err = towers.SaveRestoreDocuments(t.Context(), "attempt", "sessions").Execute()
+	// The backup server can only send collections of a backup, and needs the server itself
+	for _, body := range []string{`{"collection": "sessions", "documents": [{"_id": "session"}]}`, `{"collection": "users"`, `{"collection": "towers", "documents": []}`} {
+		resp, err = sendDocuments(t, blank, code, strings.NewReader(body))
+		require.Error(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	}
+
+	require.ErrorIs(t, blank.ctx.DB.Collection(session.CollectionKey).FindOne(t.Context(), bson.M{"_id": "session"}).Err(), mongo.ErrNoDocuments)
+
+	// It can only send a content under its own ID
+	resp, err = towers.SaveRestoreContent(t.Context(), "content").Execute()
 	require.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-
-	// It cannot finish without all documents
-	_, resp, err = towers.FinishRestore(t.Context(), "attempt").Execute()
-	require.Error(t, err)
-	assert.Equal(t, http.StatusConflict, resp.StatusCode)
-
-	users, err := usermodel.GetAllUsers(blank.ctx)
-	require.NoError(t, err)
-	assert.Empty(t, users)
-
-	// The code is not valid in the last step
-	require.NoError(t, tower.ChangeRole(blank.ctx, tower.RoleRestore, tower.RoleFinishRestore))
-	callAll(blank, code, http.StatusUnauthorized)
-	require.NoError(t, tower.ChangeRole(blank.ctx, tower.RoleFinishRestore, tower.RoleRestore))
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
 }

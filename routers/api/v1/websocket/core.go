@@ -45,7 +45,7 @@ func ConnectToCores(ctx context_service.AppContext) {
 		}
 
 		for _, remote := range remotes {
-			if remote.IsCore() {
+			if remote.IsCore() && local.Role == tower_model.RoleCore {
 				go connectToCore(connections, remote)
 			}
 		}

@@ -1,9 +1,7 @@
 package tower
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,24 +9,24 @@ import (
 
 	api "github.com/ethanrous/weblens/api"
 	backup_model "github.com/ethanrous/weblens/models/backup"
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	"github.com/ethanrous/weblens/models/job"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/cryptography"
-	"github.com/ethanrous/weblens/modules/startup"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
-	"github.com/google/uuid"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
-// restorePrefix and the ID of an attempt take the place of the ID of a core in the backup collections, for the documents that a restore sends to this server.
-const restorePrefix = "restore-"
+// documentChunk is one of the values in the stream of all documents, as Extended JSON of MongoDB.
+type documentChunk[T any] struct {
+	Collection string `bson:"collection"`
+	Documents  []T    `bson:"documents"`
+}
 
 // SendBackup sends the backup of a core to a blank server and makes it that core. It returns the paths of the files that the server cannot create.
-func SendBackup(ctx context.Context, core, target tower_model.Instance, sendContents func(contents []history.Content) error) (missing []string, err error) {
+func SendBackup(ctx context_service.AppContext, core, target tower_model.Instance, sendContents func(contents []history.Content) error) (missing []string, err error) {
 	_, info, err := getServerInfo(ctx, target.Address)
 	if err != nil {
 		return nil, err
@@ -36,7 +34,7 @@ func SendBackup(ctx context.Context, core, target tower_model.Instance, sendCont
 
 	switch {
 	case info.Role == string(tower_model.RoleCore) && info.Id == core.TowerID:
-		// The answer of the last request of an earlier attempt was lost
+		// The answer of the last request of an earlier restore was lost
 		return nil, nil
 	case info.Role != string(tower_model.RoleRestore):
 		return nil, wlerrors.Statusf(http.StatusConflict, "the server at [%s] does not wait for a restore, look at its setup page", target.Address)
@@ -56,14 +54,7 @@ func SendBackup(ctx context.Context, core, target tower_model.Instance, sendCont
 		return nil, err
 	}
 
-	attempt := uuid.NewString()
-
-	err = sendDocuments(ctx, core, target, attempt)
-	if err != nil {
-		return nil, err
-	}
-
-	stored, err := file_service.GetStoredContents(core.TowerID)
+	stored, err := ctx.FileService.GetFileSizes(ContentFolder(core.TowerID))
 	if err != nil {
 		return nil, err
 	}
@@ -81,30 +72,57 @@ func SendBackup(ctx context.Context, core, target tower_model.Instance, sendCont
 		return nil, err
 	}
 
-	_, resp, err = client.TowersAPI.FinishRestore(ctx, attempt).Execute()
+	body, dest := io.Pipe()
+	defer body.Close() //nolint:errcheck
 
-	return readResponse[[]string](ctx, resp, err)
+	go func() {
+		_ = dest.CloseWithError(writeDocuments(ctx, core.TowerID, dest))
+	}()
+
+	err = stream(ctx, target, streamTransport{body: body, size: -1}, func(client *api.APIClient) (resp *http.Response, err error) {
+		missing, resp, err = client.TowersAPI.SaveRestoreDocuments(ctx).Execute()
+
+		return resp, err
+	})
+
+	return missing, err
 }
 
-// sendDocuments sends all documents in the backup of a core.
-func sendDocuments(ctx context.Context, core, target tower_model.Instance, attempt string) error {
-	for _, c := range backupCollections {
-		ids, err := backup_model.GetIDs(ctx, c.name, core.TowerID)
+// SendContent streams a content of a core from its backup to a new server. If the backup has another content under this ID, the error is ErrFileNotFound.
+func SendContent(ctx context.Context, core, target tower_model.Instance, contentID string) error {
+	content := file_model.NewWeblensFile(file_model.NewFileOptions{Path: ContentFolder(core.TowerID).Child(contentID, false)})
+
+	body, err := content.Readable()
+	if err != nil {
+		return err
+	}
+
+	return stream(ctx, target, streamTransport{body: body, size: content.Size()}, func(client *api.APIClient) (*http.Response, error) {
+		return client.TowersAPI.SaveRestoreContent(ctx, contentID).Execute()
+	})
+}
+
+// writeDocuments writes all documents in the backup of a core.
+func writeDocuments(ctx context.Context, coreID string, dest io.Writer) error {
+	for _, collection := range backupCollectionNames() {
+		ids, err := backup_model.GetIDs(ctx, collection, coreID)
 		if err != nil {
 			return err
 		}
 
 		for chunk := range slices.Chunk(ids, backupChunkSize) {
-			documents, err := c.load(ctx, core.TowerID, chunk)
+			documents, err := backup_model.GetDocuments(ctx, collection, coreID, chunk)
 			if err != nil {
 				return err
 			}
 
-			err = stream(ctx, target, streamTransport{body: io.NopCloser(bytes.NewReader(documents)), size: int64(len(documents))}, func(client *api.APIClient) (*http.Response, error) {
-				return client.TowersAPI.SaveRestoreDocuments(ctx, attempt, c.name).Execute()
-			})
+			value, err := bson.MarshalExtJSON(documentChunk[any]{Collection: collection, Documents: documents}, true, false)
+			if err == nil {
+				_, err = dest.Write(value)
+			}
+
 			if err != nil {
-				return err
+				return wlerrors.WithStack(err)
 			}
 		}
 	}
@@ -112,157 +130,64 @@ func sendDocuments(ctx context.Context, core, target tower_model.Instance, attem
 	return nil
 }
 
-// StartRestore makes this server wait for the data of a lost one, and returns the code that its backup server needs.
-func StartRestore(ctx context.Context) (code string, err error) {
-	err = requireBlank(ctx)
-	if err != nil {
-		return "", err
-	}
+// ReadDocuments replaces the documents of this server with those from writeDocuments, and can be repeated.
+// It returns the lost server itself without saving it, because that turns this server into the lost one.
+func ReadDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
+	collections := slices.DeleteFunc(backupCollectionNames(), func(name string) bool { return name == tower_model.TowerCollectionKey })
+	towers := []*tower_model.Instance{}
 
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return "", err
-	}
-
-	random, err := cryptography.RandomBytes(32)
-	if err != nil {
-		return "", err
-	}
-
-	local.Role, local.IncomingKey = tower_model.RoleRestore, base64.StdEncoding.EncodeToString(random)
-
-	return local.IncomingKey, tower_model.InitializeLocal(ctx, &local)
-}
-
-// requireBlank returns an error if this server has anything that a restore would replace.
-func requireBlank(ctx context.Context) error {
-	hasFiles, err := file_service.HasUserFiles()
-	if err != nil {
-		return err
-	}
-
-	existing, err := GetBackupChanges(ctx, "", backupCollectionNames())
-	if err != nil {
-		return err
-	}
-
-	count := 0
-	for _, ids := range existing.IDs {
-		count += len(ids)
-	}
-
-	// Each server has a document about itself
-	if hasFiles || count > 1 {
-		return wlerrors.Statusf(http.StatusConflict, "this server has users, files or other servers, a restore needs one with an empty database and an empty data folder")
-	}
-
-	return nil
-}
-
-// deleteRestoreDocuments deletes the documents of all attempts to restore this server.
-func deleteRestoreDocuments(ctx context.Context) error {
-	for _, c := range backupCollections {
-		err := backup_model.Delete(ctx, c.name, restorePrefix)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// SaveRestoreDocuments keeps documents of the lost server until the end of the restore, apart from those of other attempts.
-func SaveRestoreDocuments(ctx context.Context, attempt, collection string, documents json.RawMessage) error {
-	c, err := getBackupCollection(collection)
-	if err != nil {
-		return err
-	}
-
-	return c.save(ctx, restorePrefix+attempt, []string{}, documents)
-}
-
-// FinishRestore turns this server into the lost one, if the attempt sent all documents. It returns the paths of the files that it cannot create.
-func FinishRestore(ctx context.Context, cnf config.Provider, attempt string) (missing []string, err error) {
-	err = requireBlank(ctx)
+	err = tower_model.ReplaceRemotes(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	// Only one attempt gets past this, and from here on the server needs nobody else
-	err = tower_model.AcceptRestore(ctx, restorePrefix+attempt)
-	if err != nil {
-		return nil, err
-	}
-
-	return CompleteRestore(ctx, cnf)
-}
-
-// CompleteRestore copies the documents of a restore to their place, builds the files and starts the services with them.
-// Until the role changes at the end, a start of the server repeats it.
-func CompleteRestore(ctx context.Context, cnf config.Provider) (missing []string, err error) {
-	defer func() {
-		err = wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it, and if that does not help, empty its database and its data folder and restore again")
-	}()
-
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return nil, wlerrors.WithStack(context_service.ErrNoContext)
-	}
-
-	coreID, err := tower_model.GetAcceptedRestore(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, c := range backupCollections {
-		err = backup_model.Restore(ctx, c.name, coreID)
+	// The users leave last and come first, because a restart without users makes this server blank
+	for _, collection := range slices.Backward(collections) {
+		err = db.DeleteDocuments(ctx, collection)
 		if err != nil {
 			return nil, err
 		}
 	}
 
-	missing, err = file_service.RebuildFiles(ctx)
-	if err != nil {
-		return nil, err
+	decoder := json.NewDecoder(src)
+
+	for {
+		value, chunk := json.RawMessage{}, documentChunk[any]{}
+
+		err = decoder.Decode(&value)
+		if err == io.EOF { //nolint:errorlint // Other errors can wrap it
+			break
+		}
+
+		if err == nil {
+			err = bson.UnmarshalExtJSON(value, true, &chunk)
+		}
+
+		if err != nil {
+			return nil, wlerrors.Statusf(http.StatusBadRequest, "could not read the documents: %w", err)
+		}
+
+		if chunk.Collection == tower_model.TowerCollectionKey {
+			servers := documentChunk[*tower_model.Instance]{}
+			err = bson.UnmarshalExtJSON(value, true, &servers)
+			towers = append(towers, servers.Documents...)
+		} else if slices.Contains(collections, chunk.Collection) {
+			err = db.InsertDocuments(ctx, chunk.Collection, chunk.Documents)
+		} else {
+			err = wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", chunk.Collection)
+		}
+
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	err = tower_model.ChangeRole(ctx, tower_model.RoleFinishRestore, tower_model.RoleCore)
-	if err != nil {
-		return nil, err
+	i := slices.IndexFunc(towers, func(t *tower_model.Instance) bool { return t.IsThisTower })
+	if i == -1 {
+		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the server are not complete")
 	}
 
-	appCtx.ClearCache()
+	local = towers[i]
 
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	appCtx = appCtx.WithTowerID(local.TowerID)
-
-	err = startup.RunStartups(appCtx, cnf)
-	if err != nil {
-		return nil, err
-	}
-
-	appCtx.ClientService.ReconnectCores()
-
-	// Thumbnails and search data are not in a backup
-	users, err := appCtx.FileService.GetFileByID(appCtx, file_model.UsersTreeKey)
-	if err != nil {
-		return nil, err
-	}
-
-	_, err = appCtx.DispatchJob(job.ScanDirectoryTask, job.IndexMeta{File: users}, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	// The restore is complete, also if some of them stay
-	deleteErr := deleteRestoreDocuments(ctx)
-	if deleteErr != nil {
-		appCtx.Log().Error().Stack().Err(deleteErr).Msg("Failed to delete the received documents after the restore")
-	}
-
-	return missing, nil
+	return local, tower_model.ReplaceRemotes(ctx, slices.Delete(towers, i, i+1))
 }

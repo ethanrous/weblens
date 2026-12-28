@@ -5,7 +5,6 @@ import (
 	"os"
 	"slices"
 	"syscall"
-	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -88,29 +87,17 @@ func remove(filepath wlfs.Filepath) error {
 
 // link makes dest another name for the file at source.
 func link(source, dest wlfs.Filepath) error {
-	return wlerrors.Wrapf(errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute())), "link %s to %s", source, dest)
+	err := errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute()))
+	if os.IsExist(err) {
+		err = wlerrors.Errorf("%w: %w", file_model.ErrFileAlreadyExists, err)
+	}
+
+	return wlerrors.Wrapf(err, "link %s to %s", source, dest)
 }
 
-// isSameFile reports whether two paths are names of one file.
-func isSameFile(a, b wlfs.Filepath) bool {
-	aInfo, aErr := os.Stat(a.ToAbsolute())
-	bInfo, bErr := os.Stat(b.ToAbsolute())
-
-	return aErr == nil && bErr == nil && os.SameFile(aInfo, bInfo)
-}
-
-// mkdirAll creates a folder and its missing parents.
-func mkdirAll(filepath wlfs.Filepath) error {
-	return file_model.PortableError(os.MkdirAll(filepath.ToAbsolute(), os.ModePerm), filepath)
-}
-
-func setModTime(filepath wlfs.Filepath, modTime time.Time) error {
-	return file_model.PortableError(os.Chtimes(filepath.ToAbsolute(), time.Time{}, modTime), filepath)
-}
-
-// isUnusableName reports whether err comes from a name that the disk refuses, or that something else has.
-func isUnusableName(err error) bool {
-	return slices.ContainsFunc([]error{os.ErrExist, syscall.ENOTDIR, syscall.EISDIR, syscall.ENAMETOOLONG, syscall.EINVAL, syscall.EILSEQ}, func(target error) bool {
+// isNameRefused reports whether the disk refused the name of a file, and not the file itself.
+func isNameRefused(err error) bool {
+	return slices.ContainsFunc([]error{syscall.ENOTDIR, syscall.ENAMETOOLONG, syscall.EINVAL, syscall.EILSEQ}, func(target error) bool {
 		return wlerrors.Is(err, target)
 	})
 }

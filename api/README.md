@@ -137,14 +137,13 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**CreateRemote**](docs/TowersAPI.md#createremote) | **Post** /tower/remote | Create a new remote, and start a backup of a new core
 *TowersAPI* | [**DeleteRemote**](docs/TowersAPI.md#deleteremote) | **Delete** /tower/{serverID} | Delete a remote
 *TowersAPI* | [**EnableTraceLogging**](docs/TowersAPI.md#enabletracelogging) | **Post** /tower/trace | Enable trace logging
-*TowersAPI* | [**FinishRestore**](docs/TowersAPI.md#finishrestore) | **Post** /tower/restore/{attempt}/finish | Turn the new server into the lost one
 *TowersAPI* | [**FlushCache**](docs/TowersAPI.md#flushcache) | **Delete** /tower/cache | Flush Cache
 *TowersAPI* | [**GetBackupChanges**](docs/TowersAPI.md#getbackupchanges) | **Get** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs
 *TowersAPI* | [**GetBackupContent**](docs/TowersAPI.md#getbackupcontent) | **Get** /tower/backup/content/{contentID} | Download a content of this server for a backup, also of a deleted file
 *TowersAPI* | [**GetBackupDocuments**](docs/TowersAPI.md#getbackupdocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
 *TowersAPI* | [**GetPagedHistoryActions**](docs/TowersAPI.md#getpagedhistoryactions) | **Get** /tower/history | Get a page of file actions
 *TowersAPI* | [**GetRemotes**](docs/TowersAPI.md#getremotes) | **Get** /tower | Get all remotes
-*TowersAPI* | [**GetRestoreContents**](docs/TowersAPI.md#getrestorecontents) | **Get** /tower/restore/contents | Get the contents that a restore does not have to send any more
+*TowersAPI* | [**GetRestoreContents**](docs/TowersAPI.md#getrestorecontents) | **Get** /tower/restore/content | Get the contents that a restore does not have to send any more
 *TowersAPI* | [**GetRunningTasks**](docs/TowersAPI.md#getrunningtasks) | **Get** /tower/tasks | Get Running Tasks
 *TowersAPI* | [**GetServerHealthStatus**](docs/TowersAPI.md#getserverhealthstatus) | **Get** /health | Get server health status
 *TowersAPI* | [**GetServerInfo**](docs/TowersAPI.md#getserverinfo) | **Get** /info | Get server info
@@ -152,8 +151,8 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**LaunchBackup**](docs/TowersAPI.md#launchbackup) | **Post** /tower/{serverID}/backup | Launch backup on a tower
 *TowersAPI* | [**ResetTower**](docs/TowersAPI.md#resettower) | **Post** /tower/reset | Reset tower
 *TowersAPI* | [**RestoreCore**](docs/TowersAPI.md#restorecore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new server
-*TowersAPI* | [**SaveRestoreContent**](docs/TowersAPI.md#saverestorecontent) | **Put** /tower/restore/contents/{contentID} | Send a content of the lost server to the new one
-*TowersAPI* | [**SaveRestoreDocuments**](docs/TowersAPI.md#saverestoredocuments) | **Put** /tower/restore/{attempt}/documents/{collection} | Send documents of the lost server to the new one
+*TowersAPI* | [**SaveRestoreContent**](docs/TowersAPI.md#saverestorecontent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost server to the new one
+*TowersAPI* | [**SaveRestoreDocuments**](docs/TowersAPI.md#saverestoredocuments) | **Put** /tower/restore/documents | Send all documents of the lost server to the new one, which becomes the lost one
 *TowersAPI* | [**StartRestore**](docs/TowersAPI.md#startrestore) | **Post** /tower/restore | Make a blank server wait for a restore
 *UsersAPI* | [**ActivateUser**](docs/UsersAPI.md#activateuser) | **Patch** /users/{username}/active | Update active status of user
 *UsersAPI* | [**ChangeDisplayName**](docs/UsersAPI.md#changedisplayname) | **Patch** /users/{username}/fullName | Update display name of a user

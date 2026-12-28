@@ -291,6 +291,26 @@ func (c *ContextualizedCollection[T]) Drop(ctx context.Context) error {
 	return c.collection.Drop(ctx)
 }
 
+// InsertDocuments inserts documents of any type into a collection.
+func InsertDocuments(ctx context.Context, collection string, documents []any) error {
+	col, err := GetCollection[struct{}](ctx, collection)
+	if err == nil {
+		_, err = col.InsertMany(ctx, documents)
+	}
+
+	return WrapError(err, "failed to insert documents into collection [%s]", collection)
+}
+
+// DeleteDocuments deletes all documents of a collection.
+func DeleteDocuments(ctx context.Context, collection string) error {
+	col, err := GetCollection[struct{}](ctx, collection)
+	if err == nil {
+		_, err = col.DeleteMany(ctx, bson.M{})
+	}
+
+	return WrapError(err, "failed to delete the documents of collection [%s]", collection)
+}
+
 func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
 	if ctx == nil {
 		return nil, wlerrors.WithStack(ErrNoDatabase)

@@ -7,14 +7,13 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**createRemote**](#createremote) | **POST** /tower/remote | Create a new remote, and start a backup of a new core|
 |[**deleteRemote**](#deleteremote) | **DELETE** /tower/{serverID} | Delete a remote|
 |[**enableTraceLogging**](#enabletracelogging) | **POST** /tower/trace | Enable trace logging|
-|[**finishRestore**](#finishrestore) | **POST** /tower/restore/{attempt}/finish | Turn the new server into the lost one|
 |[**flushCache**](#flushcache) | **DELETE** /tower/cache | Flush Cache|
 |[**getBackupChanges**](#getbackupchanges) | **GET** /tower/backup/changes | Get the IDs of the documents that a backup of this server needs|
 |[**getBackupContent**](#getbackupcontent) | **GET** /tower/backup/content/{contentID} | Download a content of this server for a backup, also of a deleted file|
 |[**getBackupDocuments**](#getbackupdocuments) | **POST** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys|
 |[**getPagedHistoryActions**](#getpagedhistoryactions) | **GET** /tower/history | Get a page of file actions|
 |[**getRemotes**](#getremotes) | **GET** /tower | Get all remotes|
-|[**getRestoreContents**](#getrestorecontents) | **GET** /tower/restore/contents | Get the contents that a restore does not have to send any more|
+|[**getRestoreContents**](#getrestorecontents) | **GET** /tower/restore/content | Get the contents that a restore does not have to send any more|
 |[**getRunningTasks**](#getrunningtasks) | **GET** /tower/tasks | Get Running Tasks|
 |[**getServerHealthStatus**](#getserverhealthstatus) | **GET** /health | Get server health status|
 |[**getServerInfo**](#getserverinfo) | **GET** /info | Get server info|
@@ -22,8 +21,8 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**launchBackup**](#launchbackup) | **POST** /tower/{serverID}/backup | Launch backup on a tower|
 |[**resetTower**](#resettower) | **POST** /tower/reset | Reset tower|
 |[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new server|
-|[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/contents/{contentID} | Send a content of the lost server to the new one|
-|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/{attempt}/documents/{collection} | Send documents of the lost server to the new one|
+|[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost server to the new one|
+|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Send all documents of the lost server to the new one, which becomes the lost one|
 |[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank server wait for a restore|
 
 # **createRemote**
@@ -173,59 +172,6 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 |**200** | OK |  -  |
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-# **finishRestore**
-> Array<string> finishRestore()
-
-
-### Example
-
-```typescript
-import {
-    TowersApi,
-    Configuration
-} from './api';
-
-const configuration = new Configuration();
-const apiInstance = new TowersApi(configuration);
-
-let attempt: string; //ID of the attempt that sent the documents (default to undefined)
-
-const { status, data } = await apiInstance.finishRestore(
-    attempt
-);
-```
-
-### Parameters
-
-|Name | Type | Description  | Notes|
-|------------- | ------------- | ------------- | -------------|
-| **attempt** | [**string**] | ID of the attempt that sent the documents | defaults to undefined|
-
-
-### Return type
-
-**Array<string>**
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
- - **Content-Type**: Not defined
- - **Accept**: application/json
-
-
-### HTTP response details
-| Status code | Description | Response headers |
-|-------------|-------------|------------------|
-|**200** | Paths of the files that could not be restored |  -  |
-|**401** | Unauthorized |  -  |
-|**409** | Conflict |  -  |
-|**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -984,9 +930,9 @@ No authorization required
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **saveRestoreDocuments**
-> saveRestoreDocuments()
+> Array<string> saveRestoreDocuments()
 
-The body has the documents by ID, as Extended JSON of MongoDB.
+The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 
 ### Example
 
@@ -999,26 +945,16 @@ import {
 const configuration = new Configuration();
 const apiInstance = new TowersApi(configuration);
 
-let attempt: string; //ID of this attempt to restore the server (default to undefined)
-let collection: string; //Collection of the documents (default to undefined)
-
-const { status, data } = await apiInstance.saveRestoreDocuments(
-    attempt,
-    collection
-);
+const { status, data } = await apiInstance.saveRestoreDocuments();
 ```
 
 ### Parameters
-
-|Name | Type | Description  | Notes|
-|------------- | ------------- | ------------- | -------------|
-| **attempt** | [**string**] | ID of this attempt to restore the server | defaults to undefined|
-| **collection** | [**string**] | Collection of the documents | defaults to undefined|
+This endpoint does not have any parameters.
 
 
 ### Return type
 
-void (empty response body)
+**Array<string>**
 
 ### Authorization
 
@@ -1027,15 +963,16 @@ No authorization required
 ### HTTP request headers
 
  - **Content-Type**: Not defined
- - **Accept**: Not defined
+ - **Accept**: application/json
 
 
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**200** | OK |  -  |
+|**200** | Paths of the files that could not be restored |  -  |
 |**400** | Bad Request |  -  |
 |**401** | Unauthorized |  -  |
+|**409** | Conflict |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

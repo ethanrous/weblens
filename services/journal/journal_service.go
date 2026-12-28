@@ -8,12 +8,77 @@ import (
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
+	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/option"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlog"
 )
+
+// SkipKey can be set in the context to skip journaling for file operations.
+const SkipKey = "skipJournal"
+
+type restoredFileKey struct{}
+
+// WithRestoredFile returns a context in which a new file counts as the restore of a past one.
+func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
+	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
+}
+
+// RecordNewFile adds a new file to the history of this server, and gives the file its ID.
+func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	// The history of the lost server has all of its files already
+	if local.Role == tower_model.RoleRestore {
+		known, err := history.GetActionAtFilepath(ctx, file.GetPortablePath())
+		if err == nil {
+			file.SetID(known.FileID)
+		}
+
+		return err
+	}
+
+	if _, ok := history.FileEventFromContext(ctx); !ok {
+		ctx = history.WithFileEvent(ctx)
+	}
+
+	action := history.NewCreateAction(ctx, file)
+
+	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
+	if isRestored {
+		action = history.NewRestoreAction(ctx, file, pastFileID)
+	}
+
+	if _, skip := ctx.Value(SkipKey).(bool); !skip {
+		err = history.SaveAction(ctx, &action)
+	}
+
+	file.SetID(action.FileID)
+
+	return err
+}
+
+// RecordContent completes the entry of a file that was recorded without content, but has content on the disk now.
+func RecordContent(ctx context.Context, action *history.FileAction, path wlfs.Filepath) (err error) {
+	file := file_model.NewWeblensFile(file_model.NewFileOptions{Path: path})
+	if file.IsDir() || file.Size() == 0 || !file_model.IsEmptyContentID(action.ContentID) {
+		return nil
+	}
+
+	action.ContentID, err = file_model.GenerateContentID(ctx, file)
+	if err != nil {
+		return err
+	}
+
+	action.Size = file.Size()
+
+	return history.UpdateAction(ctx, action)
+}
 
 // getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
 func getPastActionAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (history.FileAction, error) {

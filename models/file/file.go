@@ -58,6 +58,9 @@ var ErrDirectoryAlreadyExists = wlerrors.Statusf(http.StatusConflict, "directory
 // ErrFileAlreadyExists is returned when attempting to create a file that already exists.
 var ErrFileAlreadyExists = wlerrors.Statusf(http.StatusConflict, "file already exists")
 
+// ErrUnusableFilename is returned for a name that Weblens or the disk refuses.
+var ErrUnusableFilename = wlerrors.Statusf(http.StatusBadRequest, "filename cannot be used")
+
 // ErrFileHistoryMissing is returned when file history is missing for a requested operation, but the file exists on the filesystem.
 // Notably this should only be used in the case that history will not be created automatically.
 var ErrFileHistoryMissing = wlerrors.New("file exists on filesystem but no history found")

@@ -318,107 +318,6 @@ func (a *TowersAPIService) EnableTraceLoggingExecute(r ApiEnableTraceLoggingRequ
 	return localVarHTTPResponse, nil
 }
 
-type ApiFinishRestoreRequest struct {
-	ctx context.Context
-	ApiService *TowersAPIService
-	attempt string
-}
-
-func (r ApiFinishRestoreRequest) Execute() ([]string, *http.Response, error) {
-	return r.ApiService.FinishRestoreExecute(r)
-}
-
-/*
-FinishRestore Turn the new server into the lost one
-
- @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
- @param attempt ID of the attempt that sent the documents
- @return ApiFinishRestoreRequest
-*/
-func (a *TowersAPIService) FinishRestore(ctx context.Context, attempt string) ApiFinishRestoreRequest {
-	return ApiFinishRestoreRequest{
-		ApiService: a,
-		ctx: ctx,
-		attempt: attempt,
-	}
-}
-
-// Execute executes the request
-//  @return []string
-func (a *TowersAPIService) FinishRestoreExecute(r ApiFinishRestoreRequest) ([]string, *http.Response, error) {
-	var (
-		localVarHTTPMethod   = http.MethodPost
-		localVarPostBody     interface{}
-		formFiles            []formFile
-		localVarReturnValue  []string
-	)
-
-	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.FinishRestore")
-	if err != nil {
-		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
-	}
-
-	localVarPath := localBasePath + "/tower/restore/{attempt}/finish"
-	localVarPath = strings.Replace(localVarPath, "{"+"attempt"+"}", url.PathEscape(parameterValueToString(r.attempt, "attempt")), -1)
-
-	localVarHeaderParams := make(map[string]string)
-	localVarQueryParams := url.Values{}
-	localVarFormParams := url.Values{}
-
-	// to determine the Content-Type header
-	localVarHTTPContentTypes := []string{}
-
-	// set Content-Type header
-	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
-	if localVarHTTPContentType != "" {
-		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
-	}
-
-	// to determine the Accept header
-	localVarHTTPHeaderAccepts := []string{"application/json"}
-
-	// set Accept header
-	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
-	if localVarHTTPHeaderAccept != "" {
-		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
-	}
-	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
-	if err != nil {
-		return localVarReturnValue, nil, err
-	}
-
-	localVarHTTPResponse, err := a.client.callAPI(req)
-	if err != nil || localVarHTTPResponse == nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	localVarBody, err := io.ReadAll(localVarHTTPResponse.Body)
-	localVarHTTPResponse.Body.Close()
-	localVarHTTPResponse.Body = io.NopCloser(bytes.NewBuffer(localVarBody))
-	if err != nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	if localVarHTTPResponse.StatusCode >= 300 {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: localVarHTTPResponse.Status,
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-	if err != nil {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: err.Error(),
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	return localVarReturnValue, localVarHTTPResponse, nil
-}
-
 type ApiFlushCacheRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService
@@ -1095,7 +994,7 @@ func (a *TowersAPIService) GetRestoreContentsExecute(r ApiGetRestoreContentsRequ
 		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
 	}
 
-	localVarPath := localBasePath + "/tower/restore/contents"
+	localVarPath := localBasePath + "/tower/restore/content"
 
 	localVarHeaderParams := make(map[string]string)
 	localVarQueryParams := url.Values{}
@@ -1922,7 +1821,7 @@ func (a *TowersAPIService) SaveRestoreContentExecute(r ApiSaveRestoreContentRequ
 		return nil, &GenericOpenAPIError{error: err.Error()}
 	}
 
-	localVarPath := localBasePath + "/tower/restore/contents/{contentID}"
+	localVarPath := localBasePath + "/tower/restore/content/{contentID}"
 	localVarPath = strings.Replace(localVarPath, "{"+"contentID"+"}", url.PathEscape(parameterValueToString(r.contentID, "contentID")), -1)
 
 	localVarHeaderParams := make(map[string]string)
@@ -1988,49 +1887,43 @@ func (a *TowersAPIService) SaveRestoreContentExecute(r ApiSaveRestoreContentRequ
 type ApiSaveRestoreDocumentsRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService
-	attempt string
-	collection string
 }
 
-func (r ApiSaveRestoreDocumentsRequest) Execute() (*http.Response, error) {
+func (r ApiSaveRestoreDocumentsRequest) Execute() ([]string, *http.Response, error) {
 	return r.ApiService.SaveRestoreDocumentsExecute(r)
 }
 
 /*
-SaveRestoreDocuments Send documents of the lost server to the new one
+SaveRestoreDocuments Send all documents of the lost server to the new one, which becomes the lost one
 
-The body has the documents by ID, as Extended JSON of MongoDB.
+The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
- @param attempt ID of this attempt to restore the server
- @param collection Collection of the documents
  @return ApiSaveRestoreDocumentsRequest
 */
-func (a *TowersAPIService) SaveRestoreDocuments(ctx context.Context, attempt string, collection string) ApiSaveRestoreDocumentsRequest {
+func (a *TowersAPIService) SaveRestoreDocuments(ctx context.Context) ApiSaveRestoreDocumentsRequest {
 	return ApiSaveRestoreDocumentsRequest{
 		ApiService: a,
 		ctx: ctx,
-		attempt: attempt,
-		collection: collection,
 	}
 }
 
 // Execute executes the request
-func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocumentsRequest) (*http.Response, error) {
+//  @return []string
+func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocumentsRequest) ([]string, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodPut
 		localVarPostBody     interface{}
 		formFiles            []formFile
+		localVarReturnValue  []string
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.SaveRestoreDocuments")
 	if err != nil {
-		return nil, &GenericOpenAPIError{error: err.Error()}
+		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
 	}
 
-	localVarPath := localBasePath + "/tower/restore/{attempt}/documents/{collection}"
-	localVarPath = strings.Replace(localVarPath, "{"+"attempt"+"}", url.PathEscape(parameterValueToString(r.attempt, "attempt")), -1)
-	localVarPath = strings.Replace(localVarPath, "{"+"collection"+"}", url.PathEscape(parameterValueToString(r.collection, "collection")), -1)
+	localVarPath := localBasePath + "/tower/restore/documents"
 
 	localVarHeaderParams := make(map[string]string)
 	localVarQueryParams := url.Values{}
@@ -2046,7 +1939,7 @@ func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocuments
 	}
 
 	// to determine the Accept header
-	localVarHTTPHeaderAccepts := []string{}
+	localVarHTTPHeaderAccepts := []string{"application/json"}
 
 	// set Accept header
 	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
@@ -2055,19 +1948,19 @@ func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocuments
 	}
 	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
 	if err != nil {
-		return nil, err
+		return localVarReturnValue, nil, err
 	}
 
 	localVarHTTPResponse, err := a.client.callAPI(req)
 	if err != nil || localVarHTTPResponse == nil {
-		return localVarHTTPResponse, err
+		return localVarReturnValue, localVarHTTPResponse, err
 	}
 
 	localVarBody, err := io.ReadAll(localVarHTTPResponse.Body)
 	localVarHTTPResponse.Body.Close()
 	localVarHTTPResponse.Body = io.NopCloser(bytes.NewBuffer(localVarBody))
 	if err != nil {
-		return localVarHTTPResponse, err
+		return localVarReturnValue, localVarHTTPResponse, err
 	}
 
 	if localVarHTTPResponse.StatusCode >= 300 {
@@ -2075,10 +1968,19 @@ func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocuments
 			body:  localVarBody,
 			error: localVarHTTPResponse.Status,
 		}
-		return localVarHTTPResponse, newErr
+		return localVarReturnValue, localVarHTTPResponse, newErr
 	}
 
-	return localVarHTTPResponse, nil
+	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
+	if err != nil {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: err.Error(),
+		}
+		return localVarReturnValue, localVarHTTPResponse, newErr
+	}
+
+	return localVarReturnValue, localVarHTTPResponse, nil
 }
 
 type ApiStartRestoreRequest struct {

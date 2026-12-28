@@ -7,7 +7,7 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	file_service "github.com/ethanrous/weblens/services/file"
+	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -15,12 +15,19 @@ import (
 func CopyFileFromCore(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.BackupCoreFileMeta)
 
+	ctx, ok := context_service.FromContext(tsk.Ctx)
+	if !ok {
+		tsk.Fail(wlerrors.WithStack(context_service.ErrNoContext))
+
+		return
+	}
+
 	var err error
 	if meta.RestoreTo.Address != "" {
-		err = tower_service.SendContent(tsk.Ctx, meta.Core, meta.RestoreTo, meta.Content.ID)
+		err = tower_service.SendContent(ctx, meta.Core, meta.RestoreTo, meta.Content.ID)
 	} else {
-		err = file_service.StoreContent(meta.Core.TowerID, meta.Content.ID, func(dest io.Writer) error {
-			return tower_service.DownloadContentFromCore(tsk.Ctx, meta.Core, meta.Content.ID, dest)
+		err = ctx.FileService.StoreContent(tower_service.ContentFolder(meta.Core.TowerID), meta.Content.ID, func(dest io.Writer) error {
+			return tower_service.DownloadContentFromCore(ctx, meta.Core, meta.Content.ID, dest)
 		})
 	}
 

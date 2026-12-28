@@ -5,7 +5,7 @@ The file service: every change to a file goes through it, because it has to reac
 - Disk operations are in `file_system.go` (`touch`, `mkdir`, `rename`, `remove`, `exists`, `isTaken`, `getChildFilepaths`). Add new ones there, with a `wlfs.Filepath` as parameter.
 - Errors of the `os` package contain the absolute path. Return them with the portable one, as `touch` does.
 - `exists` follows symlinks. Use `isTaken` to find out if a name is free, it also sees a broken symlink.
-- Create files and folders with `CreateFile` and `CreateFolder`. Their common part `createIn` locks the parent, so a load of the folder sees the new file on disk and in memory, or not at all.
+- Create files and folders with `CreateFile`, `CreateFolder` and `LinkContent`, which makes a file with a content that the server already has. Their common part `createIn` locks the parent, so a load of the folder sees the new file on disk and in memory, or not at all.
 - Pick a free name with `MakeUniqueChildName` while you hold the lock of the folder, and keep the lock until the name is used.
 - Load folders before you take a lock. `loadOneDirectory` takes the lock of the folder that it loads.
 - Only files in memory get a history entry. `RecursiveEnsureChildrenLoaded` loads everything below a folder.
@@ -15,6 +15,7 @@ The file service: every change to a file goes through it, because it has to reac
 - Deleted content stays in the `RESTORE` tree as a hard link. The name is the content ID. The content of a core that this server backs up is below a folder with the tower ID of the core.
 - Of the `CACHES` tree, only the zips are in memory. `GetMediaCacheByFilename` returns a file without a parent. `DeleteCacheFile` handles both.
 - Of the files of a core, a backup server has only the content, no names or folders. `StoreContent` hashes a download under a temporary name and only renames it if it has the wanted content ID. So the name of a file is always right, and several backups can run at the same time.
-- `GetContentPath` finds a content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree.
-- `RebuildFiles` makes the user files from the history and the `RESTORE` tree, and keeps their IDs, while `RestoreFiles` makes new ones. The files are hard links, so files with the same content share one modification time.
+- `FindContent` finds a content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree.
+- The methods know nothing about restores, backups or cores. The handlers do: `restoreFiles` for past files of a user, `placeFiles` for a whole server.
+- `journal.RecordNewFile` decides if a new file gets a history entry, which one, and its ID. A method here has no check of its own for that.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.

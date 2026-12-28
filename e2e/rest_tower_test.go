@@ -11,7 +11,6 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
-	backup_model "github.com/ethanrous/weblens/models/backup"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/session"
@@ -99,11 +98,6 @@ func TestInitializeTowerSessionError(t *testing.T) {
 		Password: "adminadmin1",
 	}
 
-	// A restore that was given up, and a core that this server backed up before a reset
-	for _, coreID := range []string{"restore-attempt", "core"} {
-		require.NoError(t, backup_model.Save(setup.ctx, usermodel.UserCollectionKey, coreID, []string{}, map[string]*usermodel.User{"lost": {Username: "lost"}}))
-	}
-
 	// Make Mongo reject every new session
 	setSessionValidator(bson.M{"never": true})
 
@@ -126,12 +120,6 @@ func TestInitializeTowerSessionError(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, users, 1)
 	assert.Equal(t, params.Username, users[0].Username)
-
-	for coreID, want := range map[string]int{"restore-attempt": 0, "core": 1} {
-		ids, err := backup_model.GetIDs(setup.ctx, usermodel.UserCollectionKey, coreID)
-		require.NoError(t, err)
-		assert.Len(t, ids, want)
-	}
 }
 
 func TestGetRemotes(t *testing.T) {

@@ -434,7 +434,7 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 			continue
 		}
 
-		err := c.Send(jobs.NewBackupStateNotification(backupTask))
+		err := c.Send(jobs.NewStateNotification(backupTask))
 		if err != nil {
 			return err
 		}

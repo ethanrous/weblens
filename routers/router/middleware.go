@@ -210,15 +210,17 @@ func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 func RequireRestoreCode(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {
 		local, err := tower_model.GetLocal(ctx)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
+		if err == nil && (local.Role != tower_model.RoleRestore || subtle.ConstantTimeCompare([]byte(ctx.Header("Authorization")), []byte("Bearer "+local.IncomingKey)) != 1) {
+			err = wlerrors.Statusf(http.StatusUnauthorized, "not the code of a restore")
 		}
 
-		hasCode := subtle.ConstantTimeCompare([]byte(ctx.Header("Authorization")), []byte("Bearer "+local.IncomingKey)) == 1
-		if local.Role != tower_model.RoleRestore || !hasCode {
-			ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(ErrNotAuthorized, "not the code of a restore"))
+		if err == nil {
+			// The data of a server takes longer than this one waits for other requests
+			err = http.NewResponseController(ctx.W).SetReadDeadline(time.Time{})
+		}
+
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
 
 			return
 		}

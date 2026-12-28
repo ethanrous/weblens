@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	backup_model "github.com/ethanrous/weblens/models/backup"
 	"github.com/ethanrous/weblens/models/db"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlslices"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -31,8 +31,6 @@ const (
 	RoleBackup Role = "backup"
 	// RoleRestore is the role of a blank server that waits for the data of a lost one. Its IncomingKey is the code for that.
 	RoleRestore Role = "restore"
-	// RoleFinishRestore is the role of a server that has all data of a lost one, but does not use it yet.
-	RoleFinishRestore Role = "finishRestore"
 )
 
 // ErrTowerNotFound is returned when a tower cannot be found.
@@ -243,59 +241,38 @@ func InitializeLocal(ctx context.Context, tower *Instance) error {
 	return nil
 }
 
-// ChangeRole gives the local tower another role. It fails if the tower does not have the role from, so only one of several calls succeeds.
-func ChangeRole(ctx context.Context, from, to Role) error {
-	col, err := db.GetCollection[*Instance](ctx, TowerCollectionKey)
-	if err != nil {
-		return err
+// ReplaceRemotes replaces all remotes with those of another server. The copies that it had of its cores are lost.
+func ReplaceRemotes(ctx context.Context, remotes []*Instance) error {
+	for _, remote := range remotes {
+		if remote.IsCore() {
+			remote.BackupPosition, remote.LastBackup, remote.LastBackupSize = "", 0, 0
+		}
 	}
 
-	res, err := col.UpdateMany(ctx, bson.M{"isThisTower": true, "towerRole": from}, bson.M{"$set": bson.M{"towerRole": to}})
-	if err == nil && res.MatchedCount == 0 {
-		return wlerrors.WithStack(ErrTowerAlreadyInitialized)
-	}
-
-	return db.WrapError(err, "failed to change the role of this server to [%s]", to)
+	return replace(ctx, bson.M{"isThisTower": false}, remotes)
 }
 
-// AcceptRestore ends the wait for the documents of a core. It fails if they do not have the core itself, which comes last, or if this server no longer waits.
-func AcceptRestore(ctx context.Context, coreID string) error {
+// ReplaceLocal replaces the local tower, so this server becomes another one.
+func ReplaceLocal(ctx context.Context, tower *Instance) error {
+	return replace(ctx, bson.M{"isThisTower": true}, []*Instance{tower})
+}
+
+func replace(ctx context.Context, filter bson.M, towers []*Instance) error {
 	return db.WithTransaction(ctx, func(ctx context.Context) error {
-		col, err := db.GetCollection[struct{}](ctx, backup_model.CollectionKey(TowerCollectionKey))
+		col, err := db.GetCollection[*Instance](ctx, TowerCollectionKey)
 		if err != nil {
 			return err
 		}
 
-		// A backup of a server in the last step of a restore has this role too, and only one core may have it
-		_, err = col.UpdateMany(ctx, bson.M{"row.towerRole": RoleFinishRestore}, bson.M{"$set": bson.M{"row.towerRole": RoleCore}})
-		if err != nil {
-			return db.WrapError(err, "failed to reset the role of other cores")
+		_, err = col.DeleteMany(ctx, filter)
+		if err != nil || len(towers) == 0 {
+			return db.WrapError(err, "failed to delete towers")
 		}
 
-		// The copies that the core had of other servers are not in its backup
-		_, err = col.UpdateMany(ctx, bson.M{"towerID": coreID}, bson.M{"$set": bson.M{"row.backupPosition": "", "row.lastBackup": 0, "row.lastBackupSizeBytes": 0}})
-		if err == nil {
-			_, err = col.UpdateOne(ctx, bson.M{"towerID": coreID, "row.isThisTower": true}, bson.M{"$set": bson.M{"row.towerRole": RoleFinishRestore}})
-		}
+		_, err = col.InsertMany(ctx, wlslices.Map(towers, func(t *Instance) any { return t }))
 
-		if err != nil {
-			return wlerrors.Statusf(http.StatusConflict, "some documents of the server are missing, start the restore again: %w", err)
-		}
-
-		return ChangeRole(ctx, RoleRestore, RoleFinishRestore)
+		return db.WrapError(err, "failed to save towers")
 	})
-}
-
-// GetAcceptedRestore returns the ID of the core that AcceptRestore accepted.
-func GetAcceptedRestore(ctx context.Context) (coreID string, err error) {
-	col, err := db.GetCollection[backup_model.Row[Instance]](ctx, backup_model.CollectionKey(TowerCollectionKey))
-	if err != nil {
-		return "", err
-	}
-
-	core, err := col.FindOneAs(ctx, bson.M{"row.isThisTower": true, "row.towerRole": RoleFinishRestore})
-
-	return core.TowerID, db.WrapError(err, "failed to find the documents of the restore")
 }
 
 // GetRemotes retrieves all remote tower instances, also those that are removed or that an older version copied from a core.

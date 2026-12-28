@@ -190,7 +190,7 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 	*file_model.WeblensFileImpl, error,
 ) {
 	if err := cryptography.ValidateFilename(filename); err != nil {
-		return nil, wlerrors.Errorf("invalid filename: %w", err)
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
 	}
 
 	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
@@ -217,11 +217,30 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 // CreateFolder creates a new folder in the specified parent directory.
 func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.WeblensFileImpl, folderName string) (*file_model.WeblensFileImpl, error) {
 	if err := cryptography.ValidateFilename(folderName); err != nil {
-		return nil, wlerrors.Errorf("invalid folder name: %w", err)
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
 	}
 
 	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
 		return mkdir(parent.GetPortablePath().Child(folderName, true))
+	})
+}
+
+// LinkContent creates a new file in the specified parent directory, with a content that this server already has.
+func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.WeblensFileImpl, filename, contentID string) (*file_model.WeblensFileImpl, error) {
+	if err := cryptography.ValidateFilename(filename); err != nil {
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+	}
+
+	// Finding the content can load other folders, so it comes before the lock
+	source, err := fs.FindContent(ctx, contentID)
+	if err != nil {
+		return nil, err
+	}
+
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		path := parent.GetPortablePath().Child(filename, false)
+
+		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), link(source, path)
 	})
 }
 
@@ -314,89 +333,6 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	errs = append(errs, fs.notifyResized(ctx, appCtx, files[0].GetParent()))
 
 	return errors.Join(errs...)
-}
-
-// restorePair tracks a file to be restored along with its destination parent.
-type restorePair struct {
-	parent *file_model.WeblensFileImpl
-	fileID string
-}
-
-// RestoreFiles restores files to a previous state from their history at the specified time.
-// It reconstructs past file states and hard-links content from the RESTORE tree back into the USERS tree.
-func (fs *ServiceImpl) RestoreFiles(ctx context.Context, ids []string, newParent *file_model.WeblensFileImpl, restoreTime time.Time) error {
-	queue := make([]restorePair, 0, len(ids))
-	for _, id := range ids {
-		queue = append(queue, restorePair{parent: newParent, fileID: id})
-	}
-
-	actions := make([]history.FileAction, 0)
-	restoredFiles := make([]*file_model.WeblensFileImpl, 0)
-
-	// Actions created during a transaction automatically get an event ID and timestamp, so we don't need to set those manually here
-	err := db.WithTransaction(ctx, func(ctx context.Context) error {
-		for len(queue) > 0 {
-			current := queue[0]
-			queue = queue[1:]
-
-			pastFile, err := journal.GetPastFileByID(ctx, current.fileID, restoreTime)
-			if err != nil {
-				return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", current.fileID, restoreTime)
-			}
-
-			restoredFile, restoreAction, err := fs.restoreFile(ctx, pastFile, current.parent)
-			if err != nil {
-				return err
-			}
-
-			actions = append(actions, restoreAction)
-			restoredFiles = append(restoredFiles, restoredFile)
-
-			// Enqueue children for restoration
-			for _, child := range pastFile.GetChildren() {
-				queue = append(queue, restorePair{parent: restoredFile, fileID: child.ID()})
-			}
-		}
-
-		err := history.SaveActions(ctx, actions)
-		if err != nil {
-			return wlerrors.Wrap(err, "failed to save restore actions")
-		}
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	err = fs.ResizeUp(ctx, newParent)
-	if err != nil {
-		return err
-	}
-
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.New("failed to get app context")
-	}
-
-	parentInfo, err := reshape.WeblensFileToFileInfo(ctx, newParent)
-	if err != nil {
-		return err
-	}
-
-	notifs := notify.NewFileNotification(ctx, parentInfo, websocket_mod.FileUpdatedEvent)
-	for _, f := range restoredFiles {
-		fInfo, infoErr := reshape.WeblensFileToFileInfo(ctx, f)
-		if infoErr != nil {
-			continue
-		}
-
-		notifs = append(notifs, notify.NewFileNotification(ctx, fInfo, websocket_mod.FileCreatedEvent)...)
-	}
-
-	appCtx.Notify(ctx, notifs...)
-
-	return nil
 }
 
 // NewZip creates a new zip file for archiving purposes.
@@ -676,12 +612,16 @@ func (fs *ServiceImpl) setFileInternal(id string, f *file_model.WeblensFileImpl)
 }
 
 // SkipJournalKey can be set in the context to skip journaling for file operations.
-const SkipJournalKey = "skipJournal"
+const SkipJournalKey = journal.SkipKey
 
 // createIn creates a file or folder on disk and adds it to parent. A load of parent sees it only after both.
 func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensFileImpl, create func() (*file_model.WeblensFileImpl, error)) (newF *file_model.WeblensFileImpl, err error) {
 	err = parent.WithLock(func() error {
 		newF, err = create()
+		if isNameRefused(err) {
+			err = wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+		}
+
 		if err != nil {
 			return err
 		}
@@ -708,21 +648,10 @@ func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_mode
 		return err
 	}
 
-	if _, ok := history.FileEventFromContext(ctx); !ok {
-		ctx = history.WithFileEvent(ctx)
+	err = journal.RecordNewFile(ctx, newF)
+	if err != nil {
+		return err
 	}
-
-	action := history.NewCreateAction(ctx, newF)
-
-	_, ok := ctx.Value(SkipJournalKey).(bool)
-	if !ok {
-		err = history.SaveAction(ctx, &action)
-		if err != nil {
-			return err
-		}
-	}
-
-	newF.SetID(action.FileID)
 
 	err = fs.AddFile(ctx, newF)
 	if err != nil {
@@ -980,90 +909,4 @@ func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service
 	appCtx.Notify(ctx, notify.NewFileNotification(ctx, folderInfo, websocket_mod.FileUpdatedEvent)...)
 
 	return nil
-}
-
-// restoreFile recreates a past file or folder in parent under a free name. Content is hard-linked from the RESTORE tree (or live USERS tree).
-func (fs *ServiceImpl) restoreFile(ctx context.Context, pastFile, parent *file_model.WeblensFileImpl) (restored *file_model.WeblensFileImpl, action history.FileAction, err error) {
-	create := mkdir
-
-	if !pastFile.IsDir() {
-		contentID := pastFile.GetContentID()
-
-		// An empty file has no kept content, but its live file can have content that was written outside of Weblens.
-		wasEmpty := pastFile.Size() == 0 && file_model.IsEmptyContentID(contentID)
-		if wasEmpty {
-			contentID = ""
-		}
-
-		// Finding the source can load other folders, so it comes before the lock.
-		sourcePath, err := fs.findRestoreSource(ctx, pastFile.ID(), contentID)
-		if err != nil && !wasEmpty {
-			return nil, action, wlerrors.Wrapf(err, "failed to find restore source for file [%s]", pastFile.ID())
-		}
-
-		create = func(destPath file_system.Filepath) (*file_model.WeblensFileImpl, error) {
-			if sourcePath.IsZero() {
-				_, err = touch(destPath, os.O_EXCL)
-			} else {
-				err = link(sourcePath, destPath)
-			}
-
-			if err != nil {
-				return nil, err
-			}
-
-			f := file_model.NewWeblensFile(file_model.NewFileOptions{Path: destPath, ContentID: contentID, Size: pastFile.Size()})
-			_, err = file_model.GenerateContentID(ctx, f)
-
-			return f, err
-		}
-	}
-
-	err = parent.WithLock(func() error {
-		destPath, err := MakeUniqueChildName(parent.GetPortablePath(), pastFile.GetPortablePath().Filename(), pastFile.IsDir())
-		if err != nil {
-			return err
-		}
-
-		restored, err = create(destPath)
-		if err != nil {
-			return err
-		}
-
-		err = restored.SetParent(parent)
-		if err != nil {
-			return err
-		}
-
-		err = parent.AddChild(restored)
-		if err != nil {
-			return err
-		}
-
-		action = history.NewRestoreAction(ctx, restored, pastFile.ID())
-
-		return fs.AddFile(ctx, restored)
-	})
-
-	return restored, action, err
-}
-
-// findRestoreSource locates the content for a file being restored,
-// checking the RESTORE tree first, then falling back to the live USERS tree.
-func (fs *ServiceImpl) findRestoreSource(ctx context.Context, fileID, contentID string) (file_system.Filepath, error) {
-	restorePath := file_system.BuildFilePath(file_model.RestoreTreeKey, contentID)
-	if contentID != "" && exists(restorePath) {
-		return restorePath, nil
-	}
-
-	// Fall back to the live file if it still exists
-	liveFile, err := fs.GetFileByID(ctx, fileID)
-	if err == nil && liveFile != nil {
-		livePath := liveFile.GetPortablePath()
-		if info, statErr := os.Stat(livePath.ToAbsolute()); statErr == nil && (contentID != "" || liveFile.ID() == fileID && info.Size() != 0) {
-			return livePath, nil
-		}
-	}
-
-	return file_system.Filepath{}, wlerrors.Errorf("content [%s] not found in restore tree or live tree for file [%s]", contentID, fileID)
 }

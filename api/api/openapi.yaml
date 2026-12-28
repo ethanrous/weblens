@@ -2166,7 +2166,7 @@ paths:
       summary: Make a blank server wait for a restore
       tags:
       - Towers
-  /tower/restore/contents:
+  /tower/restore/content:
     get:
       operationId: GetRestoreContents
       responses:
@@ -2190,7 +2190,7 @@ paths:
       summary: Get the contents that a restore does not have to send any more
       tags:
       - Towers
-  /tower/restore/contents/{contentID}:
+  /tower/restore/content/{contentID}:
     put:
       description: The body is the content.
       operationId: SaveRestoreContent
@@ -2222,51 +2222,12 @@ paths:
       summary: Send a content of the lost server to the new one
       tags:
       - Towers
-  /tower/restore/{attempt}/documents/{collection}:
+  /tower/restore/documents:
     put:
-      description: "The body has the documents by ID, as Extended JSON of MongoDB."
+      description: "The contents have to be there already. The body is a stream of\
+        \ JSON values. Each one has the name of a collection and some of its documents\
+        \ by ID, as Extended JSON of MongoDB."
       operationId: SaveRestoreDocuments
-      parameters:
-      - description: ID of this attempt to restore the server
-        in: path
-        name: attempt
-        required: true
-        schema:
-          type: string
-      - description: Collection of the documents
-        in: path
-        name: collection
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content: {}
-          description: OK
-        "400":
-          content: {}
-          description: Bad Request
-        "401":
-          content: {}
-          description: Unauthorized
-        "500":
-          content: {}
-          description: Internal Server Error
-      security:
-      - ApiKeyAuth: []
-      summary: Send documents of the lost server to the new one
-      tags:
-      - Towers
-  /tower/restore/{attempt}/finish:
-    post:
-      operationId: FinishRestore
-      parameters:
-      - description: ID of the attempt that sent the documents
-        in: path
-        name: attempt
-        required: true
-        schema:
-          type: string
       responses:
         "200":
           content:
@@ -2276,6 +2237,9 @@ paths:
                   type: string
                 type: array
           description: Paths of the files that could not be restored
+        "400":
+          content: {}
+          description: Bad Request
         "401":
           content: {}
           description: Unauthorized
@@ -2287,7 +2251,8 @@ paths:
           description: Internal Server Error
       security:
       - ApiKeyAuth: []
-      summary: Turn the new server into the lost one
+      summary: "Send all documents of the lost server to the new one, which becomes\
+        \ the lost one"
       tags:
       - Towers
   /tower/tasks:

@@ -10,7 +10,6 @@ import (
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	"github.com/ethanrous/weblens/modules/wlerrors"
-	file_service "github.com/ethanrous/weblens/services/file"
 )
 
 // DownloadContentFromCore streams a content from a core server to the destination. If the core does not have it, the error is ErrFileNotFound.
@@ -22,20 +21,7 @@ func DownloadContentFromCore(ctx context.Context, core tower_model.Instance, con
 	})
 }
 
-// SendContent streams a content of a core from its backup to a new server. If the backup has another content under this ID, the error is ErrFileNotFound.
-func SendContent(ctx context.Context, core, target tower_model.Instance, contentID string) error {
-	content := file_service.GetStoredContent(core.TowerID, contentID)
-
-	body, err := content.Readable()
-	if err != nil {
-		return err
-	}
-
-	return stream(ctx, target, streamTransport{body: body, size: content.Size()}, func(client *api.APIClient) (*http.Response, error) {
-		return client.TowersAPI.SaveRestoreContent(ctx, contentID).Execute()
-	})
-}
-
+// stream makes a request with a client that does not read the bodies into memory. If the other server does not have the content, the error is ErrFileNotFound.
 func stream(ctx context.Context, tower tower_model.Instance, transport streamTransport, request func(client *api.APIClient) (*http.Response, error)) error {
 	client, err := getAPIClient(ctx, tower)
 	if err != nil {
@@ -54,7 +40,7 @@ func stream(ctx context.Context, tower tower_model.Instance, transport streamTra
 	return nil
 }
 
-// streamTransport sends body, and writes the body of a successful response to dest and leaves it empty, because the API client reads each body into memory.
+// streamTransport sends body, whose size is -1 if it is not known, and writes the body of a successful response to dest and leaves it empty.
 type streamTransport struct {
 	body io.ReadCloser
 	size int64

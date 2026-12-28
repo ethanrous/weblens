@@ -13,7 +13,7 @@ func RegisterJobs(workerPool *task.WorkerPool) {
 	workerPool.RegisterJob(job_model.CreateZipTask, CreateZip, task.Options{Persistent: true, Unique: false, Priority: task.PriorityXHigh})
 	workerPool.RegisterJob(job_model.BackupTask, DoBackup)
 	workerPool.RegisterJob(job_model.CopyFileFromCoreTask, CopyFileFromCore)
-	workerPool.RegisterJob(job_model.RestoreCoreTask, DoBackup)
+	workerPool.RegisterJob(job_model.RestoreCoreTask, RestoreCore)
 	workerPool.RegisterJob(job_model.LoadFilesystemTask, LoadAtPath, task.Options{Priority: task.PriorityXHigh})
 	workerPool.RegisterJob(job_model.ExtractAndEmbedTask, ExtractAndEmbedFile, task.Options{Priority: task.PriorityBackground})
 }

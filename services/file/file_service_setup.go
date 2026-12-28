@@ -15,6 +15,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/journal"
 )
 
 type doFileCreationContextKey struct{}
@@ -115,7 +116,7 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 
 	start := time.Now()
 
-	for _, root := range []file_system.Filepath{file_model.CacheRootPath, file_model.ThumbsDirPath, file_model.RestoreDirPath, file_model.ZipsDirPath} {
+	for _, root := range []file_system.Filepath{file_model.CacheRootPath, file_model.ThumbsDirPath, file_model.RestoreDirPath, file_model.ZipsDirPath, file_model.UsersRootPath} {
 		if err := fs.makeRoot(ctx, root); err != nil {
 			return err
 		}
@@ -128,10 +129,6 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 
 	if local.Role == tower_model.RoleCore {
 		appCtx = appCtx.WithValue(doFileCreationContextKey{}, true)
-
-		if err := fs.makeRoot(appCtx, file_model.UsersRootPath); err != nil {
-			return err
-		}
 
 		err = loadFsCore(appCtx)
 		if err != nil {
@@ -181,17 +178,9 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 
 		pathMap[filepath] = action
 	} else if doFileCreation && file_model.IsEmptyContentID(action.ContentID) && needsContentID(f) {
-		newContentID, err := file_model.GenerateContentID(ctx, f)
-		if err != nil {
-			return nil, err
-		}
+		ctx.Log().Debug().Msgf("File [%s] is empty in the history, but has content now", filepath)
 
-		action.ContentID = newContentID
-		action.Size = f.Size()
-
-		ctx.Log().Debug().Msgf("File [%s] found in history, but contentID is empty, generating new one: %s", filepath, newContentID)
-
-		err = history.UpdateAction(ctx, &action)
+		err := journal.RecordContent(ctx, &action, filepath)
 		if err != nil {
 			return nil, err
 		}

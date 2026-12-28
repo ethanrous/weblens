@@ -23,6 +23,8 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/netwrk"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/stretchr/testify/assert"
@@ -596,6 +598,152 @@ func TestDeleteFiles(t *testing.T) {
 	_, resp, err = client.FilesAPI.GetFile(t.Context(), createdFolder.GetId()).Execute()
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}
+
+func TestRestoreFiles(t *testing.T) {
+	coreSetup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore), GenerateAdminAPIToken: true})
+	require.NoError(t, err, "Failed to start test server")
+
+	client := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
+	ctx, files := coreSetup.ctx, coreSetup.ctx.FileService
+
+	home, err := files.GetFileByFilepath(ctx, file_model.UsersRootPath.Child("admin", true))
+	require.NoError(t, err)
+
+	create := func(parent *file_model.WeblensFileImpl, name string, content ...[]byte) *file_model.WeblensFileImpl {
+		f, err := files.CreateFile(ctx, parent, name, content...)
+		require.NoError(t, err)
+
+		return f
+	}
+
+	restore := func(at time.Time, file *file_model.WeblensFileImpl) error {
+		_, resp, err := client.FilesAPI.RestoreFiles(t.Context()).Request(openapi.RestoreFilesBody{
+			FileIDs: []string{file.ID()}, NewParentID: openapi.PtrString(home.ID()), Timestamp: openapi.PtrInt64(at.UnixMilli()),
+		}).Execute()
+		if err != nil {
+			return netwrk.ReadError(ctx, resp, err)
+		}
+
+		return nil
+	}
+
+	// The time of a restore has milliseconds
+	now := func() time.Time {
+		time.Sleep(2 * time.Millisecond)
+		defer time.Sleep(2 * time.Millisecond)
+
+		return time.Now()
+	}
+
+	t.Run("folder with a lost file", func(t *testing.T) {
+		folder, err := files.CreateFolder(ctx, home, "folder")
+		require.NoError(t, err)
+		inner, err := files.CreateFolder(ctx, folder, "inner")
+		require.NoError(t, err)
+
+		child, empty, lost := create(folder, "child", []byte("child")), create(inner, "empty"), create(folder, "lost", []byte("lost"))
+		require.NoError(t, files.RenameFile(ctx, child, "renamed"))
+		require.NoError(t, files.DeleteFiles(ctx, create(folder, "deleted before", []byte("deleted"))))
+
+		before := now()
+
+		require.NoError(t, files.DeleteFiles(ctx, folder))
+		require.NoError(t, os.Remove(file_model.RestoreDirPath.Child(lost.GetContentID(), false).ToAbsolute()))
+
+		// Another folder has the name
+		_, err = files.CreateFolder(ctx, home, "folder")
+		require.NoError(t, err)
+
+		conn := openSocket(t, "localhost:"+coreSetup.cnf.Port, client)
+		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.FolderSubscribe, SubscribeKey: home.ID()}))
+		require.Eventually(t, func() bool {
+			return len(ctx.ClientService.GetSubscribers(ctx, websocket_mod.FolderSubscribe, home.ID())) == 1
+		}, 5*time.Second, time.Millisecond)
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+		require.ErrorContains(t, restore(before, folder), "USERS:admin/folder/lost")
+
+		// The clients get the restored folder with the size of its files
+		restored := map[string]any{}
+		for restored["portablePath"] != "USERS:admin/folder (1)/" || restored["size"] != float64(len("child")) {
+			msg := websocket_mod.WsResponseInfo{}
+			require.NoError(t, conn.ReadJSON(&msg))
+
+			restored, _ = msg.Content["fileInfo"].(map[string]any)
+		}
+
+		// Each file has a new ID, and one event has all of them
+		actions, err := history.GetActionsAtPathAfter(ctx, home.GetPortablePath().Child("folder (1)", true), before, history.GetActionsOptions{IncludeChildren: true})
+		require.NoError(t, err)
+
+		inInner, err := history.GetActionsAtPathAfter(ctx, home.GetPortablePath().Child("folder (1)", true).Child("inner", true), before, history.GetActionsOptions{IncludeChildren: true})
+		require.NoError(t, err)
+
+		originals := map[wlfs.Filepath]string{}
+
+		for _, action := range append(actions, inInner...) {
+			assert.Equal(t, history.FileRestore, action.ActionType)
+			assert.Equal(t, actions[0].EventID, action.EventID)
+			assert.Equal(t, "admin", action.Doer)
+			assert.NotEqual(t, action.OldFileID, action.FileID)
+
+			originals[action.Filepath] = action.OldFileID
+		}
+
+		path := home.GetPortablePath().Child("folder (1)", true)
+		assert.Equal(t, map[wlfs.Filepath]string{
+			path: folder.ID(), path.Child("renamed", false): child.ID(), path.Child("inner", true): inner.ID(), path.Child("inner", true).Child("empty", false): empty.ID(),
+		}, originals)
+	})
+
+	t.Run("files with a taken name", func(t *testing.T) {
+		for name, test := range map[string]struct {
+			past    [][]byte
+			deleted bool
+			want    string
+		}{
+			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, want: "original"},
+			"deleted-empty.txt": {deleted: true, want: ""},
+			"filled-empty.txt":  {want: "new content of " + "filled-empty.txt"},
+		} {
+			file := create(home, name, test.past...)
+
+			// The history can have the size from before a file had content
+			action, err := history.GetLastActionByFileIDBefore(ctx, file.ID(), time.Now())
+			require.NoError(t, err)
+
+			action.Size = 0
+			require.NoError(t, history.UpdateAction(ctx, &action))
+
+			before := now()
+
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
+			if test.deleted {
+				require.NoError(t, files.DeleteFiles(ctx, file))
+				create(home, name, []byte("new content of "+name))
+			} else {
+				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content of "+name), 0o600))
+			}
+
+			require.NoError(t, restore(before, file))
+
+			content, err := os.ReadFile(home.GetPortablePath().Child(name+" (1)", false).ToAbsolute())
+			require.NoError(t, err)
+			assert.Equal(t, test.want, string(content))
+		}
+
+		// The history shows a restored empty file, which can be restored again
+		past, err := journal.GetPastFileByID(ctx, home.ID(), time.Now())
+		require.NoError(t, err)
+
+		pastEmpty, err := past.GetChild("deleted-empty.txt (1)")
+		require.NoError(t, err)
+		require.NoError(t, restore(now(), pastEmpty))
+
+		_, err = home.GetChild("deleted-empty.txt (1) (1)")
+		require.NoError(t, err)
+	})
 }
 
 // declaredLength is a transport that declares a body of this length. It only sends the body if the server asks for it.

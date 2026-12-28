@@ -1,17 +1,23 @@
 package backup
 
 import (
-	"encoding/json"
+	"cmp"
+	"crypto/rand"
 	"io"
 	"net/http"
-	"time"
+	"slices"
 
+	file_model "github.com/ethanrous/weblens/models/file"
+	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
+	"github.com/ethanrous/weblens/modules/startup"
+	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -38,7 +44,7 @@ func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCorePara
 	core, err := tower_model.GetRemote(ctx, ctx.Path("serverID"), tower_model.RoleCore)
 	if err == nil {
 		target := tower_model.Instance{TowerID: core.TowerID, Address: params.Address, OutgoingKey: params.Code}
-		_, err = ctx.DispatchJob(job.RestoreCoreTask, job.BackupMeta{Core: core, RestoreTo: target}, nil)
+		_, err = ctx.DispatchJob(job.RestoreCoreTask, job.RestoreCoreMeta{Core: core, Target: target}, nil)
 	}
 
 	if err != nil {
@@ -66,7 +72,20 @@ func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCorePara
 //	@Failure	500
 //	@Router		/tower/restore [post]
 func StartRestore(ctx ctxservice.RequestContext) {
-	code, err := tower_service.StartRestore(ctx)
+	local, err := tower_model.GetLocal(ctx)
+	users, usersErr := user_model.GetAllUsers(ctx)
+	files, filesErr := ctx.FileService.GetFileSizes(file_model.UsersRootPath)
+
+	err = cmp.Or(err, usersErr, filesErr)
+	if err == nil && len(users)+len(files) != 0 {
+		err = wlerrors.Statusf(http.StatusConflict, "this server has users or files, a restore needs one with an empty database and an empty data folder")
+	}
+
+	if err == nil {
+		local.Role, local.IncomingKey = tower_model.RoleRestore, rand.Text()
+		err = tower_model.InitializeLocal(ctx, &local)
+	}
+
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -74,7 +93,7 @@ func StartRestore(ctx ctxservice.RequestContext) {
 	}
 
 	ctx.SetHeader("Content-Type", "text/plain")
-	ctx.Bytes(http.StatusCreated, []byte(code))
+	ctx.Bytes(http.StatusCreated, []byte(local.IncomingKey))
 }
 
 // GetRestoreContents godoc
@@ -90,9 +109,9 @@ func StartRestore(ctx ctxservice.RequestContext) {
 //	@Success	200	{object}	map[string]int64	"Sizes of the contents by content ID"
 //	@Failure	401
 //	@Failure	500
-//	@Router		/tower/restore/contents [get]
+//	@Router		/tower/restore/content [get]
 func GetRestoreContents(ctx ctxservice.RequestContext) {
-	contents, err := file_service.GetStoredContents("")
+	contents, err := ctx.FileService.GetFileSizes(file_model.RestoreDirPath)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -100,35 +119,6 @@ func GetRestoreContents(ctx ctxservice.RequestContext) {
 	}
 
 	ctx.JSON(http.StatusOK, contents)
-}
-
-// SaveRestoreDocuments godoc
-//
-//	@ID				SaveRestoreDocuments
-//
-//	@Summary		Send documents of the lost server to the new one
-//	@Description	The body has the documents by ID, as Extended JSON of MongoDB.
-//	@Tags			Towers
-//	@Accept			json
-//
-//	@Security		ApiKeyAuth
-//
-//	@Param			attempt		path	string	true	"ID of this attempt to restore the server"
-//	@Param			collection	path	string	true	"Collection of the documents"
-//	@Success		200
-//	@Failure		400
-//	@Failure		401
-//	@Failure		500
-//	@Router			/tower/restore/{attempt}/documents/{collection} [put]
-func SaveRestoreDocuments(ctx ctxservice.RequestContext, documents json.RawMessage) {
-	err := tower_service.SaveRestoreDocuments(ctx, ctx.Path("attempt"), ctx.Path("collection"), documents)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	ctx.Status(http.StatusOK)
 }
 
 // SaveRestoreContent godoc
@@ -147,18 +137,13 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, documents json.RawMessa
 //	@Failure		401
 //	@Failure		404	{object}	wlstructs.WeblensErrorInfo	"The body has another content ID"
 //	@Failure		500
-//	@Router			/tower/restore/contents/{contentID} [put]
+//	@Router			/tower/restore/content/{contentID} [put]
 func SaveRestoreContent(ctx ctxservice.RequestContext) {
-	// A large file takes longer than the server waits for other requests
-	err := http.NewResponseController(ctx.W).SetReadDeadline(time.Time{})
-	if err == nil {
-		err = file_service.StoreContent("", ctx.Path("contentID"), func(dest io.Writer) error {
-			_, copyErr := io.Copy(dest, ctx.Req.Body)
+	err := ctx.FileService.StoreContent(file_model.RestoreDirPath, ctx.Path("contentID"), func(dest io.Writer) error {
+		_, err := io.Copy(dest, ctx.Req.Body)
 
-			return copyErr
-		})
-	}
-
+		return err
+	})
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -168,24 +153,37 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
-// FinishRestore godoc
+// SaveRestoreDocuments godoc
 //
-//	@ID			FinishRestore
+//	@ID				SaveRestoreDocuments
 //
-//	@Summary	Turn the new server into the lost one
-//	@Tags		Towers
-//	@Produce	json
+//	@Summary		Send all documents of the lost server to the new one, which becomes the lost one
+//	@Description	The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+//	@Tags			Towers
+//	@Accept			json
+//	@Produce		json
 //
-//	@Security	ApiKeyAuth
+//	@Security		ApiKeyAuth
 //
-//	@Param		attempt	path	string	true	"ID of the attempt that sent the documents"
-//	@Success	200		{array}	string	"Paths of the files that could not be restored"
-//	@Failure	401
-//	@Failure	409
-//	@Failure	500
-//	@Router		/tower/restore/{attempt}/finish [post]
-func FinishRestore(ctx ctxservice.RequestContext, cnf config.Provider) {
-	missing, err := tower_service.FinishRestore(ctx, cnf, ctx.Path("attempt"))
+//	@Success		200	{array}	string	"Paths of the files that could not be restored"
+//	@Failure		400
+//	@Failure		401
+//	@Failure		409
+//	@Failure		500
+//	@Router			/tower/restore/documents [put]
+func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
+	missing := []string{}
+
+	restoreRoot, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
+	if err == nil {
+		// One request after the other, because they write the same documents and files
+		err = restoreRoot.WithLock(func() (err error) {
+			missing, err = becomeCore(ctx, cnf)
+
+			return err
+		})
+	}
+
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -193,4 +191,114 @@ func FinishRestore(ctx ctxservice.RequestContext, cnf config.Provider) {
 	}
 
 	ctx.JSON(http.StatusOK, missing)
+}
+
+// becomeCore reads the documents of the lost server, places its files, and starts the services as this server. It returns the paths of the files that it cannot create.
+func becomeCore(ctx ctxservice.RequestContext, cnf config.Provider) (missing []string, err error) {
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return nil, err
+	} else if local.Role != tower_model.RoleRestore {
+		return nil, wlerrors.WithStack(tower_model.ErrTowerAlreadyInitialized)
+	}
+
+	lost, err := tower_service.ReadDocuments(ctx, ctx.Req.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		err = wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server, or empty its database and its data folder before")
+	}()
+
+	missing, err = placeFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// This gives the server its role, its ID and its keys, so everything that a new request repeats comes before
+	err = tower_model.ReplaceLocal(ctx, lost)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx.AppContext = ctx.WithTowerID(lost.TowerID)
+
+	err = startup.RunStartups(ctx, cnf)
+	if err != nil {
+		return nil, err
+	}
+
+	ctx.ClientService.ReconnectCores()
+
+	users, err := ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
+	if err != nil {
+		return nil, err
+	}
+
+	// Thumbnails and search data are not in a backup
+	_, err = ctx.DispatchJob(job.ScanDirectoryTask, job.IndexMeta{File: users}, nil)
+
+	return missing, err
+}
+
+// placeFiles creates the files and folders that the file history has. It returns the paths of those that it cannot create.
+func placeFiles(ctx ctxservice.RequestContext) (missing []string, err error) {
+	root, err := ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
+	if err != nil {
+		return nil, err
+	}
+
+	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})
+	if err != nil {
+		return nil, err
+	}
+
+	path := func(lt history.FileLifetime) wlfs.Filepath { return lt.Actions[len(lt.Actions)-1].GetDestinationPath() }
+
+	// Folders come before what is in them
+	slices.SortFunc(lifetimes, func(a, b history.FileLifetime) int { return cmp.Compare(path(a).String(), path(b).String()) })
+
+	folders := map[wlfs.Filepath]*file_model.WeblensFileImpl{file_model.UsersRootPath: root}
+	missing = []string{}
+
+	for _, lt := range lifetimes {
+		file, err := placeFile(ctx, folders[path(lt).Dir()], path(lt), lt.Actions)
+		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrUnusableFilename) {
+			ctx.Log().Warn().Err(err).Msgf("Cannot restore [%s]", path(lt))
+
+			missing = append(missing, path(lt).String())
+		} else if err != nil {
+			return nil, err
+		} else if path(lt).IsDir() {
+			folders[path(lt)] = file
+		}
+	}
+
+	return missing, nil
+}
+
+// placeFile creates a file or folder of the file history, or returns the one that an earlier request has created.
+func placeFile(ctx ctxservice.RequestContext, parent *file_model.WeblensFileImpl, path wlfs.Filepath, actions []history.FileAction) (file *file_model.WeblensFileImpl, err error) {
+	contentID := ""
+	for _, a := range actions {
+		contentID = cmp.Or(a.ContentID, contentID)
+	}
+
+	switch {
+	case parent == nil:
+		return nil, wlerrors.Wrapf(file_model.ErrFileNotFound, "folder [%s]", path.Dir())
+	case path.IsDir():
+		file, err = ctx.FileService.CreateFolder(ctx, parent, path.Filename())
+	case file_model.IsEmptyContentID(contentID) && actions[len(actions)-1].Size == 0:
+		file, err = ctx.FileService.CreateFile(ctx, parent, path.Filename(), []byte{})
+	default:
+		file, err = ctx.FileService.LinkContent(ctx, parent, path.Filename(), contentID)
+	}
+
+	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+		return ctx.FileService.GetFileByFilepath(ctx, path)
+	}
+
+	return file, err
 }

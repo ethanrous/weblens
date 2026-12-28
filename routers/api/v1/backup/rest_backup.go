@@ -8,7 +8,6 @@ import (
 	"github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
@@ -88,7 +87,7 @@ func GetDocuments(ctx ctxservice.RequestContext, params wlstructs.BackupDocument
 //	@Failure	500
 //	@Router		/tower/backup/content/{contentID} [get]
 func GetContent(ctx ctxservice.RequestContext) {
-	path, err := file_service.GetContentPath(ctx, ctx.FileService, ctx.Path("contentID"))
+	path, err := ctx.FileService.FindContent(ctx, ctx.Path("contentID"))
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 

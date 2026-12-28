@@ -195,17 +195,13 @@ type FileUploadProgress struct {
 // BackupMeta holds metadata for backup tasks.
 type BackupMeta struct {
 	Core tower.Instance
-
-	// RestoreTo is a blank server that becomes the core before the backup, with the code of the restore as key
-	RestoreTo tower.Instance
 }
 
 // MetaString returns a JSON string representation of the backup metadata.
 func (m BackupMeta) MetaString() string {
 	data := map[string]any{
-		"JobName":   m.JobName(),
-		"remoteID":  m.Core.TowerID,
-		"restoreTo": m.RestoreTo.Address,
+		"JobName":  BackupTask,
+		"remoteID": m.Core.TowerID,
 	}
 
 	bs, err := json.Marshal(data)
@@ -226,10 +222,6 @@ func (m BackupMeta) FormatToResult() task.Result {
 
 // JobName returns the job name for backup tasks.
 func (m BackupMeta) JobName() string {
-	if m.RestoreTo.Address != "" {
-		return RestoreCoreTask
-	}
-
 	return BackupTask
 }
 
@@ -239,6 +231,34 @@ func (m BackupMeta) Verify() error {
 		return wlerrors.New("no core id in backup metadata")
 	}
 
+	return nil
+}
+
+// RestoreCoreMeta holds metadata for tasks that restore a core from its backup.
+type RestoreCoreMeta struct {
+	Core tower.Instance
+
+	// Target is the new server, with the code of the restore as key
+	Target tower.Instance
+}
+
+// MetaString returns a string that is the same for a restore of the same core to the same server.
+func (m RestoreCoreMeta) MetaString() string {
+	return fmt.Sprint(RestoreCoreTask, m.Core.TowerID, m.Target.Address)
+}
+
+// FormatToResult converts the restore metadata to a task result.
+func (m RestoreCoreMeta) FormatToResult() task.Result {
+	return task.Result{}
+}
+
+// JobName returns the job name for restore tasks.
+func (m RestoreCoreMeta) JobName() string {
+	return RestoreCoreTask
+}
+
+// Verify checks that the restore metadata contains all required fields.
+func (m RestoreCoreMeta) Verify() error {
 	return nil
 }
 

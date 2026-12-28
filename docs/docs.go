@@ -2982,7 +2982,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/tower/restore/contents": {
+        "/tower/restore/content": {
             "get": {
                 "security": [
                     {
@@ -3017,7 +3017,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/tower/restore/contents/{contentID}": {
+        "/tower/restore/content/{contentID}": {
             "put": {
                 "security": [
                     {
@@ -3061,60 +3061,16 @@ const docTemplate = `{
                 }
             }
         },
-        "/tower/restore/{attempt}/documents/{collection}": {
+        "/tower/restore/documents": {
             "put": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "The body has the documents by ID, as Extended JSON of MongoDB.",
+                "description": "The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.",
                 "consumes": [
                     "application/json"
-                ],
-                "tags": [
-                    "Towers"
-                ],
-                "summary": "Send documents of the lost server to the new one",
-                "operationId": "SaveRestoreDocuments",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID of this attempt to restore the server",
-                        "name": "attempt",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Collection of the documents",
-                        "name": "collection",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK"
-                    },
-                    "400": {
-                        "description": "Bad Request"
-                    },
-                    "401": {
-                        "description": "Unauthorized"
-                    },
-                    "500": {
-                        "description": "Internal Server Error"
-                    }
-                }
-            }
-        },
-        "/tower/restore/{attempt}/finish": {
-            "post": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
                 ],
                 "produces": [
                     "application/json"
@@ -3122,17 +3078,8 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Turn the new server into the lost one",
-                "operationId": "FinishRestore",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "ID of the attempt that sent the documents",
-                        "name": "attempt",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
+                "summary": "Send all documents of the lost server to the new one, which becomes the lost one",
+                "operationId": "SaveRestoreDocuments",
                 "responses": {
                     "200": {
                         "description": "Paths of the files that could not be restored",
@@ -3142,6 +3089,9 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request"
                     },
                     "401": {
                         "description": "Unauthorized"

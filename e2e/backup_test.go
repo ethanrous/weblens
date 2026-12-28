@@ -41,7 +41,6 @@ import (
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
-	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
@@ -282,6 +281,12 @@ func TestBackupFiles(t *testing.T) {
 	create("third", "third content")
 	require.NoError(t, os.Remove(lostCopyPath))
 
+	// This file got its content on the disk, so only its last action has the content ID
+	moved, _ := create("written-later", "fourth content")
+	require.NoError(t, coreFiles.RenameFile(coreSetup.ctx, moved, "written-later-renamed"))
+	_, err = coreSetup.ctx.DB.Collection(history.FileHistoryCollectionKey).UpdateOne(t.Context(), bson.M{"fileID": moved.ID(), "actionType": history.FileCreate}, bson.M{"$set": bson.M{"contentID": ""}})
+	require.NoError(t, err)
+
 	// The core was a backup server before, and has the history of a file of another core
 	require.NoError(t, history.SaveAction(coreSetup.ctx, &history.FileAction{
 		ActionType: history.FileCreate,
@@ -305,7 +310,7 @@ func TestBackupFiles(t *testing.T) {
 		return coreErr == nil && remotesErr == nil && core.LastBackup >= started && remotes[0].LastBackup >= started
 	}, 5*time.Second, 10*time.Millisecond)
 
-	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "third content")
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "third content", "fourth content")
 
 	requireSameDocuments[history.FileAction](t, coreSetup, backupSetup, history.FileHistoryCollectionKey)
 
@@ -584,7 +589,7 @@ func TestServersBackUpEachOther(t *testing.T) {
 			useFilesOf(t, core)
 			launchBackupAndWait(t, backup)
 
-			stored, err := file_service.GetStoredContents(core.ctx.LocalTowerID)
+			stored, err := core.ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.ctx.LocalTowerID))
 			require.NoError(t, err)
 			assert.ElementsMatch(t, contents[username], slices.Collect(maps.Keys(stored)))
 

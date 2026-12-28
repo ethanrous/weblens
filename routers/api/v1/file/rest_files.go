@@ -3,6 +3,7 @@ package file
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,7 @@ import (
 	"github.com/ethanrous/weblens/services/auth"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
+	"github.com/ethanrous/weblens/services/journal"
 	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
@@ -907,7 +909,7 @@ func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFile
 		return
 	}
 
-	err = ctx.FileService.RestoreFiles(ctx, body.FileIDs, newParent, restoreTime)
+	err = restoreFiles(ctx, body.FileIDs, newParent, restoreTime)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "failed to restore files"))
 
@@ -915,6 +917,116 @@ func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFile
 	}
 
 	ctx.JSON(http.StatusOK, wlstructs.RestoreFilesInfo{NewParentID: newParent.ID()})
+}
+
+// restoreFiles creates past files and folders, with everything that was in them, below newParent. Its error names those that it cannot create.
+func restoreFiles(ctx context_service.RequestContext, fileIDs []string, newParent *file_model.WeblensFileImpl, restoreTime time.Time) error {
+	type pastFile struct {
+		id     string
+		parent *file_model.WeblensFileImpl
+	}
+
+	queue := wlslices.Map(fileIDs, func(id string) pastFile { return pastFile{id, newParent} })
+	changed := []*file_model.WeblensFileImpl{newParent}
+
+	// The history shows all of them as one event
+	eventCtx := history.WithFileEvent(ctx)
+
+	var errs []error
+
+	for i := 0; i < len(queue); i++ {
+		past, err := journal.GetPastFileByID(ctx, queue[i].id, restoreTime)
+		if err != nil {
+			return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", queue[i].id, restoreTime)
+		}
+
+		restored, err := restoreFile(eventCtx, ctx.FileService, past, queue[i].parent, restoreTime)
+		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrUnusableFilename) {
+			errs = append(errs, wlerrors.Wrap(err, past.GetPortablePath().String()))
+
+			continue
+		} else if err != nil {
+			return err
+		}
+
+		if i < len(fileIDs) {
+			changed = append(changed, restored)
+		}
+
+		for _, child := range past.GetChildren() {
+			queue = append(queue, pastFile{child.ID(), restored})
+		}
+	}
+
+	// The folders have their size now
+	for _, file := range changed {
+		info, err := reshape.WeblensFileToFileInfo(ctx, file)
+		if err != nil {
+			return err
+		}
+
+		ctx.Notify(ctx, notify.NewFileNotification(ctx, info, websocket.FileUpdatedEvent)...)
+	}
+
+	if len(errs) != 0 {
+		return wlerrors.WrapStatus(http.StatusNotFound, errors.Join(errs...))
+	}
+
+	return nil
+}
+
+// restoreFile creates a past file or an empty folder in parent, under a free name.
+func restoreFile(ctx context.Context, files file_model.Service, past, parent *file_model.WeblensFileImpl, restoreTime time.Time) (restored *file_model.WeblensFileImpl, err error) {
+	contentID := past.GetContentID()
+
+	if !past.IsDir() && past.Size() == 0 && file_model.IsEmptyContentID(contentID) {
+		contentID, err = getLaterContent(ctx, files, past.ID(), restoreTime)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	ctx = journal.WithRestoredFile(ctx, past.ID())
+
+	for name := past.Name(); ; {
+		switch {
+		case past.IsDir():
+			restored, err = files.CreateFolder(ctx, parent, name)
+		case past.Size() == 0 && file_model.IsEmptyContentID(contentID):
+			restored, err = files.CreateFile(ctx, parent, name, []byte{})
+		default:
+			restored, err = files.LinkContent(ctx, parent, name, contentID)
+		}
+
+		if !wlerrors.Is(err, file_model.ErrFileAlreadyExists) && !wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+			return restored, err
+		}
+
+		free, err := file_service.MakeUniqueChildName(parent.GetPortablePath(), past.Name(), past.IsDir())
+		if err != nil {
+			return nil, err
+		}
+
+		name = free.Filename()
+	}
+}
+
+// getLaterContent returns the ID of the content that a file without content got outside of Weblens after the time, and adds it to the history.
+func getLaterContent(ctx context.Context, files file_model.Service, fileID string, time time.Time) (contentID string, err error) {
+	live, err := files.GetFileByID(ctx, fileID)
+	if err != nil || live.ID() != fileID {
+		// Another file can have the path of a deleted one
+		return "", wlerrors.Ignore(err, file_model.ErrFileNotFound)
+	}
+
+	action, err := history.GetLastActionByFileIDBefore(ctx, fileID, time)
+	if err != nil {
+		return "", err
+	}
+
+	err = journal.RecordContent(ctx, &action, live.GetPortablePath())
+
+	return action.ContentID, err
 }
 
 // UpdateFile godoc

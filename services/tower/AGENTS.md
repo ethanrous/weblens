@@ -4,7 +4,7 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 
 - Every initialized server can back up others. "Core" and "backup server" are only roles in one connection: the backup server keeps a copy of the core. Two servers can back up each other.
 - So the `Role` of a remote says what it is for this server: `core` if this server backs it up (`IsCore`), `backup` if it backs up this server (`IsBackup`). A server that is both has two documents in `towers` and two websockets. Name the role when you look for a remote (`GetRemote`).
-- The local server has the role `init` or `core`, or one of two roles during a restore, see below. Older versions saved `backup` for a server that was set up as a backup server, `GetLocal` returns `core` for it. Report `core`, because older versions only back up a server that does.
+- The local server has the role `init` or `core`, or `restore` while it waits for a restore, see below. Older versions saved `backup` for a server that was set up as a backup server, `GetLocal` returns `core` for it. Report `core`, because older versions only back up a server that does.
 - Only the backup server knows the address of the other side and opens connections. A core asks for a backup over the websocket that the backup server opened, see `LaunchBackup`.
 - A removed remote keeps its document without address and keys (`RemoveRemote`). The history needs the IDs of all cores, see `models/history/AGENTS.md`.
 - The documents of a core are in collections of their own on a backup server, such as `backup.users` (`backup.Save`), so its users and API keys do not work there. Backup servers of older versions also have copies of the servers of a core in `towers`, one of them is the backup server itself.
@@ -13,7 +13,7 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 - The backup asks for the IDs that changed since its last position and then for these documents, and deletes the ones that the core no longer has.
 - The first backup after an update of the backup server compares all documents, because an older version drops fields that it does not know.
 - Sessions, takeouts and embeddings are left out of a backup, they are made again. The `backup.*` collections hold documents of other servers.
-- A backup notices a restore of its core, but not that the database was replaced with an older copy in another way. Add the core again (`AddCore`), then the next backup compares all documents.
+- A backup does not notice that the database of its core was replaced with an older copy, also by a restore from another backup server. Add the core again (`AddCore`), then the next backup compares all documents.
 - The documents have password hashes and API keys, so a backup needs an API key of the owner of its core. The core refuses another key when the backup registers.
 - Core and backup can run different versions, so new response fields have to be optional. The generated Go client ignores fields that it does not know, `scripts/swaggo.bash` takes the check out.
 - Decode a response into the `wlstructs` type that the other server encodes, with `readResponse`.
@@ -25,11 +25,13 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 
 ## Restore
 
-The backup server sends its copy of a lost core to a blank server, which becomes the core (`restore.go`). Then it adds the core again and backs it up, so a restore is a backup task with a part before it (`DoBackup`).
+The backup server sends its copy of a lost core to a blank server, which becomes the core (`restore.go`, `services/jobs/backup_core.go`). Then it adds the core again and starts a backup. The handlers of the new server are in `routers/api/v1/backup/rest_restore.go`.
 
-- The role `restore` means that the server waits for data. The documents go into the `backup.*` collections, and the contents into the restore tree. Nothing uses them yet, and a restart makes the server blank again.
-- Each attempt has a random ID, and `restorePrefix` with this ID is the ID of the core in its rows. So attempts that overlap, also of two backup servers, never touch the documents of each other. The core itself is the last document of an attempt, so an attempt that has it has all of them.
-- `AcceptRestore` gives the core of one attempt and the server itself the role `finishRestore`, in one transaction, so only one attempt wins. From here on the server needs nobody else, and a start of it completes the restore with that attempt (`CompleteRestore`). So each step until the role is `core` has to be repeatable.
-- The rows of all attempts are deleted at the very end, and by the setup of a server whose restore was given up (`Initialize`). If the server is killed right before that, they stay, and nothing reads them.
+- The role `restore` means that the server waits for data. Nobody has a login on it, it connects to no core, and it loads neither the files nor the users.
+- The contents come first, into the restore tree. All documents come in one request after that, straight into the collections of the server. Then the handler creates the files with the file service. The history already has them, so the journal service gives each file its old ID and writes no entry.
+- The local tower is the last write (`tower.ReplaceLocal`). It gives the server the ID, the keys and the role of the core at once, so a server that has only a part of the data is never in use.
+- Everything before it can be repeated, and each request with the documents starts from the beginning. The lock of the restore tree lets in one request after the other.
+- A restart without users makes the server blank again. With users it keeps the role and the code. So `ReadDocuments` deletes the users last and inserts them first.
+- The remotes come before the files, because the history leaves out the files of other cores by their IDs.
 - What the backup server sends is not trusted. It can only name the collections of a backup, a content is stored under its real ID, and a path or an ID that leads out of a folder has no absolute path (`modules/wlfs`), so its file is missing after the restore.
-- The copies that the core had of other servers are lost, so `AcceptRestore` removes their backup positions.
+- The copies that the core had of other servers are lost, so `ReplaceRemotes` removes their backup positions.

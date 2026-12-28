@@ -19,7 +19,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
@@ -83,10 +82,55 @@ func BackupOne(ctx context.Context, core tower_model.Instance) (*task.Task, erro
 	return appCtx.DispatchJob(job.BackupTask, meta, nil)
 }
 
-// DoBackup executes the backup task for a core server, downloading all changed data and metadata. It is also the last part of a restore.
+// DoBackup executes the backup task for a core server, downloading all changed data and metadata.
 func DoBackup(tsk *task.Task) {
-	meta := tsk.GetMeta().(job.BackupMeta)
+	withEvents(tsk, tsk.GetMeta().(job.BackupMeta).Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
+		err := tower_service.BackUpDocuments(ctx, core)
+		if err != nil {
+			return err
+		}
 
+		return backUpFiles(ctx, tsk, core)
+	})
+
+	tsk.Success()
+}
+
+// maxMissingFiles is the number of paths in an event, because servers refuse large events.
+const maxMissingFiles = 1000
+
+// RestoreCore sends the backup of a core to a new server, which becomes the core, and goes on with the backups of it.
+func RestoreCore(tsk *task.Task) {
+	meta := tsk.GetMeta().(job.RestoreCoreMeta)
+
+	withEvents(tsk, meta.Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
+		missing, err := tower_service.SendBackup(ctx, core, meta.Target, func(contents []history_model.Content) error {
+			return copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core, RestoreTo: meta.Target}, contents)
+		})
+		if err != nil {
+			return err
+		}
+
+		tsk.SetResult(task.Result{"missingFiles": missing[:min(len(missing), maxMissingFiles)]})
+
+		_, err = tower_service.AddCore(ctx, meta.Target.Address, core.OutgoingKey)
+
+		return err
+	})
+
+	_, err := BackupOne(tsk.Ctx, meta.Core)
+	tsk.ReqNoErr(err)
+	tsk.Success()
+}
+
+// taskEvents has the events of each task that copies the data of a core.
+var taskEvents = map[string]struct{ progress, complete, failed websocket_mod.WsEvent }{
+	job.BackupTask:      {websocket_mod.BackupProgressEvent, websocket_mod.BackupCompleteEvent, websocket_mod.BackupFailedEvent},
+	job.RestoreCoreTask: {websocket_mod.RestoreProgressEvent, websocket_mod.RestoreCompleteEvent, websocket_mod.RestoreFailedEvent},
+}
+
+// withEvents runs a part of a task that copies the data of a core, and sends its progress and its result. An error ends the task.
+func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_service.AppContext, core tower_model.Instance) error) {
 	ctx, ok := context_service.FromContext(tsk.Ctx)
 	if !ok {
 		tsk.Fail(wlerrors.New("Failed to cast context to FilerContext"))
@@ -94,14 +138,14 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
-	core, err := tower_model.GetRemote(ctx, meta.Core.TowerID, tower_model.RoleCore)
+	core, err := tower_model.GetRemote(ctx, core.TowerID, tower_model.RoleCore)
 	if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
-	tsk.Log().Info().Msgf("Starting [%s] for [%s] with address [%s]", tsk.JobName(), core.Name, core.Address)
+	tsk.Log().Info().Msgf("Starting [%s] of [%s] with address [%s]", tsk.JobName(), core.Name, core.Address)
 
 	tsk.SetResult(task.Result{
 		"coreID": core.TowerID,
@@ -110,30 +154,14 @@ func DoBackup(tsk *task.Task) {
 	tsk.SetErrorCleanup(
 		func(errTsk *task.Task) {
 			errCtx, _ := context_service.FromContext(errTsk.Ctx)
-			notifyBackup(errCtx, core, NewBackupStateNotification(errTsk))
+			notifyBackup(errCtx, core, NewStateNotification(errTsk))
 		},
 	)
 
 	stopProgress := sendProgress(ctx, tsk, core)
 	defer stopProgress()
 
-	if meta.RestoreTo.Address != "" {
-		core, err = restoreCore(ctx, tsk, core, meta.RestoreTo)
-		if err != nil {
-			tsk.Fail(err)
-
-			return
-		}
-	}
-
-	err = tower_service.BackUpDocuments(tsk.Ctx, core)
-	if err != nil {
-		tsk.Fail(err)
-
-		return
-	}
-
-	err = backUpFiles(ctx, tsk, core)
+	err = run(ctx, core)
 	if err != nil {
 		tsk.Fail(err)
 
@@ -141,8 +169,7 @@ func DoBackup(tsk *task.Task) {
 	}
 
 	stopProgress()
-	notifyBackup(ctx, core, notify.NewTaskNotification(tsk, websocket_mod.BackupCompleteEvent, tsk.GetResults()))
-	tsk.Success()
+	notifyBackup(ctx, core, notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].complete, tsk.GetResults()))
 }
 
 // sendProgress sends the state of a backup at once and then every second. It sends nothing after stop returns.
@@ -152,7 +179,7 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 	sender.Go(func() {
 		for running.Err() == nil {
-			notifyBackup(ctx, core, NewBackupStateNotification(tsk))
+			notifyBackup(ctx, core, NewStateNotification(tsk))
 
 			select {
 			case <-running.Done():
@@ -167,18 +194,18 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 	}
 }
 
-// NewBackupStateNotification creates the websocket notification about a backup that runs or failed.
-func NewBackupStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
+// NewStateNotification creates the websocket notification about a backup or a restore that runs or failed.
+func NewStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
 	result := tsk.GetResults()
 
 	err := tsk.ReadError()
 	if err == nil {
-		return notify.NewTaskNotification(tsk, websocket_mod.BackupProgressEvent, result)
+		return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].progress, result)
 	}
 
 	result["error"] = err.Error()
 
-	return notify.NewTaskNotification(tsk, websocket_mod.BackupFailedEvent, result)
+	return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].failed, result)
 }
 
 // notifyBackup sends an event of a backup to the owner of this server, and to the core, which passes it on to its owner.
@@ -209,7 +236,7 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		return err
 	}
 
-	stored, err := file_service.GetStoredContents(core.TowerID)
+	stored, err := ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.TowerID))
 	if err != nil {
 		return err
 	}
@@ -225,7 +252,7 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		return err
 	}
 
-	stored, err = file_service.GetStoredContents(core.TowerID)
+	stored, err = ctx.FileService.GetFileSizes(tower_service.ContentFolder(core.TowerID))
 	if err != nil {
 		return err
 	}
@@ -252,25 +279,6 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 
 func totalSize(contents []history_model.Content) int64 {
 	return wlslices.Reduce(contents, func(c history_model.Content, sum int64) int64 { return sum + c.Size }, 0)
-}
-
-// restoreCore sends the backup of a core to a new server, which becomes the core, and adds it in place of the lost one.
-func restoreCore(ctx context_service.AppContext, tsk *task.Task, core, target tower_model.Instance) (tower_model.Instance, error) {
-	missing, err := tower_service.SendBackup(ctx, core, target, func(contents []history_model.Content) error {
-		return copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core, RestoreTo: target}, contents)
-	})
-	if err != nil {
-		return core, err
-	}
-
-	tsk.SetResult(task.Result{"missingFiles": missing})
-
-	_, err = tower_service.AddCore(ctx, target.Address, core.OutgoingKey)
-	if err != nil {
-		return core, err
-	}
-
-	return tower_model.GetRemote(ctx, core.TowerID, tower_model.RoleCore)
 }
 
 // copyContents runs one copy task for each content and waits for all of them. One that fails does not stop the others.

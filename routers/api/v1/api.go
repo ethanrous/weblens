@@ -36,8 +36,17 @@ func Routes(cnf config.Provider) *router.Router {
 	r.Put("/upload/{uploadID}/file/{fileID}", router.RequireSignIn, file_api.HandleUploadChunk)
 
 	// The same goes for the data of a restore, which comes without a login
-	r.Put("/tower/restore/{attempt}/documents/{collection}", router.RequireRestoreCode, router.WithBody(backup_api.SaveRestoreDocuments))
-	r.Put("/tower/restore/contents/{contentID}", router.RequireRestoreCode, backup_api.SaveRestoreContent)
+	r.Group("/tower/restore", func() {
+		r.Post("", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), backup_api.StartRestore)
+
+		r.Group("", func() {
+			r.Get("/content", backup_api.GetRestoreContents)
+			r.Put("/content/{contentID}", backup_api.SaveRestoreContent)
+			r.Put("/documents", func(ctx context_service.RequestContext) {
+				backup_api.SaveRestoreDocuments(ctx, cnf)
+			})
+		}, router.RequireRestoreCode)
+	})
 
 	r.Use(router.LimitBody)
 
@@ -205,11 +214,6 @@ func Routes(cnf config.Provider) *router.Router {
 		r.Post("/init", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), router.WithBody(func(ctx context_service.RequestContext, initBody wlstructs.InitServerParams) {
 			tower_api.InitializeTower(ctx, initBody, cnf)
 		}))
-		r.Post("/restore", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), backup_api.StartRestore)
-		r.Get("/restore/contents", router.RequireRestoreCode, backup_api.GetRestoreContents)
-		r.Post("/restore/{attempt}/finish", router.RequireRestoreCode, func(ctx context_service.RequestContext) {
-			backup_api.FinishRestore(ctx, cnf)
-		})
 		r.Group("", func() {
 			r.Get("/history", history_api.GetPagedHistoryActions)
 			r.Get("/tasks", tower_api.GetRunningTasks)

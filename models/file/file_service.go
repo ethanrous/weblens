@@ -2,7 +2,7 @@ package file
 
 import (
 	"context"
-	"time"
+	"io"
 
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlfs"
@@ -21,6 +21,9 @@ type Service interface {
 
 	// CreateFile creates a new file
 	CreateFile(ctx context.Context, parent *WeblensFileImpl, filename string, data ...[]byte) (*WeblensFileImpl, error)
+
+	// LinkContent creates a new file with a content that the server already has
+	LinkContent(ctx context.Context, parent *WeblensFileImpl, filename, contentID string) (*WeblensFileImpl, error)
 
 	// CreateFolder creates a new folder
 	CreateFolder(ctx context.Context, parent *WeblensFileImpl, folderName string) (*WeblensFileImpl, error)
@@ -46,8 +49,14 @@ type Service interface {
 	// DeleteFiles permanently deletes files
 	DeleteFiles(ctx context.Context, files ...*WeblensFileImpl) error
 
-	// RestoreFiles restores files from history
-	RestoreFiles(ctx context.Context, ids []string, newParent *WeblensFileImpl, restoreTime time.Time) error
+	// GetFileSizes returns the sizes of the files in a folder by name, also of those that are not in the file tree
+	GetFileSizes(folder wlfs.Filepath) (map[string]int64, error)
+
+	// StoreContent writes a file into a folder, with its content ID as name
+	StoreContent(folder wlfs.Filepath, contentID string, write func(dest io.Writer) error) error
+
+	// FindContent returns the path of a file that has a content
+	FindContent(ctx context.Context, contentID string) (wlfs.Filepath, error)
 
 	// GetMediaCacheByFilename retrieves media cache by filename
 	GetMediaCacheByFilename(ctx context.Context, filename string) (*WeblensFileImpl, error)

@@ -2745,14 +2745,6 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     enableTraceLogging: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
-     * @summary Turn the new server into the lost one
-     * @param {string} attempt ID of the attempt that sent the documents
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    finishRestore: (attempt: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
-    /**
-     *
      * @summary Flush Cache
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -2871,14 +2863,12 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
      */
     saveRestoreContent: (contentID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
-     * The body has the documents by ID, as Extended JSON of MongoDB.
-     * @summary Send documents of the lost server to the new one
-     * @param {string} attempt ID of this attempt to restore the server
-     * @param {string} collection Collection of the documents
+     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Send all documents of the lost server to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    saveRestoreDocuments: (attempt: string, collection: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    saveRestoreDocuments: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
      * @summary Make a blank server wait for a restore
@@ -2915,14 +2905,6 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @throws {RequiredError}
      */
     enableTraceLogging(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
-    /**
-     *
-     * @summary Turn the new server into the lost one
-     * @param {string} attempt ID of the attempt that sent the documents
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    finishRestore(attempt: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
     /**
      *
      * @summary Flush Cache
@@ -3047,14 +3029,12 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
-     * The body has the documents by ID, as Extended JSON of MongoDB.
-     * @summary Send documents of the lost server to the new one
-     * @param {string} attempt ID of this attempt to restore the server
-     * @param {string} collection Collection of the documents
+     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Send all documents of the lost server to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    saveRestoreDocuments(attempt: string, collection: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
     /**
      *
      * @summary Make a blank server wait for a restore
@@ -3091,14 +3071,6 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      * @throws {RequiredError}
      */
     enableTraceLogging(options?: RawAxiosRequestConfig): AxiosPromise<void>;
-    /**
-     *
-     * @summary Turn the new server into the lost one
-     * @param {string} attempt ID of the attempt that sent the documents
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    finishRestore(attempt: string, options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
     /**
      *
      * @summary Flush Cache
@@ -3223,14 +3195,12 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
-     * The body has the documents by ID, as Extended JSON of MongoDB.
-     * @summary Send documents of the lost server to the new one
-     * @param {string} attempt ID of this attempt to restore the server
-     * @param {string} collection Collection of the documents
+     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Send all documents of the lost server to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    saveRestoreDocuments(attempt: string, collection: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
     /**
      *
      * @summary Make a blank server wait for a restore
@@ -3267,14 +3237,6 @@ declare class TowersApi extends BaseAPI {
      * @throws {RequiredError}
      */
     enableTraceLogging(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
-    /**
-     *
-     * @summary Turn the new server into the lost one
-     * @param {string} attempt ID of the attempt that sent the documents
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    finishRestore(attempt: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
     /**
      *
      * @summary Flush Cache
@@ -3399,14 +3361,12 @@ declare class TowersApi extends BaseAPI {
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
-     * The body has the documents by ID, as Extended JSON of MongoDB.
-     * @summary Send documents of the lost server to the new one
-     * @param {string} attempt ID of this attempt to restore the server
-     * @param {string} collection Collection of the documents
+     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Send all documents of the lost server to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    saveRestoreDocuments(attempt: string, collection: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
     /**
      *
      * @summary Make a blank server wait for a restore

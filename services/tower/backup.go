@@ -12,6 +12,7 @@ import (
 	cover_model "github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/featureflags"
+	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	media_model "github.com/ethanrous/weblens/models/media"
 	share_model "github.com/ethanrous/weblens/models/share"
@@ -21,6 +22,7 @@ import (
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
 	"github.com/ethanrous/weblens/modules/wlerrors"
+	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"go.mongodb.org/mongo-driver/bson"
@@ -29,27 +31,32 @@ import (
 // backupChunkSize is the number of documents in one request.
 const backupChunkSize = 1000
 
-// backupCollections lists what a backup contains. The last one has the core itself, so a restore that has it has all documents.
+// backupCollections lists what a backup contains.
 var backupCollections = []backupCollection{
 	newBackupCollection[user_model.User](user_model.UserCollectionKey),
 	newBackupCollection[auth_model.Token](auth_model.TokenCollectionKey),
+	newBackupCollection[tower_model.Instance](tower_model.TowerCollectionKey),
 	newBackupCollection[history.FileAction](history.FileHistoryCollectionKey),
 	newBackupCollection[share_model.FileShare](share_model.ShareCollectionKey),
 	newBackupCollection[tag_model.Tag](tag_model.TagCollectionKey),
 	newBackupCollection[cover_model.Photo](cover_model.CoverPhotoCollectionKey),
 	newBackupCollection[media_model.Media](media_model.MediaCollectionKey),
 	newBackupCollection[featureflags.Bundle](featureflags.FeatureFlagCollectionKey),
-	newBackupCollection[tower_model.Instance](tower_model.TowerCollectionKey),
 }
 
 type backupCollection struct {
 	name string
 
-	// load returns the documents that have the given IDs, by ID, as Extended JSON of MongoDB. They are those of this server if coreID is empty.
-	load func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error)
+	// load returns the documents of this server that have the given IDs, by ID, as Extended JSON of MongoDB
+	load func(ctx context.Context, ids []string) (json.RawMessage, error)
 
-	// save stores documents of a core, and deletes those of the given IDs that are not in documents
+	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has
 	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
+}
+
+// ContentFolder returns the folder for the contents of a core that this server backs up.
+func ContentFolder(coreID string) wlfs.Filepath {
+	return file_model.RestoreDirPath.Child(coreID, true)
 }
 
 func init() {
@@ -61,8 +68,8 @@ func init() {
 func newBackupCollection[T any](name string) backupCollection {
 	return backupCollection{
 		name: name,
-		load: func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error) {
-			documents, err := backup_model.GetByIDs[T](ctx, name, coreID, ids)
+		load: func(ctx context.Context, ids []string) (json.RawMessage, error) {
+			documents, err := db.GetByIDs[T](ctx, name, ids)
 			if err != nil {
 				return nil, err
 			}
@@ -80,15 +87,6 @@ func newBackupCollection[T any](name string) backupCollection {
 			return backup_model.Save(ctx, name, coreID, ids, rows)
 		},
 	}
-}
-
-func getBackupCollection(name string) (backupCollection, error) {
-	i := slices.IndexFunc(backupCollections, func(c backupCollection) bool { return c.name == name })
-	if i == -1 {
-		return backupCollection{}, wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", name)
-	}
-
-	return backupCollections[i], nil
 }
 
 func backupCollectionNames() []string {
@@ -109,12 +107,13 @@ func GetBackupChanges(ctx context.Context, position string, collections []string
 
 // GetBackupDocuments returns the documents of this server that have the given IDs, by ID.
 func GetBackupDocuments(ctx context.Context, collection string, ids []string) (json.RawMessage, error) {
-	c, err := getBackupCollection(collection)
-	if err != nil {
-		return nil, err
+	for _, c := range backupCollections {
+		if c.name == collection {
+			return c.load(ctx, ids)
+		}
 	}
 
-	return c.load(ctx, "", ids)
+	return nil, wlerrors.Statusf(http.StatusBadRequest, "the core cannot back up %s", collection)
 }
 
 // BackUpDocuments copies the documents of a core that changed since the last backup to this server.
