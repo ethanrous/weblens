@@ -10,7 +10,6 @@ import (
 
 	api "github.com/ethanrous/weblens/api"
 	backup_model "github.com/ethanrous/weblens/models/backup"
-	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	tower_model "github.com/ethanrous/weblens/models/tower"
@@ -133,7 +132,7 @@ func ReadDocuments(ctx context.Context, src io.Reader) (local *tower_model.Insta
 	// The users leave last and come first, because a restart without users makes this server blank
 	for _, c := range slices.Backward(backupCollections) {
 		if c.name != tower_model.TowerCollectionKey {
-			err = db.DeleteDocuments(ctx, c.name)
+			err = backup_model.Clear(ctx, c.name)
 			if err != nil {
 				return nil, err
 			}

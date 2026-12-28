@@ -108,7 +108,7 @@ func GetBackupChanges(ctx context.Context, position string, collections []string
 		return changes, wlerrors.Statusf(http.StatusBadRequest, "the core can only back up %v, update it first", known)
 	}
 
-	changes.IDs, changes.Position, changes.IsFull, err = db.GetChangedIDs(ctx, position, collections)
+	changes.IDs, changes.Position, changes.IsFull, err = backup_model.GetChangedIDs(ctx, position, collections)
 
 	return changes, err
 }

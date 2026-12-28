@@ -154,6 +154,13 @@ func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []
 	return c.collection.InsertMany(c.ctx, documents, opts...)
 }
 
+// BulkWrite makes several writes in one request and invalidates the cache.
+func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mongo.WriteModel, opts ...*options.BulkWriteOptions) (*mongo.BulkWriteResult, error) {
+	defer c.clearCache()
+
+	return c.collection.BulkWrite(c.ctx, writes, opts...)
+}
+
 // UpdateOne updates a single document matching the filter and invalidates the cache.
 func (c *ContextualizedCollection[T]) UpdateOne(_ context.Context, filter, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("UpdateOne on collection [%s] with filter %v", c.collection.Name(), filter)
@@ -291,14 +298,16 @@ func (c *ContextualizedCollection[T]) Drop(ctx context.Context) error {
 	return c.collection.Drop(ctx)
 }
 
-// DeleteDocuments deletes all documents of a collection.
-func DeleteDocuments(ctx context.Context, collection string) error {
-	col, err := GetCollection[struct{}](ctx, collection)
-	if err == nil {
-		_, err = col.DeleteMany(ctx, bson.M{})
+// Watch opens a change stream over all collections of the database.
+func Watch(ctx context.Context, pipeline any, opts ...*options.ChangeStreamOptions) (*mongo.ChangeStream, error) {
+	db, err := getDbFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	return WrapError(err, "failed to delete the documents of collection [%s]", collection)
+	stream, err := db.Watch(ctx, pipeline, opts...)
+
+	return stream, WrapError(err, "failed to open the change stream")
 }
 
 func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
