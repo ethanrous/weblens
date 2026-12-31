@@ -7,7 +7,7 @@ Setup and reset of a server, and requests between servers. A tower is a Weblens 
 - The local server only has the roles `init` and `core`. Older versions saved `backup` for a server that was set up as a backup server, `GetLocal` returns `core` for it. Report `core`, because older versions only back up a server that does.
 - Only the backup server knows the address of the other side and opens connections. A core asks for a backup over the websocket that the backup server opened, see `LaunchBackup`.
 - A removed remote keeps its document without address and keys (`RemoveRemote`). The history needs the IDs of all cores, see `models/history/AGENTS.md`.
-- The documents of a core are in collections of their own on a backup server, such as `backup.users` (`db.SaveBackup`), so its users and API keys do not work there. Backup servers of older versions also have copies of the servers of a core in `towers`, one of them is the backup server itself.
+- The documents of a core are in collections of their own on a backup server, such as `backup.users` (`backup.Save`), so its users and API keys do not work there. Backup servers of older versions also have copies of the servers of a core in `towers`, one of them is the backup server itself.
 - `getAPIClient` sets the token and the header `Weblens-TowerID`, but not for a core without an ID, which does not know this tower yet.
 - `backup.go` copies documents. A new collection is a line in `backupCollections`. Its documents go over the network as Extended JSON of MongoDB, so the `bson` tags of its model are the format.
 - The backup asks for the IDs that changed since its last position and then for these documents, and deletes the ones that the core no longer has.

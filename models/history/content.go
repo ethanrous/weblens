@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 
+	backup_model "github.com/ethanrous/weblens/models/backup"
 	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"go.mongodb.org/mongo-driver/bson"
@@ -18,7 +19,7 @@ type Content struct {
 
 // GetBackupContents returns all contents in the backup of the history of a core, also of deleted files.
 func GetBackupContents(ctx context.Context, coreID string) ([]Content, error) {
-	col, err := db.GetCollection[Content](ctx, db.BackupCollectionKey(FileHistoryCollectionKey))
+	col, err := db.GetCollection[Content](ctx, backup_model.CollectionKey(FileHistoryCollectionKey))
 	if err != nil {
 		return nil, err
 	}

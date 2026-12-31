@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	backup_model "github.com/ethanrous/weblens/models/backup"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
@@ -207,11 +208,11 @@ func TestHistoryOfOtherTowers(t *testing.T) {
 }
 
 func TestGetBackupContents(t *testing.T) {
-	ctx := db.SetupTestDB(t, db.BackupCollectionKey(history.FileHistoryCollectionKey))
+	ctx := db.SetupTestDB(t, backup_model.CollectionKey(history.FileHistoryCollectionKey))
 
 	save := func(coreID, actionID, actionType, fileID, contentID string) {
 		action := &history.FileAction{ActionType: actionType, FileID: fileID, ContentID: contentID, Size: int64(len(contentID))}
-		require.NoError(t, db.SaveBackup(ctx, history.FileHistoryCollectionKey, coreID, []string{actionID}, map[string]*history.FileAction{actionID: action}))
+		require.NoError(t, backup_model.Save(ctx, history.FileHistoryCollectionKey, coreID, []string{actionID}, map[string]*history.FileAction{actionID: action}))
 	}
 
 	save("core", "7", history.FileMove, "uploaded", "same")

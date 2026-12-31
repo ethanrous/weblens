@@ -21,6 +21,7 @@ import (
 
 	openapi "github.com/ethanrous/weblens/api"
 	"github.com/ethanrous/weblens/models/auth"
+	backup_model "github.com/ethanrous/weblens/models/backup"
 	"github.com/ethanrous/weblens/models/cover"
 	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/embedding"
@@ -348,15 +349,15 @@ func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResul
 	documents := []*T{}
 	require.NoError(t, cursor.All(coreSetup.ctx, &documents))
 
-	backupCol, err := db.GetCollection[db.BackupRow[*T]](backupSetup.ctx, db.BackupCollectionKey(collection))
+	backupCol, err := db.GetCollection[backup_model.Row[*T]](backupSetup.ctx, backup_model.CollectionKey(collection))
 	require.NoError(t, err)
 
 	cursor, err = backupCol.Find(backupSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"id": 1}))
 	require.NoError(t, err)
 
-	rows := []db.BackupRow[*T]{}
+	rows := []backup_model.Row[*T]{}
 	require.NoError(t, cursor.All(backupSetup.ctx, &rows))
-	require.Equal(t, documents, wlslices.Map(rows, func(r db.BackupRow[*T]) *T { return r.Row }))
+	require.Equal(t, documents, wlslices.Map(rows, func(r backup_model.Row[*T]) *T { return r.Row }))
 }
 
 func TestBackupDocuments(t *testing.T) {
@@ -420,9 +421,9 @@ func TestBackupDocuments(t *testing.T) {
 	backupAndCompare()
 
 	// The index refuses a second row for the same document of a core
-	backupUsers, err := db.GetCollection[db.BackupRow[usermodel.User]](backupSetup.ctx, db.BackupCollectionKey(usermodel.UserCollectionKey))
+	backupUsers, err := db.GetCollection[backup_model.Row[usermodel.User]](backupSetup.ctx, backup_model.CollectionKey(usermodel.UserCollectionKey))
 	require.NoError(t, err)
-	_, err = backupUsers.InsertOne(backupSetup.ctx, db.BackupRow[usermodel.User]{TowerID: coreSetup.ctx.LocalTowerID, ID: user.ID.Hex()})
+	_, err = backupUsers.InsertOne(backupSetup.ctx, backup_model.Row[usermodel.User]{TowerID: coreSetup.ctx.LocalTowerID, ID: user.ID.Hex()})
 	require.ErrorContains(t, err, "duplicate key")
 
 	// A backup asks only for changed documents, so these rows do not come back
@@ -452,7 +453,7 @@ func TestBackupDocuments(t *testing.T) {
 
 	// A backup that cannot store the keys is interrupted, and the next one completes it
 	setKeyValidator := func(validator bson.M) {
-		command := bson.D{{Key: "collMod", Value: db.BackupCollectionKey(auth.TokenCollectionKey)}, {Key: "validator", Value: validator}}
+		command := bson.D{{Key: "collMod", Value: backup_model.CollectionKey(auth.TokenCollectionKey)}, {Key: "validator", Value: validator}}
 		require.NoError(t, backupSetup.ctx.DB.RunCommand(backupSetup.ctx, command).Err())
 	}
 
@@ -462,7 +463,7 @@ func TestBackupDocuments(t *testing.T) {
 	backupAndCompare()
 
 	// The core knows itself and the backup server
-	servers, err := db.GetBackupIDs(backupSetup.ctx, tower.TowerCollectionKey, coreSetup.ctx.LocalTowerID)
+	servers, err := backup_model.GetIDs(backupSetup.ctx, tower.TowerCollectionKey, coreSetup.ctx.LocalTowerID)
 	require.NoError(t, err)
 	assert.Len(t, servers, 2)
 
@@ -505,7 +506,7 @@ func TestBackupDocuments(t *testing.T) {
 	require.NoError(t, err)
 
 	collections = slices.DeleteFunc(collections, func(name string) bool {
-		return slices.Contains(leftOut, name) || strings.HasPrefix(name, db.BackupCollectionKey(""))
+		return slices.Contains(leftOut, name) || strings.HasPrefix(name, backup_model.CollectionKey(""))
 	})
 	core := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token).TowersAPI
 
@@ -821,7 +822,7 @@ func TestAddAndRemoveCore(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
-	users, err := db.GetBackupIDs(backupSetup.ctx, usermodel.UserCollectionKey, coreID)
+	users, err := backup_model.GetIDs(backupSetup.ctx, usermodel.UserCollectionKey, coreID)
 	require.NoError(t, err)
 	assert.Len(t, users, 2)
 }
