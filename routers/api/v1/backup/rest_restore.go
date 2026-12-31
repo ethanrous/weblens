@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"cmp"
 	"crypto/rand"
 	"io"
 	"net/http"
@@ -19,15 +18,6 @@ import (
 	"github.com/ethanrous/weblens/services/ctxservice"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
-
-func getChildren(ctx ctxservice.RequestContext, rootKey string) ([]*file_model.WeblensFileImpl, error) {
-	root, err := ctx.FileService.GetFileByID(ctx, rootKey)
-	if err != nil {
-		return nil, err
-	}
-
-	return ctx.FileService.GetChildren(ctx, root)
-}
 
 // RestoreCore godoc
 //
@@ -80,20 +70,43 @@ func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCorePara
 //	@Failure	500
 //	@Router		/tower/restore [post]
 func StartRestore(ctx ctxservice.RequestContext) {
+	users, err := user_model.GetAllUsers(ctx)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	root, err := ctx.FileService.GetFileByID(ctx, file_model.UsersTreeKey)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	homes, err := ctx.FileService.GetChildren(ctx, root)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	if len(users) != 0 || slices.ContainsFunc(homes, (*file_model.WeblensFileImpl).Exists) {
+		ctx.Error(http.StatusConflict, wlerrors.New("this tower has users or files, a restore needs one with an empty database and an empty data folder"))
+
+		return
+	}
+
 	local, err := tower_model.GetLocal(ctx)
-	users, usersErr := user_model.GetAllUsers(ctx)
-	files, filesErr := getChildren(ctx, file_model.UsersTreeKey)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
 
-	err = cmp.Or(err, usersErr, filesErr)
-	if err == nil && (len(users) != 0 || slices.ContainsFunc(files, (*file_model.WeblensFileImpl).Exists)) {
-		err = wlerrors.Statusf(http.StatusConflict, "this tower has users or files, a restore needs one with an empty database and an empty data folder")
+		return
 	}
 
-	if err == nil {
-		local.Role, local.IncomingKey = tower_model.RoleRestore, rand.Text()
-		err = tower_model.InitializeLocal(ctx, &local)
-	}
+	local.Role, local.IncomingKey = tower_model.RoleRestore, rand.Text()
 
+	err = tower_model.InitializeLocal(ctx, &local)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -119,7 +132,14 @@ func StartRestore(ctx ctxservice.RequestContext) {
 //	@Failure	500
 //	@Router		/tower/restore/content [get]
 func GetRestoreContents(ctx ctxservice.RequestContext) {
-	contents, err := getChildren(ctx, file_model.RestoreTreeKey)
+	root, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	contents, err := ctx.FileService.GetChildren(ctx, root)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
