@@ -78,6 +78,24 @@ type Instance struct {
 // removeConnection makes a remote one that is not connected any more.
 var removeConnection = bson.M{"$set": bson.M{"coreAddress": "", "incomingKey": "", "outgoingKey": ""}}
 
+func replace(ctx context.Context, filter bson.M, towers []*Instance) error {
+	return db.WithTransaction(ctx, func(ctx context.Context) error {
+		col, err := db.GetCollection[*Instance](ctx, TowerCollectionKey)
+		if err != nil {
+			return err
+		}
+
+		_, err = col.DeleteMany(ctx, filter)
+		if err != nil || len(towers) == 0 {
+			return db.WrapError(err, "failed to delete towers")
+		}
+
+		_, err = col.InsertMany(ctx, wlslices.Map(towers, func(t *Instance) any { return t }))
+
+		return db.WrapError(err, "failed to save towers")
+	})
+}
+
 // CreateLocal creates a new local tower instance.
 func CreateLocal(ctx context.Context) (t Instance, err error) {
 	t = Instance{
@@ -255,24 +273,6 @@ func ReplaceRemotes(ctx context.Context, remotes []*Instance) error {
 // ReplaceLocal replaces the local tower, so this tower becomes another one.
 func ReplaceLocal(ctx context.Context, tower *Instance) error {
 	return replace(ctx, bson.M{"isThisTower": true}, []*Instance{tower})
-}
-
-func replace(ctx context.Context, filter bson.M, towers []*Instance) error {
-	return db.WithTransaction(ctx, func(ctx context.Context) error {
-		col, err := db.GetCollection[*Instance](ctx, TowerCollectionKey)
-		if err != nil {
-			return err
-		}
-
-		_, err = col.DeleteMany(ctx, filter)
-		if err != nil || len(towers) == 0 {
-			return db.WrapError(err, "failed to delete towers")
-		}
-
-		_, err = col.InsertMany(ctx, wlslices.Map(towers, func(t *Instance) any { return t }))
-
-		return db.WrapError(err, "failed to save towers")
-	})
 }
 
 // GetRemotes retrieves all remote tower instances, also those that are removed or that an older version copied from a core.

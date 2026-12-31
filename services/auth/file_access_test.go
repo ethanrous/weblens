@@ -25,6 +25,43 @@ type stubFileService struct {
 	files map[string]*file_model.WeblensFileImpl
 }
 
+// newTestFile creates a test file owned by the given username (via path convention).
+func newTestFile(owner, name string) *file_model.WeblensFileImpl {
+	fp := file_system.BuildFilePath(file_model.UsersTreeKey, owner+"/"+name)
+
+	return file_model.NewWeblensFile(file_model.NewFileOptions{
+		Path:       fp,
+		MemOnly:    true,
+		GenerateID: true,
+	})
+}
+
+// newTestRequestCtx creates a RequestContext backed by a stub file service and a recording response writer.
+func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.WeblensFileImpl, w http.ResponseWriter) ctxservice.RequestContext {
+	svc := &stubFileService{files: files}
+
+	logger := wlog.NewZeroLogger()
+	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
+
+	appCtx := ctxservice.AppContext{
+		BasicContext: basicCtx,
+		FileService:  svc,
+		Cache:        make(map[string]*sturdyc.Client[any]),
+		WG:           &sync.WaitGroup{},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	return ctxservice.RequestContext{
+		AppContext: appCtx,
+		ReqCtx:     req.Context(),
+		Req:        req,
+		W:          w,
+		Requester:  requester,
+		IsLoggedIn: requester != nil,
+	}
+}
+
 func (s *stubFileService) GetFileByID(_ context.Context, fileID string) (*file_model.WeblensFileImpl, error) {
 	f, ok := s.files[fileID]
 	if !ok {
@@ -110,43 +147,6 @@ func (s *stubFileService) DeleteZips(_ context.Context) error {
 
 func (s *stubFileService) DeleteZipsWithPrefix(_ context.Context, _ string) error {
 	panic("not implemented")
-}
-
-// newTestFile creates a test file owned by the given username (via path convention).
-func newTestFile(owner, name string) *file_model.WeblensFileImpl {
-	fp := file_system.BuildFilePath(file_model.UsersTreeKey, owner+"/"+name)
-
-	return file_model.NewWeblensFile(file_model.NewFileOptions{
-		Path:       fp,
-		MemOnly:    true,
-		GenerateID: true,
-	})
-}
-
-// newTestRequestCtx creates a RequestContext backed by a stub file service and a recording response writer.
-func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.WeblensFileImpl, w http.ResponseWriter) ctxservice.RequestContext {
-	svc := &stubFileService{files: files}
-
-	logger := wlog.NewZeroLogger()
-	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-
-	appCtx := ctxservice.AppContext{
-		BasicContext: basicCtx,
-		FileService:  svc,
-		Cache:        make(map[string]*sturdyc.Client[any]),
-		WG:           &sync.WaitGroup{},
-	}
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-
-	return ctxservice.RequestContext{
-		AppContext: appCtx,
-		ReqCtx:     req.Context(),
-		Req:        req,
-		W:          w,
-		Requester:  requester,
-		IsLoggedIn: requester != nil,
-	}
 }
 
 func TestCanUserAccessFileByID_HappyPath(t *testing.T) {

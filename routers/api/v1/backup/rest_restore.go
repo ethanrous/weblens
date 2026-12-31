@@ -20,6 +20,15 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
+func getChildren(ctx ctxservice.RequestContext, rootKey string) ([]*file_model.WeblensFileImpl, error) {
+	root, err := ctx.FileService.GetFileByID(ctx, rootKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return ctx.FileService.GetChildren(ctx, root)
+}
+
 // RestoreCore godoc
 //
 //	@ID			RestoreCore
@@ -93,15 +102,6 @@ func StartRestore(ctx ctxservice.RequestContext) {
 
 	ctx.SetHeader("Content-Type", "text/plain")
 	ctx.Bytes(http.StatusCreated, []byte(local.IncomingKey))
-}
-
-func getChildren(ctx ctxservice.RequestContext, rootKey string) ([]*file_model.WeblensFileImpl, error) {
-	root, err := ctx.FileService.GetFileByID(ctx, rootKey)
-	if err != nil {
-		return nil, err
-	}
-
-	return ctx.FileService.GetChildren(ctx, root)
 }
 
 // GetRestoreContents godoc

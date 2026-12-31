@@ -22,69 +22,6 @@ const SkipKey = "skipJournal"
 
 type restoredFileKey struct{}
 
-// WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole tower is restored.
-func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
-	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
-}
-
-// RecordNewFile adds a new file to the history of this tower, and gives the file its ID.
-func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
-	// Only the files of users have a history
-	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
-		file.SetID(primitive.NewObjectID().Hex())
-
-		return nil
-	}
-
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
-
-	// The history of the lost tower has all of its files already
-	if local.Role == tower_model.RoleRestore {
-		file.SetID(pastFileID)
-
-		return nil
-	}
-
-	if _, ok := history.FileEventFromContext(ctx); !ok {
-		ctx = history.WithFileEvent(ctx)
-	}
-
-	action := history.NewCreateAction(ctx, file)
-	if isRestored {
-		action = history.NewRestoreAction(ctx, file, pastFileID)
-	}
-
-	if _, skip := ctx.Value(SkipKey).(bool); !skip {
-		err = history.SaveAction(ctx, &action)
-	}
-
-	file.SetID(action.FileID)
-
-	return err
-}
-
-// RecordContent completes the entry of a file that was recorded without content, but has content on the disk now.
-func RecordContent(ctx context.Context, action *history.FileAction, path wlfs.Filepath) (err error) {
-	file := file_model.NewWeblensFile(file_model.NewFileOptions{Path: path})
-	if file.IsDir() || file.Size() == 0 || !file_model.IsEmptyContentID(action.ContentID) {
-		return nil
-	}
-
-	action.ContentID, err = file_model.GenerateContentID(ctx, file)
-	if err != nil {
-		return err
-	}
-
-	action.Size = file.Size()
-
-	return history.UpdateAction(ctx, action)
-}
-
 // getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
 func getPastActionAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (history.FileAction, error) {
 	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: false})
@@ -174,6 +111,69 @@ func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileIm
 	}
 
 	return children, nil
+}
+
+// WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole tower is restored.
+func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
+	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
+}
+
+// RecordNewFile adds a new file to the history of this tower, and gives the file its ID.
+func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	// Only the files of users have a history
+	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
+		file.SetID(primitive.NewObjectID().Hex())
+
+		return nil
+	}
+
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
+
+	// The history of the lost tower has all of its files already
+	if local.Role == tower_model.RoleRestore {
+		file.SetID(pastFileID)
+
+		return nil
+	}
+
+	if _, ok := history.FileEventFromContext(ctx); !ok {
+		ctx = history.WithFileEvent(ctx)
+	}
+
+	action := history.NewCreateAction(ctx, file)
+	if isRestored {
+		action = history.NewRestoreAction(ctx, file, pastFileID)
+	}
+
+	if _, skip := ctx.Value(SkipKey).(bool); !skip {
+		err = history.SaveAction(ctx, &action)
+	}
+
+	file.SetID(action.FileID)
+
+	return err
+}
+
+// RecordContent completes the entry of a file that was recorded without content, but has content on the disk now.
+func RecordContent(ctx context.Context, action *history.FileAction, path wlfs.Filepath) (err error) {
+	file := file_model.NewWeblensFile(file_model.NewFileOptions{Path: path})
+	if file.IsDir() || file.Size() == 0 || !file_model.IsEmptyContentID(action.ContentID) {
+		return nil
+	}
+
+	action.ContentID, err = file_model.GenerateContentID(ctx, file)
+	if err != nil {
+		return err
+	}
+
+	action.Size = file.Size()
+
+	return history.UpdateAction(ctx, action)
 }
 
 // GetPastFileByID retrieves the historical state of a file by its ID at a specific point in time.

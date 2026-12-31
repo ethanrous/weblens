@@ -44,77 +44,6 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-var upgrader = gorilla.Upgrader{
-	ReadBufferSize:  1024,
-	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		origin := r.Header.Get("Origin")
-		if origin == "" {
-			return true // Non-browser clients don't send Origin
-		}
-
-		proxyAddr := config.GetConfig().ProxyAddress
-		if proxyAddr == "" {
-			// No proxy configured - allow same-host origins.
-			// Also allow localhost origins on any port for dev mode
-			// where the frontend proxy runs on a different port.
-			originURL, err := url.Parse(origin)
-			if err != nil {
-				return false
-			}
-
-			hostOnly := r.Host
-			if h, _, err := net.SplitHostPort(r.Host); err == nil {
-				hostOnly = h
-			}
-
-			originHost := originURL.Hostname()
-
-			return originHost == hostOnly || isLoopback(originHost) && isLoopback(hostOnly)
-		}
-
-		originURL, err := url.Parse(origin)
-		if err != nil {
-			return false
-		}
-
-		proxyURL, err := url.Parse(proxyAddr)
-		if err != nil {
-			return false
-		}
-
-		return originURL.Scheme == proxyURL.Scheme && originURL.Host == proxyURL.Host
-	},
-}
-
-// Connect upgrades an HTTP connection to a websocket connection.
-func Connect(ctx context_service.RequestContext) {
-	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
-	if err != nil {
-		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
-
-		return
-	}
-
-	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
-
-	// Towers authenticate with the token of the owner
-	if ctx.Remote.TowerID != "" && ctx.Requester.IsOwner() {
-		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
-
-		return
-	}
-
-	client, err := ctx.ClientService.ClientConnect(ctx, conn, ctx.Requester, login)
-	if err != nil {
-		ctx.Log().Error().Stack().Err(err).Msg("Failed to connect client")
-
-		return
-	}
-
-	go wsMain(ctx, client)
-}
-
 func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 	defer wsRecover(ctx, c)
 	defer ctx.ClientService.ClientDisconnect(ctx, c) //nolint:errcheck
@@ -460,4 +389,75 @@ func wsRecover(ctx context_mod.LoggerContext, c *client_model.WsClient) {
 	}
 
 	ctx.Log().Error().Stack().Err(wlerrors.WithStack(err)).Msgf("Websocket connection for user %s panicked: %v", name, err)
+}
+
+var upgrader = gorilla.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin: func(r *http.Request) bool {
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			return true // Non-browser clients don't send Origin
+		}
+
+		proxyAddr := config.GetConfig().ProxyAddress
+		if proxyAddr == "" {
+			// No proxy configured - allow same-host origins.
+			// Also allow localhost origins on any port for dev mode
+			// where the frontend proxy runs on a different port.
+			originURL, err := url.Parse(origin)
+			if err != nil {
+				return false
+			}
+
+			hostOnly := r.Host
+			if h, _, err := net.SplitHostPort(r.Host); err == nil {
+				hostOnly = h
+			}
+
+			originHost := originURL.Hostname()
+
+			return originHost == hostOnly || isLoopback(originHost) && isLoopback(hostOnly)
+		}
+
+		originURL, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+
+		proxyURL, err := url.Parse(proxyAddr)
+		if err != nil {
+			return false
+		}
+
+		return originURL.Scheme == proxyURL.Scheme && originURL.Host == proxyURL.Host
+	},
+}
+
+// Connect upgrades an HTTP connection to a websocket connection.
+func Connect(ctx context_service.RequestContext) {
+	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
+	if err != nil {
+		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
+
+		return
+	}
+
+	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
+
+	// Towers authenticate with the token of the owner
+	if ctx.Remote.TowerID != "" && ctx.Requester.IsOwner() {
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
+
+		return
+	}
+
+	client, err := ctx.ClientService.ClientConnect(ctx, conn, ctx.Requester, login)
+	if err != nil {
+		ctx.Log().Error().Stack().Err(err).Msg("Failed to connect client")
+
+		return
+	}
+
+	go wsMain(ctx, client)
 }

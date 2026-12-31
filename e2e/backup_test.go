@@ -178,6 +178,69 @@ func requireBackedUp(t *testing.T, coreSetup, backupSetup setupResult, contents 
 	require.ElementsMatch(t, contents, stored)
 }
 
+// requireSameDocuments compares the documents of the core with those that the backup server has of it.
+func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResult, collection string) {
+	t.Helper()
+
+	col, err := db.GetCollection[*T](coreSetup.ctx, collection)
+	require.NoError(t, err)
+
+	cursor, err := col.Find(coreSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
+	require.NoError(t, err)
+
+	documents := []*T{}
+	require.NoError(t, cursor.All(coreSetup.ctx, &documents))
+
+	backupCol, err := db.GetCollection[backup_model.Row[*T]](backupSetup.ctx, backup_model.CollectionKey(collection))
+	require.NoError(t, err)
+
+	cursor, err = backupCol.Find(backupSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"id": 1}))
+	require.NoError(t, err)
+
+	rows := []backup_model.Row[*T]{}
+	require.NoError(t, cursor.All(backupSetup.ctx, &rows))
+	require.Equal(t, documents, wlslices.Map(rows, func(r backup_model.Row[*T]) *T { return r.Row }))
+}
+
+// requireOwnHistory checks that the history of a server has no actions of a core.
+func requireOwnHistory(t *testing.T, server setupResult) {
+	t.Helper()
+
+	actions, err := history.GetActionsPage(server.ctx, 100, 0)
+	require.NoError(t, err)
+	require.NotEmpty(t, actions)
+
+	for _, action := range actions {
+		require.Equal(t, server.ctx.LocalTowerID, action.TowerID)
+	}
+}
+
+// newSlowProxy returns the address of a proxy to a server, which holds back new websockets while gate is locked, and the number of its open websockets.
+func newSlowProxy(t *testing.T, server setupResult, gate *sync.RWMutex) (address string, open *atomic.Int32) {
+	t.Helper()
+
+	target, err := url.Parse(server.address)
+	require.NoError(t, err)
+
+	open = &atomic.Int32{}
+	forward := httputil.NewSingleHostReverseProxy(target)
+
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/ws" {
+			gate.RLock()
+			gate.RUnlock() //nolint:staticcheck
+
+			open.Add(1)
+			defer open.Add(-1)
+		}
+
+		forward.ServeHTTP(w, r)
+	}))
+	t.Cleanup(proxy.Close)
+
+	return proxy.URL, open
+}
+
 func TestBackupFiles(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 	coreFiles := coreSetup.ctx.FileService
@@ -399,30 +462,6 @@ func TestSaveContent(t *testing.T) {
 	}
 }
 
-// requireSameDocuments compares the documents of the core with those that the backup server has of it.
-func requireSameDocuments[T any](t *testing.T, coreSetup, backupSetup setupResult, collection string) {
-	t.Helper()
-
-	col, err := db.GetCollection[*T](coreSetup.ctx, collection)
-	require.NoError(t, err)
-
-	cursor, err := col.Find(coreSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
-	require.NoError(t, err)
-
-	documents := []*T{}
-	require.NoError(t, cursor.All(coreSetup.ctx, &documents))
-
-	backupCol, err := db.GetCollection[backup_model.Row[*T]](backupSetup.ctx, backup_model.CollectionKey(collection))
-	require.NoError(t, err)
-
-	cursor, err = backupCol.Find(backupSetup.ctx, bson.M{}, options.Find().SetSort(bson.M{"id": 1}))
-	require.NoError(t, err)
-
-	rows := []backup_model.Row[*T]{}
-	require.NoError(t, cursor.All(backupSetup.ctx, &rows))
-	require.Equal(t, documents, wlslices.Map(rows, func(r backup_model.Row[*T]) *T { return r.Row }))
-}
-
 func TestBackupDocuments(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 
@@ -592,19 +631,6 @@ func TestBackupDocuments(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
-// requireOwnHistory checks that the history of a server has no actions of a core.
-func requireOwnHistory(t *testing.T, server setupResult) {
-	t.Helper()
-
-	actions, err := history.GetActionsPage(server.ctx, 100, 0)
-	require.NoError(t, err)
-	require.NotEmpty(t, actions)
-
-	for _, action := range actions {
-		require.Equal(t, server.ctx.LocalTowerID, action.TowerID)
-	}
-}
-
 func TestServersBackUpEachOther(t *testing.T) {
 	first, second := newCoreAndBackup(t)
 
@@ -763,32 +789,6 @@ func TestUpdateOldBackupServer(t *testing.T) {
 	assert.Equal(t, homeID, sameHomeID)
 	requireOwnHistory(t, restarted)
 	assert.Empty(t, getRemotes(t, restarted))
-}
-
-// newSlowProxy returns the address of a proxy to a server, which holds back new websockets while gate is locked, and the number of its open websockets.
-func newSlowProxy(t *testing.T, server setupResult, gate *sync.RWMutex) (address string, open *atomic.Int32) {
-	t.Helper()
-
-	target, err := url.Parse(server.address)
-	require.NoError(t, err)
-
-	open = &atomic.Int32{}
-	forward := httputil.NewSingleHostReverseProxy(target)
-
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/ws" {
-			gate.RLock()
-			gate.RUnlock() //nolint:staticcheck
-
-			open.Add(1)
-			defer open.Add(-1)
-		}
-
-		forward.ServeHTTP(w, r)
-	}))
-	t.Cleanup(proxy.Close)
-
-	return proxy.URL, open
 }
 
 func TestAddAndRemoveCore(t *testing.T) {

@@ -30,96 +30,6 @@ const (
 	maxRecursionDepth = 100
 )
 
-// GetMediaBatch godoc
-//
-//	@ID			GetMedia
-//
-//	@Summary	Get paginated media
-//	@Tags		Media
-//	@Produce	json
-//	@Param		shareID			query		string						false	"File ShareID"
-//	@Param		raw				query		bool						false	"Include raw media"		Enums(true, false)
-//	@Param		hidden			query		bool						false	"Include hidden media"	Enums(true, false)
-//	@Param		sort			query		string						false	"Sort field"			Enums(createDate)
-//	@Param		sortDirection	query		int							false	"Sort direction"		Enums(1, -1)
-//	@Param		search			query		string						false	"Search query"
-//	@Param		page			query		int							false	"Page number"
-//	@Param		limit			query		int							false	"Page size"
-//	@Param		folderIDs		query		[]string					false	"Folder IDs to filter by"
-//	@Param		mediaIDs		query		[]string					false	"Media IDs to fetch"
-//	@Success	200				{object}	wlstructs.MediaBatchInfo	"Media Batch"
-//	@Success	400
-//	@Success	500
-//	@Router		/media [get]
-func GetMediaBatch(ctx ctxservice.RequestContext) {
-	raw := ctx.QueryBool("raw")
-	hidden := ctx.QueryBool("hidden")
-
-	sort := ctx.Query("sort")
-	if sort == "" {
-		sort = "createDate"
-	} else if slices.Index([]string{"createDate"}, sort) == -1 {
-		ctx.Error(http.StatusBadRequest, wlerrors.Errorf("Invalid sort field '%s'", sort))
-
-		return
-	}
-
-	search := ctx.Query("search")
-	folderIDs := ctx.QueryArray("folderIDs")
-	mediaIDs := ctx.QueryArray("mediaIDs")
-
-	sortDirection, err := ctx.QueryInt("sortDirection")
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
-		return
-	}
-
-	page, err := ctx.QueryInt("page")
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
-		return
-	} else if page < 0 {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("Page number cannot be negative"))
-
-		return
-	}
-
-	limit, err := ctx.QueryInt("limit")
-	if err != nil {
-		ctx.Error(http.StatusBadRequest, err)
-
-		return
-	} else if limit <= 0 {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("Limit must be greater than 0"))
-
-		return
-	}
-
-	if len(folderIDs) != 0 {
-		getMediaByFolders(ctx, folderIDs, search, int(sortDirection), int(page), int(limit), raw)
-
-		return
-	}
-
-	if len(mediaIDs) != 0 {
-		getMediaByIDs(ctx, mediaIDs)
-
-		return
-	}
-
-	// The paginated fallback uses ctx.Requester.Username and is not share-aware.
-	// Require authentication when no folder or media IDs are provided.
-	if !ctx.IsLoggedIn {
-		ctx.Error(http.StatusUnauthorized, wlerrors.New("authentication required"))
-
-		return
-	}
-
-	getMediaPaginated(ctx, sort, raw, hidden, int(page), int(limit))
-}
-
 func getMediaByFolders(ctx ctxservice.RequestContext, folderIDs []string, search string, sortDirection, page, limit int, raw bool) {
 	if _, err := auth.RequireFileAccess(ctx, folderIDs, share.SharePermissionViewMedia); err != nil {
 		return
@@ -231,6 +141,336 @@ func getMediaPaginated(ctx ctxservice.RequestContext, sort string, raw, hidden b
 	batch := reshape.NewMediaBatchInfo(ms[start:end])
 
 	ctx.JSON(http.StatusOK, batch)
+}
+
+func streamVideo(ctx ctxservice.RequestContext) {
+	chunkName := ctx.Path("chunkName")
+
+	ctx.Log().Debug().Msgf("Streaming video %s", chunkName)
+
+	mediaID := ctx.Path("mediaID")
+
+	m, err := media_model.GetMediaByContentID(ctx, mediaID)
+	if err != nil {
+		ctx.Error(http.StatusNotFound, err)
+
+		return
+	} else if !media_model.ParseMime(m.MimeType).IsVideo {
+		ctx.Error(http.StatusBadRequest, wlerrors.New("media is not of type video"))
+
+		return
+	}
+
+	streamer, err := media_service.StreamVideo(ctx, m)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	if chunkName != "" {
+		ctx.SetContentType(mime.TypeByExtension(".mp4"))
+
+		// Set headers to ensure caching, but require revalidation
+		ctx.W.Header().Add("Cache-Control", "no-cache")
+
+		modified, err := streamer.GetChunkModified(chunkName)
+		if err == nil {
+			modified = modified.Truncate(time.Second)
+			ctx.SetLastModified(modified)
+
+			modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
+
+			// If the client has sent an If-Modified-Since header, check if the chunk has been modified since then
+			if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
+				ctx.Status(http.StatusNotModified)
+
+				return
+			}
+		} else if !wlerrors.Is(err, media_model.ErrChunkNotFound) {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		chunkFile, err := streamer.GetChunk(chunkName)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		defer chunkFile.Close() //nolint:errcheck
+
+		_, err = io.Copy(ctx, chunkFile)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+		}
+
+		return
+	}
+
+	listFile, modified, err := streamer.GetListFile()
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	ctx.SetContentType(mime.TypeByExtension(".m3u8"))
+	ctx.W.Header().Add("Cache-Control", "no-cache")
+
+	modified = modified.Truncate(time.Second)
+	ctx.SetLastModified(modified)
+	modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
+
+	if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
+		ctx.Status(http.StatusNotModified)
+
+		return
+	}
+
+	// Players resolve chunk names without the query of the playlist URL, so every entry repeats the share ID.
+	if ctx.Share != nil {
+		listFile = bytes.ReplaceAll(listFile, []byte(".ts\n"), []byte(".ts?shareID="+ctx.Share.ID().Hex()+"\n"))
+	}
+
+	_, err = ctx.Write(listFile)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+}
+
+// Helper function
+func getMediaInFolders(ctx ctxservice.RequestContext, folderIDs []string, limit, page, sortDirection int, includeRaw bool) ([]*media_model.Media, int, error) {
+	allContentIDs := []string{}
+
+	for _, folderID := range folderIDs {
+		folder, err := ctx.FileService.GetFileByID(ctx, folderID)
+		if err != nil {
+			return nil, -1, err
+		}
+
+		contentIDs, err := collectContentIDs(ctx, folder)
+		if err != nil {
+			return nil, -1, err
+		}
+
+		allContentIDs = append(allContentIDs, contentIDs...)
+	}
+
+	medias, err := media_model.GetPagedMedias(ctx, limit, page, sortDirection, includeRaw, allContentIDs...)
+	if err != nil {
+		return nil, -1, err
+	}
+
+	return medias, len(allContentIDs), nil
+}
+
+// collectContentIDs recursively walks a folder tree, loading children and
+// collecting content IDs from non-directory files. Directories named
+// ".user_trash" are skipped so that trashed files do not appear in the timeline.
+// Recursion is bounded by maxRecursionDepth to prevent stack overflow on
+// deeply nested or cyclic directory structures.
+func collectContentIDs(ctx ctxservice.RequestContext, folder *file_model.WeblensFileImpl) ([]string, error) {
+	return collectContentIDsWithDepth(ctx, folder, 0)
+}
+
+func collectContentIDsWithDepth(ctx ctxservice.RequestContext, folder *file_model.WeblensFileImpl, depth int) ([]string, error) {
+	if !folder.IsDir() {
+		return []string{folder.GetContentID()}, nil
+	}
+
+	if folder.Name() == file_model.UserTrashDirName {
+		return nil, nil
+	}
+
+	if depth >= maxRecursionDepth {
+		ctx.Log().Warn().Msgf("Max recursion depth reached at folder %s", folder.Name())
+
+		return nil, nil
+	}
+
+	children, err := ctx.FileService.GetChildren(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+
+	var contentIDs []string
+
+	for _, child := range children {
+		childIDs, err := collectContentIDsWithDepth(ctx, child, depth+1)
+		if err != nil {
+			return nil, err
+		}
+
+		contentIDs = append(contentIDs, childIDs...)
+	}
+
+	return contentIDs, nil
+}
+
+// getProcessedMedia retrieves and writes the processed media bytes for a given media ID, quality, and format.
+// It handles both image and video media types, as well as multi-page documents like PDFs.
+func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, format string) {
+	mediaID := ctx.Path("mediaID")
+
+	m, err := media_model.GetMediaByContentID(ctx, mediaID)
+	if err != nil {
+		ctx.Error(http.StatusNotFound, err)
+
+		return
+	}
+
+	var pageNum int64
+
+	if q == media_model.HighRes {
+		pageNum, err = ctx.QueryInt("page")
+		if err != nil {
+			ctx.Error(http.StatusBadRequest, err)
+
+			return
+		}
+
+		// Media without a recorded page count still has a first page.
+		if pageNum < 0 || pageNum >= int64(max(m.PageCount, 1)) {
+			ctx.Error(http.StatusNotFound, wlerrors.Errorf("page %d does not exist", pageNum))
+
+			return
+		}
+	}
+
+	mt := media_model.ParseMime(m.MimeType)
+	if q == media_model.HighRes && mt.IsMultiPage() && slices.Contains([]string{"pdf", "gif"}, format) {
+		f, err := ctx.FileService.GetFileByContentID(ctx, m.ContentID)
+		if err != nil {
+			ctx.Error(http.StatusNotFound, err)
+
+			return
+		}
+
+		multiPageBytes, err := f.ReadAll()
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		contentType := "image/" + format
+		if format == "pdf" {
+			contentType = "application/pdf"
+		}
+
+		ctx.SetHeader("Cache-Control", "max-age=3600")
+		ctx.SetHeader("Content-Type", contentType)
+		ctx.Bytes(http.StatusOK, multiPageBytes)
+
+		return
+	}
+
+	bs, err := media_service.FetchCacheImg(ctx.AppContext, m, q, int(pageNum))
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	// Instruct the client to cache images that are returned
+	ctx.SetHeader("Cache-Control", "max-age=3600")
+	ctx.SetHeader("Content-Type", "image/"+format)
+	ctx.Bytes(http.StatusOK, bs)
+}
+
+// GetMediaBatch godoc
+//
+//	@ID			GetMedia
+//
+//	@Summary	Get paginated media
+//	@Tags		Media
+//	@Produce	json
+//	@Param		shareID			query		string						false	"File ShareID"
+//	@Param		raw				query		bool						false	"Include raw media"		Enums(true, false)
+//	@Param		hidden			query		bool						false	"Include hidden media"	Enums(true, false)
+//	@Param		sort			query		string						false	"Sort field"			Enums(createDate)
+//	@Param		sortDirection	query		int							false	"Sort direction"		Enums(1, -1)
+//	@Param		search			query		string						false	"Search query"
+//	@Param		page			query		int							false	"Page number"
+//	@Param		limit			query		int							false	"Page size"
+//	@Param		folderIDs		query		[]string					false	"Folder IDs to filter by"
+//	@Param		mediaIDs		query		[]string					false	"Media IDs to fetch"
+//	@Success	200				{object}	wlstructs.MediaBatchInfo	"Media Batch"
+//	@Success	400
+//	@Success	500
+//	@Router		/media [get]
+func GetMediaBatch(ctx ctxservice.RequestContext) {
+	raw := ctx.QueryBool("raw")
+	hidden := ctx.QueryBool("hidden")
+
+	sort := ctx.Query("sort")
+	if sort == "" {
+		sort = "createDate"
+	} else if slices.Index([]string{"createDate"}, sort) == -1 {
+		ctx.Error(http.StatusBadRequest, wlerrors.Errorf("Invalid sort field '%s'", sort))
+
+		return
+	}
+
+	search := ctx.Query("search")
+	folderIDs := ctx.QueryArray("folderIDs")
+	mediaIDs := ctx.QueryArray("mediaIDs")
+
+	sortDirection, err := ctx.QueryInt("sortDirection")
+	if err != nil {
+		ctx.Error(http.StatusBadRequest, err)
+
+		return
+	}
+
+	page, err := ctx.QueryInt("page")
+	if err != nil {
+		ctx.Error(http.StatusBadRequest, err)
+
+		return
+	} else if page < 0 {
+		ctx.Error(http.StatusBadRequest, wlerrors.New("Page number cannot be negative"))
+
+		return
+	}
+
+	limit, err := ctx.QueryInt("limit")
+	if err != nil {
+		ctx.Error(http.StatusBadRequest, err)
+
+		return
+	} else if limit <= 0 {
+		ctx.Error(http.StatusBadRequest, wlerrors.New("Limit must be greater than 0"))
+
+		return
+	}
+
+	if len(folderIDs) != 0 {
+		getMediaByFolders(ctx, folderIDs, search, int(sortDirection), int(page), int(limit), raw)
+
+		return
+	}
+
+	if len(mediaIDs) != 0 {
+		getMediaByIDs(ctx, mediaIDs)
+
+		return
+	}
+
+	// The paginated fallback uses ctx.Requester.Username and is not share-aware.
+	// Require authentication when no folder or media IDs are provided.
+	if !ctx.IsLoggedIn {
+		ctx.Error(http.StatusUnauthorized, wlerrors.New("authentication required"))
+
+		return
+	}
+
+	getMediaPaginated(ctx, sort, raw, hidden, int(page), int(limit))
 }
 
 // GetMediaTypes godoc
@@ -408,106 +648,6 @@ func GetMediaImage(ctx ctxservice.RequestContext) {
 	getProcessedMedia(ctx, quality, format)
 }
 
-func streamVideo(ctx ctxservice.RequestContext) {
-	chunkName := ctx.Path("chunkName")
-
-	ctx.Log().Debug().Msgf("Streaming video %s", chunkName)
-
-	mediaID := ctx.Path("mediaID")
-
-	m, err := media_model.GetMediaByContentID(ctx, mediaID)
-	if err != nil {
-		ctx.Error(http.StatusNotFound, err)
-
-		return
-	} else if !media_model.ParseMime(m.MimeType).IsVideo {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("media is not of type video"))
-
-		return
-	}
-
-	streamer, err := media_service.StreamVideo(ctx, m)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	if chunkName != "" {
-		ctx.SetContentType(mime.TypeByExtension(".mp4"))
-
-		// Set headers to ensure caching, but require revalidation
-		ctx.W.Header().Add("Cache-Control", "no-cache")
-
-		modified, err := streamer.GetChunkModified(chunkName)
-		if err == nil {
-			modified = modified.Truncate(time.Second)
-			ctx.SetLastModified(modified)
-
-			modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
-
-			// If the client has sent an If-Modified-Since header, check if the chunk has been modified since then
-			if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
-				ctx.Status(http.StatusNotModified)
-
-				return
-			}
-		} else if !wlerrors.Is(err, media_model.ErrChunkNotFound) {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		chunkFile, err := streamer.GetChunk(chunkName)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		defer chunkFile.Close() //nolint:errcheck
-
-		_, err = io.Copy(ctx, chunkFile)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-		}
-
-		return
-	}
-
-	listFile, modified, err := streamer.GetListFile()
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	ctx.SetContentType(mime.TypeByExtension(".m3u8"))
-	ctx.W.Header().Add("Cache-Control", "no-cache")
-
-	modified = modified.Truncate(time.Second)
-	ctx.SetLastModified(modified)
-	modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
-
-	if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
-		ctx.Status(http.StatusNotModified)
-
-		return
-	}
-
-	// Players resolve chunk names without the query of the playlist URL, so every entry repeats the share ID.
-	if ctx.Share != nil {
-		listFile = bytes.ReplaceAll(listFile, []byte(".ts\n"), []byte(".ts?shareID="+ctx.Share.ID().Hex()+"\n"))
-	}
-
-	_, err = ctx.Write(listFile)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-}
-
 // HideMedia godoc
 //
 //	@ID			SetMediaVisibility
@@ -679,144 +819,4 @@ func GetRandomMedia(ctx ctxservice.RequestContext) {
 
 	batch := reshape.NewMediaBatchInfo(medias)
 	ctx.JSON(http.StatusOK, batch)
-}
-
-// Helper function
-func getMediaInFolders(ctx ctxservice.RequestContext, folderIDs []string, limit, page, sortDirection int, includeRaw bool) ([]*media_model.Media, int, error) {
-	allContentIDs := []string{}
-
-	for _, folderID := range folderIDs {
-		folder, err := ctx.FileService.GetFileByID(ctx, folderID)
-		if err != nil {
-			return nil, -1, err
-		}
-
-		contentIDs, err := collectContentIDs(ctx, folder)
-		if err != nil {
-			return nil, -1, err
-		}
-
-		allContentIDs = append(allContentIDs, contentIDs...)
-	}
-
-	medias, err := media_model.GetPagedMedias(ctx, limit, page, sortDirection, includeRaw, allContentIDs...)
-	if err != nil {
-		return nil, -1, err
-	}
-
-	return medias, len(allContentIDs), nil
-}
-
-// collectContentIDs recursively walks a folder tree, loading children and
-// collecting content IDs from non-directory files. Directories named
-// ".user_trash" are skipped so that trashed files do not appear in the timeline.
-// Recursion is bounded by maxRecursionDepth to prevent stack overflow on
-// deeply nested or cyclic directory structures.
-func collectContentIDs(ctx ctxservice.RequestContext, folder *file_model.WeblensFileImpl) ([]string, error) {
-	return collectContentIDsWithDepth(ctx, folder, 0)
-}
-
-func collectContentIDsWithDepth(ctx ctxservice.RequestContext, folder *file_model.WeblensFileImpl, depth int) ([]string, error) {
-	if !folder.IsDir() {
-		return []string{folder.GetContentID()}, nil
-	}
-
-	if folder.Name() == file_model.UserTrashDirName {
-		return nil, nil
-	}
-
-	if depth >= maxRecursionDepth {
-		ctx.Log().Warn().Msgf("Max recursion depth reached at folder %s", folder.Name())
-
-		return nil, nil
-	}
-
-	children, err := ctx.FileService.GetChildren(ctx, folder)
-	if err != nil {
-		return nil, err
-	}
-
-	var contentIDs []string
-
-	for _, child := range children {
-		childIDs, err := collectContentIDsWithDepth(ctx, child, depth+1)
-		if err != nil {
-			return nil, err
-		}
-
-		contentIDs = append(contentIDs, childIDs...)
-	}
-
-	return contentIDs, nil
-}
-
-// getProcessedMedia retrieves and writes the processed media bytes for a given media ID, quality, and format.
-// It handles both image and video media types, as well as multi-page documents like PDFs.
-func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, format string) {
-	mediaID := ctx.Path("mediaID")
-
-	m, err := media_model.GetMediaByContentID(ctx, mediaID)
-	if err != nil {
-		ctx.Error(http.StatusNotFound, err)
-
-		return
-	}
-
-	var pageNum int64
-
-	if q == media_model.HighRes {
-		pageNum, err = ctx.QueryInt("page")
-		if err != nil {
-			ctx.Error(http.StatusBadRequest, err)
-
-			return
-		}
-
-		// Media without a recorded page count still has a first page.
-		if pageNum < 0 || pageNum >= int64(max(m.PageCount, 1)) {
-			ctx.Error(http.StatusNotFound, wlerrors.Errorf("page %d does not exist", pageNum))
-
-			return
-		}
-	}
-
-	mt := media_model.ParseMime(m.MimeType)
-	if q == media_model.HighRes && mt.IsMultiPage() && slices.Contains([]string{"pdf", "gif"}, format) {
-		f, err := ctx.FileService.GetFileByContentID(ctx, m.ContentID)
-		if err != nil {
-			ctx.Error(http.StatusNotFound, err)
-
-			return
-		}
-
-		multiPageBytes, err := f.ReadAll()
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		contentType := "image/" + format
-		if format == "pdf" {
-			contentType = "application/pdf"
-		}
-
-		ctx.SetHeader("Cache-Control", "max-age=3600")
-		ctx.SetHeader("Content-Type", contentType)
-		ctx.Bytes(http.StatusOK, multiPageBytes)
-
-		return
-	}
-
-	bs, err := media_service.FetchCacheImg(ctx.AppContext, m, q, int(pageNum))
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	// Instruct the client to cache images that are returned
-	ctx.SetHeader("Cache-Control", "max-age=3600")
-	ctx.SetHeader("Content-Type", "image/"+format)
-	ctx.Bytes(http.StatusOK, bs)
 }

@@ -11,16 +11,6 @@ import (
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 )
 
-// GetFileOwner retrieves the user who owns the specified file.
-func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_model.User, error) {
-	username, err := file_model.GetFileOwnerName(ctx, file)
-	if err != nil {
-		return nil, err
-	}
-
-	return user_model.GetUserByUsername(ctx, username)
-}
-
 // refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the tower needs.
 func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
 	for _, f := range files {
@@ -31,6 +21,16 @@ func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
 	}
 
 	return nil
+}
+
+// GetFileOwner retrieves the user who owns the specified file.
+func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_model.User, error) {
+	username, err := file_model.GetFileOwnerName(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+
+	return user_model.GetUserByUsername(ctx, username)
 }
 
 const maxDupeCount = 100

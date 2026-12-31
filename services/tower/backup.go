@@ -53,11 +53,6 @@ type backupCollection struct {
 	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
 }
 
-// GetContentFile returns the file for a content of a core that this tower backs up. It does not have to exist.
-func GetContentFile(coreID, contentID string) *file_model.WeblensFileImpl {
-	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: file_model.RestoreDirPath.Child(coreID, true).Child(contentID, false)})
-}
-
 func init() {
 	for _, c := range backupCollections {
 		db.RegisterIndexes(backup_model.CollectionKey(c.name), backup_model.IndexModels)
@@ -99,6 +94,11 @@ func getBackupCollection(name string) (backupCollection, error) {
 
 func backupCollectionNames() []string {
 	return wlslices.Map(backupCollections, func(c backupCollection) string { return c.name })
+}
+
+// GetContentFile returns the file for a content of a core that this tower backs up. It does not have to exist.
+func GetContentFile(coreID, contentID string) *file_model.WeblensFileImpl {
+	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: file_model.RestoreDirPath.Child(coreID, true).Child(contentID, false)})
 }
 
 // GetBackupChanges returns the documents of this server that changed after position. It refuses collections that this server does not back up.

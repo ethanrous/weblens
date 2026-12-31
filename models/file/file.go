@@ -113,6 +113,41 @@ type WeblensFileImpl struct {
 	memOnly bool
 }
 
+func (f *WeblensFileImpl) open(flag int) (*os.File, error) {
+	osFile, err := os.OpenFile(f.portablePath.ToAbsolute(), flag, os.ModePerm)
+
+	return osFile, PortableError(err, f.GetPortablePath())
+}
+
+func (f *WeblensFileImpl) dirComputeSize() int64 {
+	size := int64(0)
+
+	for _, child := range f.GetChildren() {
+		chsz := child.Size()
+		if chsz == -1 {
+			continue
+		}
+
+		size += chsz
+	}
+
+	return size
+}
+
+func (f *WeblensFileImpl) setModifyDate(newModifyDate time.Time) {
+	f.updateLock.Lock()
+	defer f.updateLock.Unlock()
+
+	f.modifyDate = newModifyDate
+}
+
+func (f *WeblensFileImpl) modifiedNow() {
+	f.updateLock.Lock()
+	defer f.updateLock.Unlock()
+
+	f.modifyDate = time.Now()
+}
+
 // ID returns the unique identifier the file, which is the
 // portable path of the file.
 func (f *WeblensFileImpl) ID() string {
@@ -673,39 +708,4 @@ func (f *WeblensFileImpl) SetPathRecursive(path file_system.Filepath) {
 		childPath := child.GetPortablePath()
 		child.SetPathRecursive(path.Child(childPath.Filename(), childPath.IsDir()))
 	}
-}
-
-func (f *WeblensFileImpl) open(flag int) (*os.File, error) {
-	osFile, err := os.OpenFile(f.portablePath.ToAbsolute(), flag, os.ModePerm)
-
-	return osFile, PortableError(err, f.GetPortablePath())
-}
-
-func (f *WeblensFileImpl) dirComputeSize() int64 {
-	size := int64(0)
-
-	for _, child := range f.GetChildren() {
-		chsz := child.Size()
-		if chsz == -1 {
-			continue
-		}
-
-		size += chsz
-	}
-
-	return size
-}
-
-func (f *WeblensFileImpl) setModifyDate(newModifyDate time.Time) {
-	f.updateLock.Lock()
-	defer f.updateLock.Unlock()
-
-	f.modifyDate = newModifyDate
-}
-
-func (f *WeblensFileImpl) modifiedNow() {
-	f.updateLock.Lock()
-	defer f.updateLock.Unlock()
-
-	f.modifyDate = time.Now()
 }

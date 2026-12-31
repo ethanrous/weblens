@@ -143,6 +143,25 @@ func getFiles(t *testing.T, setup setupResult) map[string][3]string {
 	return files
 }
 
+// setValidator makes the database of a tower refuse documents that do not match, until it is empty.
+func setValidator(t *testing.T, setup setupResult, collection string, validator bson.M) {
+	t.Helper()
+
+	command := bson.D{{Key: "collMod", Value: collection}, {Key: "validator", Value: validator}}
+	require.NoError(t, setup.ctx.DB.RunCommand(t.Context(), command).Err())
+}
+
+// sendDocuments sends the body of the last request of a restore.
+func sendDocuments(t *testing.T, setup setupResult, code string, body io.Reader) (*http.Response, error) {
+	t.Helper()
+
+	client := getAPIClientFromConfig(setup.cnf, code)
+	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
+	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
+
+	return resp, err
+}
+
 func TestRestoreCore(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 	files := coreSetup.ctx.FileService
@@ -318,14 +337,6 @@ func TestRestoreCore(t *testing.T) {
 	}
 }
 
-// setValidator makes the database of a tower refuse documents that do not match, until it is empty.
-func setValidator(t *testing.T, setup setupResult, collection string, validator bson.M) {
-	t.Helper()
-
-	command := bson.D{{Key: "collMod", Value: collection}, {Key: "validator", Value: validator}}
-	require.NoError(t, setup.ctx.DB.RunCommand(t.Context(), command).Err())
-}
-
 // bodyTransport is a transport that sends this body.
 type bodyTransport struct{ io.Reader }
 
@@ -333,17 +344,6 @@ func (b bodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req.Body, req.ContentLength = io.NopCloser(b), -1
 
 	return http.DefaultTransport.RoundTrip(req)
-}
-
-// sendDocuments sends the body of the last request of a restore.
-func sendDocuments(t *testing.T, setup setupResult, code string, body io.Reader) (*http.Response, error) {
-	t.Helper()
-
-	client := getAPIClientFromConfig(setup.cnf, code)
-	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
-	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
-
-	return resp, err
 }
 
 func TestRestoreInterrupted(t *testing.T) {

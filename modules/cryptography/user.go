@@ -15,6 +15,20 @@ import (
 const BcryptDifficultyCtxKey = "bcryptDifficulty"
 const bcryptDefaultDifficulty = 11
 
+// SessionTokenCookie is the name of the HTTP cookie that stores the session token.
+const SessionTokenCookie = "weblens-session-token"
+
+// UserCrumbCookie is the name of the HTTP cookie that stores the username.
+const UserCrumbCookie = "weblens-user-name"
+
+var jwtSigningMethod = jwt.SigningMethodHS256
+
+var jwtSigningKey []byte
+
+func init() {
+	ReloadJWTKey()
+}
+
 // HashUserPassword hashes a user password using bcrypt.
 func HashUserPassword(ctx context.Context, password string) (string, error) {
 	// For testing, we can set the bcrypt difficulty in the context
@@ -33,20 +47,6 @@ func HashUserPassword(ctx context.Context, password string) (string, error) {
 // VerifyUserPassword verifies that an attempted password matches the hashed password.
 func VerifyUserPassword(attempt, password string) error {
 	return bcrypt.CompareHashAndPassword([]byte(password), []byte(attempt))
-}
-
-// SessionTokenCookie is the name of the HTTP cookie that stores the session token.
-const SessionTokenCookie = "weblens-session-token"
-
-// UserCrumbCookie is the name of the HTTP cookie that stores the username.
-const UserCrumbCookie = "weblens-user-name"
-
-var jwtSigningMethod = jwt.SigningMethodHS256
-
-var jwtSigningKey []byte
-
-func init() {
-	ReloadJWTKey()
 }
 
 // ReloadJWTKey loads the JWT signing key from the WEBLENS_JWT_SECRET environment

@@ -25,6 +25,31 @@ type documentChunk struct {
 	Documents  json.RawMessage `json:"documents"`
 }
 
+// readDocuments reads all documents in the backup of a core, and writes them to dest.
+func readDocuments(ctx context.Context, coreID string, dest io.Writer) error {
+	encoder := json.NewEncoder(dest)
+
+	for _, c := range backupCollections {
+		ids, err := backup_model.GetIDs(ctx, c.name, coreID)
+		if err != nil {
+			return err
+		}
+
+		for chunk := range slices.Chunk(ids, backupChunkSize) {
+			documents, err := c.load(ctx, coreID, chunk)
+			if err == nil {
+				err = encoder.Encode(documentChunk{Collection: c.name, Documents: documents})
+			}
+
+			if err != nil {
+				return wlerrors.WithStack(err)
+			}
+		}
+	}
+
+	return nil
+}
+
 // SendBackup sends the backup of a core to a blank tower and makes it that core. It returns the paths of the files that the tower cannot create.
 func SendBackup(ctx context_service.AppContext, core, target tower_model.Instance, sendContents func(contents []history.Content) error) (missing []string, err error) {
 	_, info, err := getTowerInfo(ctx, target.Address)
@@ -97,29 +122,4 @@ func SendContent(ctx context.Context, core, target tower_model.Instance, content
 	return stream(ctx, target, streamTransport{body: body, size: content.Size()}, func(client *api.APIClient) (*http.Response, error) {
 		return client.TowersAPI.SaveRestoreContent(ctx, contentID).Execute()
 	})
-}
-
-// readDocuments reads all documents in the backup of a core, and writes them to dest.
-func readDocuments(ctx context.Context, coreID string, dest io.Writer) error {
-	encoder := json.NewEncoder(dest)
-
-	for _, c := range backupCollections {
-		ids, err := backup_model.GetIDs(ctx, c.name, coreID)
-		if err != nil {
-			return err
-		}
-
-		for chunk := range slices.Chunk(ids, backupChunkSize) {
-			documents, err := c.load(ctx, coreID, chunk)
-			if err == nil {
-				err = encoder.Encode(documentChunk{Collection: c.name, Documents: documents})
-			}
-
-			if err != nil {
-				return wlerrors.WithStack(err)
-			}
-		}
-	}
-
-	return nil
 }
