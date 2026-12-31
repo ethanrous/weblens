@@ -4627,8 +4627,8 @@ var TowersApiAxiosParamCreator = function(configuration) {
       };
     },
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -4933,8 +4933,8 @@ var TowersApiFp = function(configuration) {
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
     },
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -5143,8 +5143,8 @@ var TowersApiFactory = function(configuration, basePath, axios) {
       return localVarFp.saveRestoreContent(contentID, options).then((request) => request(axios, basePath));
     },
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -5343,8 +5343,8 @@ var TowersApi = class extends BaseAPI {
     return TowersApiFp(this.configuration).saveRestoreContent(contentID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
-   * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-   * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+   * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+   * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
    * @param {*} [options] Override http request option.
    * @throws {RequiredError}
    */

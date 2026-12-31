@@ -20,9 +20,9 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-// WriteDocuments replaces the documents of this tower with those from readDocuments, and can be repeated.
+// WriteRestoreDBContent replaces the documents of this tower with those from readDocuments, and can be repeated.
 // It returns the lost tower itself without saving it, because that turns this tower into the lost one.
-func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
+func WriteRestoreDBContent(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
 	// The users leave last and come first, because a restart without users makes this tower blank
 	for _, c := range slices.Backward(backupCollections) {
 		if c.name != tower_model.TowerCollectionKey {
@@ -74,7 +74,7 @@ func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Inst
 	return local, tower_model.ReplaceRemotes(ctx, slices.Delete(remotes, i, i+1))
 }
 
-// LinkRestoredFiles creates the files and folders that the file history has, with links to the contents that arrived, and can be repeated.
+// LinkRestoredFiles creates the files and folders that the file history has, with links to the contents that arrived. Idempotent.
 // It returns the paths of those that it cannot create.
 func LinkRestoredFiles(ctx context_service.AppContext) (missing []string, err error) {
 	lifetimes, err := history.GetLifetimes(ctx, history.GetLifetimesOptions{ActiveOnly: true})

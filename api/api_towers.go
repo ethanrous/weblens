@@ -1894,9 +1894,9 @@ func (r ApiSaveRestoreDocumentsRequest) Execute() ([]string, *http.Response, err
 }
 
 /*
-SaveRestoreDocuments Send all documents of the lost tower to the new one, which becomes the lost one
+SaveRestoreDocuments Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
 
-The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @return ApiSaveRestoreDocumentsRequest

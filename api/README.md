@@ -152,7 +152,7 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**ResetTower**](docs/TowersAPI.md#resettower) | **Post** /tower/reset | Reset tower
 *TowersAPI* | [**RestoreCore**](docs/TowersAPI.md#restorecore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new tower
 *TowersAPI* | [**SaveRestoreContent**](docs/TowersAPI.md#saverestorecontent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one
-*TowersAPI* | [**SaveRestoreDocuments**](docs/TowersAPI.md#saverestoredocuments) | **Put** /tower/restore/documents | Send all documents of the lost tower to the new one, which becomes the lost one
+*TowersAPI* | [**SaveRestoreDocuments**](docs/TowersAPI.md#saverestoredocuments) | **Put** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
 *TowersAPI* | [**StartRestore**](docs/TowersAPI.md#startrestore) | **Post** /tower/restore | Make a blank tower wait for a restore
 *UsersAPI* | [**ActivateUser**](docs/UsersAPI.md#activateuser) | **Patch** /users/{username}/active | Update active status of user
 *UsersAPI* | [**ChangeDisplayName**](docs/UsersAPI.md#changedisplayname) | **Patch** /users/{username}/fullName | Update display name of a user

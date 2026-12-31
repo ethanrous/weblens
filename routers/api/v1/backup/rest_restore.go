@@ -165,8 +165,8 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 //
 //	@ID				SaveRestoreDocuments
 //
-//	@Summary		Send all documents of the lost tower to the new one, which becomes the lost one
-//	@Description	The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+//	@Summary		Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+//	@Description	The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 //	@Tags			Towers
 //	@Accept			json
 //	@Produce		json
@@ -180,7 +180,8 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 //	@Failure		500
 //	@Router			/tower/restore/documents [put]
 func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
-	lost, err := tower_service.WriteDocuments(ctx, ctx.Req.Body)
+	// Write all DB data from the backup to the local fresh DB
+	lost, err := tower_service.WriteRestoreDBContent(ctx, ctx.Req.Body)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
@@ -189,6 +190,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 
 	var users *file_model.WeblensFileImpl
 
+	// Files must already be in the .restore tree, but won't be linked yet, this links them.
 	missing, err := tower_service.LinkRestoredFiles(ctx.AppContext)
 	if err == nil {
 		// This gives the tower its role, its ID and its keys, so everything that a new request repeats comes before

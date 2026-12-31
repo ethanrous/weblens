@@ -22,7 +22,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**resetTower**](#resettower) | **POST** /tower/reset | Reset tower|
 |[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new tower|
 |[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one|
-|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Send all documents of the lost tower to the new one, which becomes the lost one|
+|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one|
 |[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank tower wait for a restore|
 
 # **createRemote**
@@ -932,7 +932,7 @@ No authorization required
 # **saveRestoreDocuments**
 > Array<string> saveRestoreDocuments()
 
-The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 
 ### Example
 

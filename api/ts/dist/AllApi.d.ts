@@ -2863,8 +2863,8 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
      */
     saveRestoreContent: (contentID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -3027,8 +3027,8 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -3191,8 +3191,8 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -3355,8 +3355,8 @@ declare class TowersApi extends BaseAPI {
      */
     saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
-     * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */

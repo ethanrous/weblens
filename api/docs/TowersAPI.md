@@ -22,7 +22,7 @@ Method | HTTP request | Description
 [**ResetTower**](TowersAPI.md#ResetTower) | **Post** /tower/reset | Reset tower
 [**RestoreCore**](TowersAPI.md#RestoreCore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new tower
 [**SaveRestoreContent**](TowersAPI.md#SaveRestoreContent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one
-[**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/documents | Send all documents of the lost tower to the new one, which becomes the lost one
+[**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
 [**StartRestore**](TowersAPI.md#StartRestore) | **Post** /tower/restore | Make a blank tower wait for a restore
 
 
@@ -1170,7 +1170,7 @@ No authorization required
 
 > []string SaveRestoreDocuments(ctx).Execute()
 
-Send all documents of the lost tower to the new one, which becomes the lost one
+Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
 
 
 
