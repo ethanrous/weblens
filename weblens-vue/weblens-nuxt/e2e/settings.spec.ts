@@ -173,7 +173,7 @@ test.describe('Settings Page', () => {
         await expect(page.getByText('test_user_e2e')).toBeVisible({ timeout: 15000 })
     })
 
-    test('should back up another tower', async ({ page, testBackend, browser }, testInfo) => {
+    test('should back up another server and restore it', async ({ page, testBackend, browser }, testInfo) => {
         test.slow()
 
         await page.getByRole('button', { name: 'Backups' }).click()
@@ -185,10 +185,10 @@ test.describe('Settings Page', () => {
             await page.getByRole('button', { name: 'Add Server' }).click()
         }
 
-        await add('http://localhost:1', 'key')
-        await expect(page.getByText('no tower answers')).toBeVisible()
-
-        const core = await startTestBackend(testInfo.parallelIndex + 100, `${testInfo.retry}_core_to_back_up`)
+        const [core, newServer] = await Promise.all([
+            startTestBackend(testInfo.parallelIndex + 100, `${testInfo.retry}_core_to_back_up`),
+            startTestBackend(testInfo.parallelIndex + 200, `${testInfo.retry}_new_server`, ''),
+        ])
         try {
             const api = await adminAPI(`${core.baseURL}/api/v1`)
             const { data: key } = await api.keys.createAPIKey({ name: 'backup' })
@@ -207,14 +207,47 @@ test.describe('Settings Page', () => {
             await expect(corePage.getByText('Connected')).toBeVisible()
             await expect(corePage.getByText(/\d+ sec\. ago/)).toBeVisible()
 
+            // The core is lost, and a new server takes its place
+            await expect(page.getByRole('button', { name: 'Restore' })).toHaveCount(0)
+            await stopTestBackend(core)
+            await expect(page.getByText('Offline')).toBeVisible()
+
+            const newPage = await browser.newPage({ baseURL: newServer.baseURL })
+            await newPage.goto('/')
+            await newPage.getByRole('button', { name: 'Restore from a backup' }).click()
+            const code = await newPage.getByText(/^[A-Z2-7]{26,}$/).textContent()
+            await newPage.reload()
+            await expect(newPage.getByText('only shown once')).toBeVisible()
+
+            const restore = async (address: string, code: string) => {
+                await page.getByRole('button', { name: /^Restore/ }).click()
+                await page.getByPlaceholder('Server Address').first().fill(address)
+                await page.getByPlaceholder('Code').fill(code)
+                await page.getByRole('button', { name: 'Start restore' }).click()
+            }
+
+            await page.getByRole('button', { name: 'Backup Now' }).click()
+            await expect(page.getByText('The last backup failed')).toBeVisible()
+            await restore('http://localhost:1', 'code')
+            await expect(page.getByText('The last restore failed')).toBeVisible()
+            await restore(newServer.baseURL, code!)
+            await expect(page.getByText(/The restore that started .* is complete/)).toBeVisible()
+            await page.reload()
+            await expect(page.getByText(/The restore that started .* is complete/)).toBeVisible()
+            await expect(page.getByText(newServer.baseURL)).toBeVisible()
+
+            await newPage.waitForURL('**/login')
+            await login(newPage)
+
             await page
                 .locator('[data-flavor="danger"]')
                 .filter({ has: page.locator('.tabler-icon-trash') })
                 .click()
             await page.getByRole('button', { name: 'Confirm' }).click()
-            await expect(page.getByText(core.baseURL)).not.toBeVisible()
+            await expect(page.getByText(newServer.baseURL)).not.toBeVisible()
         } finally {
             await stopTestBackend(core)
+            await stopTestBackend(newServer)
         }
     })
 

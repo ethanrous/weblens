@@ -188,6 +188,12 @@ export function handleWebsocketMessage(msg: WsMessage) {
             break
         }
 
+        case WsEvent.RestoreProgressEvent:
+        case WsEvent.RestoreFailedEvent:
+        case WsEvent.RestoreCompleteEvent:
+            useRemotesStore().backups.set(TowerRole.RESTORE + msg.content.coreID, backupFromWsMsg(msg))
+            break
+
         default:
             console.warn('Unhandled WebSocket event:', msg.eventTag)
     }

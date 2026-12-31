@@ -41,7 +41,7 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 	switch {
 	case info.Id == local.TowerID:
 		return core, wlerrors.Statusf(http.StatusBadRequest, "[%s] is the address of this server, it cannot back up itself", address)
-	case tower_model.Role(info.Role) == tower_model.RoleUninitialized:
+	case tower_model.Role(info.Role) == tower_model.RoleUninitialized, tower_model.Role(info.Role) == tower_model.RoleRestore:
 		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is not set up yet", address)
 	case tower_model.Role(info.Role) != tower_model.RoleCore:
 		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is a backup server of an older version, update it first", address)
@@ -114,7 +114,7 @@ func getTowerInfo(ctx context.Context, address string) (*api.APIClient, *api.Tow
 	// Without a key, a tower that answers and a key that it refuses are two different errors
 	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
 	if err != nil {
-		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no tower answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
+		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
 	}
 
 	return client, info, nil

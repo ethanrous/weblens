@@ -8,6 +8,8 @@ export enum TowerRole {
     CORE = 'core',
     BACKUP = 'backup',
     UNINITIALIZED = 'init',
+    // A new server that waits for the data of a lost one
+    RESTORE = 'restore',
 }
 
 export const useTowerStore = defineStore('tower', () => {
@@ -33,8 +35,12 @@ export const useTowerStore = defineStore('tower', () => {
         }
     })
 
+    // The setup page closes while the server does not answer, and the server shows the code only once
+    const restoreCode = ref('')
+
     return {
         towerInfo,
+        restoreCode,
         refreshTowerInfo: refresh,
     }
 })
@@ -43,7 +49,7 @@ export const useRemotesStore = defineStore('remotes', () => {
     // A server is here twice if the two servers back up each other, once with each role
     const remotes = shallowRef<TowerInfo[]>([])
 
-    // The newest backup of each remote. The key is the role and the ID, because two servers can back up each other.
+    // The newest backup of each remote, and the newest restore under the role `restore`. The key is the role and the ID, because two servers can back up each other.
     const backups = reactive(new Map<string, Backup>())
 
     async function refreshRemotes() {
@@ -59,6 +65,10 @@ export const useRemotesStore = defineStore('remotes', () => {
         useConfirmDialog().open({
             actionVerb,
             actionItemName: remote.name,
+            actionNote:
+                remote.role === TowerRole.CORE
+                    ? 'Its copy stays on the disk, but cannot be restored any more. Keep a lost server in the list until it is restored.'
+                    : '',
             onAccept: async () => {
                 await useWeblensAPI().TowersAPI.deleteRemote(remote.id, remote.role as DeleteRemoteRoleEnum)
                 await refreshRemotes()

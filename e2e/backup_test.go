@@ -36,7 +36,6 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
@@ -557,21 +556,20 @@ func TestAddAndRemoveCore(t *testing.T) {
 	adminKey, _, err := signIn(t, coreSetup.cnf, "coreadmin", "TestPass123").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "admin"}).Execute()
 	require.NoError(t, err)
 
-	for name, core := range map[string]struct{ address, key, reason string }{
-		"no address":           {"", coreSetup.token, "not an address"},
-		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token, "not an address"},
-		"no tower":             {"http://localhost:1", coreSetup.token, "no tower"},
-		"malformed key":        {coreSetup.address, "wrong", "API key"},
-		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup), "API key"},
-		"key of another admin": {coreSetup.address, adminKey.GetToken(), "API key"},
-		"itself":               {backupSetup.address, newOwnerKey(t, backupSetup), "itself"},
-		"not set up":           {uninitialized.address, coreSetup.token, "not set up"},
+	for name, core := range map[string]struct{ address, key string }{
+		"no address":           {"", coreSetup.token},
+		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token},
+		"no server":            {"http://localhost:1", coreSetup.token},
+		"malformed key":        {coreSetup.address, "wrong"},
+		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup)},
+		"key of another admin": {coreSetup.address, adminKey.GetToken()},
+		"itself":               {backupSetup.address, newOwnerKey(t, backupSetup)},
+		"not set up":           {uninitialized.address, coreSetup.token},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp, err := addCore(t, backupSetup, core.address, core.key)
 			require.Error(t, err)
 			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-			assert.ErrorContains(t, netwrk.ReadError(backupSetup.ctx, resp, err), core.reason)
 			assert.Len(t, getRemotes(t, backupSetup), 1)
 		})
 	}

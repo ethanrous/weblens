@@ -92,7 +92,7 @@ func StartRestore(ctx ctxservice.RequestContext) {
 	}
 
 	if len(users) != 0 || slices.ContainsFunc(homes, (*file_model.WeblensFileImpl).Exists) {
-		ctx.Error(http.StatusConflict, wlerrors.New("this tower has users or files, a restore needs one with an empty database and an empty data folder"))
+		ctx.Error(http.StatusConflict, wlerrors.New("this server has users or files, a restore needs one with an empty database and an empty data folder"))
 
 		return
 	}
@@ -243,7 +243,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	}
 
 	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new tower has all data, but could not finish the restore. Restart it and restore again from the same backup tower. For another one, empty its database and its data folder first"))
+		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first"))
 
 		return
 	}

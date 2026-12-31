@@ -53,9 +53,9 @@ Every Weblens server can back up other ones, besides the files of its own users.
 1. On the server that you want to back up, create an API key with the owner's account (Settings -> Account).
 2. On the server that keeps the copy, open Settings -> Backups and add the first server with its address and that key.
 
-The first backup starts at once, and the next ones follow every hour. The page shows their progress, and which servers back up this one. When you remove a server there, its copy stays.
+The first backup starts at once, and the next ones follow every hour. The page shows their progress, and which servers back up this one. When you remove a server there, its copy stays, but it cannot be restored any more.
 
-In the event of a disaster, the copy has all data of the server and can bring it back on a new one, so far only through the API (`/tower/restore`). If you only need protection against accidental deletion, the built-in file history is sufficient - a second server is optional.
+In the event of a disaster, the copy has all data of the server and can bring it back on a new one. Choose "Restore from a backup" on the setup page of the new server and follow the steps there. If you only need protection against accidental deletion, the built-in file history is sufficient - a second server is optional.
 
 ## Configuration
 

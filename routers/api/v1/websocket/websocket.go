@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	client_model "github.com/ethanrous/weblens/models/client"
@@ -428,13 +429,21 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 	}
 
 	backupTasks := ctx.TaskService.GetTasksByJobName(job.BackupTask)
-	for _, backupTask := range append(backupTasks, ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask)...) {
-		// Finished backup tasks stay in the task map. The owner sees the result of a complete one in the list of servers.
-		if _, status := backupTask.Status(); status == task_model.TaskSuccess || len(backupTask.GetResults()) == 0 {
+	backupTasks = append(backupTasks, ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask)...)
+
+	// The web client shows the last state that it gets of the restores of a core
+	slices.SortFunc(backupTasks, func(a, b *task_model.Task) int { return a.GetStartTime().Compare(b.GetStartTime()) })
+
+	for _, backupTask := range backupTasks {
+		_, status := backupTask.Status()
+		isComplete := status == task_model.TaskSuccess
+
+		// Finished tasks stay in the task map. The owner sees the result of a complete backup in the list of towers.
+		if isComplete && backupTask.JobName() == job.BackupTask || len(backupTask.GetResults()) == 0 {
 			continue
 		}
 
-		err := c.Send(notify.NewBackupStateNotification(backupTask, false))
+		err := c.Send(notify.NewBackupStateNotification(backupTask, isComplete))
 		if err != nil {
 			return err
 		}

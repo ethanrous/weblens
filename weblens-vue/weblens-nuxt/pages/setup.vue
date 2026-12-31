@@ -1,7 +1,7 @@
 <template>
     <div
-        v-if="towerStore.towerInfo?.role === TowerRole.UNINITIALIZED"
-        :class="{ 'flex h-screen w-screen flex-col items-center overflow-y-auto *:shrink-0': true }"
+        v-if="role && role !== TowerRole.CORE"
+        :class="{ 'flex h-screen w-screen flex-col items-center overflow-y-auto px-4 *:max-w-full *:shrink-0': true }"
     >
         <div class="mt-[4vh] mb-[20vh] flex w-full justify-center text-center">
             <Logo :size="100" />
@@ -9,6 +9,7 @@
         </div>
 
         <form
+            v-if="isBlank"
             id="general-info"
             :class="{
                 'mx-auto flex h-max w-110 min-w-0 flex-col gap-3 overflow-hidden rounded border p-4': true,
@@ -65,6 +66,7 @@
         </form>
 
         <WeblensButton
+            v-if="isBlank"
             :label="loading ? 'Setting up...' : 'Set up server'"
             :square-size="50"
             :disabled="!canSubmit"
@@ -76,6 +78,38 @@
                 <IconArrowRight />
             </template>
         </WeblensButton>
+
+        <WeblensButton
+            v-if="isBlank"
+            label="Restore from a backup"
+            type="light"
+            :selected="false"
+            @click="startRestore"
+        />
+
+        <div
+            v-else
+            :class="{ 'flex w-110 flex-col gap-3 rounded border p-4 text-sm': true }"
+        >
+            <h4>This server waits for a restore</h4>
+            <template v-if="towerStore.restoreCode">
+                <ol :class="{ 'flex list-decimal flex-col gap-2 pl-6': true }">
+                    <li>Keep the old server off, because this one gets its ID and its keys.</li>
+                    <li>On the backup server, open Settings > Backups and press "Restore" at the lost server.</li>
+                    <li>Enter the address of this server and this code. It is only shown once.</li>
+                </ol>
+                <CopyBox :text="towerStore.restoreCode" />
+            </template>
+            <span v-else>Its code was only shown once.</span>
+            <span>
+                When the restore is done, this page shows the sign in. If it is interrupted, start it again on the
+                backup server with the same code.
+            </span>
+            <span>
+                To give up the restore or to get a new code, restart this server. If it still waits after that, stop it
+                and empty its database and its data folder.
+            </span>
+        </div>
     </div>
 </template>
 
@@ -83,7 +117,9 @@
 import Logo from '~/components/atom/Logo.vue'
 import WeblensInput from '~/components/atom/WeblensInput.vue'
 import WeblensButton from '~/components/atom/WeblensButton.vue'
+import CopyBox from '~/components/molecule/CopyBox.vue'
 import { IconArrowRight } from '@tabler/icons-vue'
+import { useIntervalFn } from '@vueuse/core'
 import { useWeblensAPI } from '~/api/AllApi'
 import useLocationStore from '~/stores/location'
 import { WLError } from '~/types/wlError'
@@ -94,6 +130,10 @@ const towerStore = useTowerStore()
 // Hook into location store to ensure redirects work
 // properly before and after setup
 useLocationStore()
+
+const role = computed(() => towerStore.towerInfo?.role)
+// Otherwise it waits for a restore
+const isBlank = computed(() => role.value === TowerRole.UNINITIALIZED)
 
 const serverName = ref('')
 const ownerDisplayName = ref('')
@@ -133,6 +173,22 @@ function setUpServer() {
             loading.value = false
         })
 }
+
+async function startRestore() {
+    formError.value = ''
+
+    try {
+        towerStore.restoreCode = (await useWeblensAPI().TowersAPI.startRestore()).data
+        await towerStore.refreshTowerInfo()
+    } catch (err) {
+        formError.value = new WLError(err as AxiosError).message ?? 'Failed to start the restore.'
+    }
+}
+
+useIntervalFn(() => {
+    if (!isBlank.value) towerStore.refreshTowerInfo()
+}, 3000)
+
 watchEffect(() => {
     if (ownerDisplayName.value.length > 0 && !usernameSetManually.value) {
         ownerUsername.value = ownerDisplayName.value

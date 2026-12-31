@@ -9,34 +9,14 @@
             :remote="core"
         />
 
-        <form :class="{ 'flex w-110 max-w-full flex-col gap-2 rounded border p-4': true }">
-            <span>Add a server</span>
-            <WeblensInput
-                v-model:value="address"
-                placeholder="Server Address, e.g. https://weblens.example.com"
-            />
-            <WeblensInput
-                v-model:value="apiKey"
-                placeholder="API Key of the owner of that server"
-                password
-                @submit="addCore"
-            />
-            <WeblensButton
-                label="Add Server"
-                fill-width
-                center-content
-                :disabled="!address || !apiKey"
-                @click="addCore"
-            >
-                <IconServer />
-            </WeblensButton>
-            <span
-                v-if="addError"
-                :class="{ 'text-danger wrap-anywhere': true }"
-            >
-                {{ addError }}
-            </span>
-        </form>
+        <ServerForm
+            v-model:address="address"
+            v-model:secret="apiKey"
+            title="Add a server"
+            secret-name="API Key of the owner of that server"
+            label="Add Server"
+            @submit="addCore"
+        />
 
         <Divider />
 
@@ -56,15 +36,11 @@
 </template>
 
 <script setup lang="ts">
-import { IconServer } from '@tabler/icons-vue'
 import { useIntervalFn } from '@vueuse/core'
-import type { AxiosError } from 'axios'
 import { useWeblensAPI } from '~/api/AllApi'
 import Divider from '~/components/atom/Divider.vue'
-import WeblensButton from '~/components/atom/WeblensButton.vue'
-import WeblensInput from '~/components/atom/WeblensInput.vue'
+import ServerForm from '~/components/molecule/ServerForm.vue'
 import BackupCard from '~/components/organism/BackupCard.vue'
-import { WLError } from '~/types/wlError'
 
 const remotesStore = useRemotesStore()
 
@@ -73,21 +49,13 @@ const backupServers = computed(() => remotesStore.remotes.filter((r) => r.role =
 
 const address = ref('')
 const apiKey = ref('')
-const addError = ref<string>()
 
 async function addCore() {
-    addError.value = undefined
-
-    try {
-        await useWeblensAPI().TowersAPI.createRemote({
-            role: TowerRole.CORE,
-            coreAddress: address.value.trim(),
-            usingKey: apiKey.value.trim(),
-        })
-    } catch (err) {
-        addError.value = new WLError(err as AxiosError).message ?? 'Failed to add the server.'
-        return
-    }
+    await useWeblensAPI().TowersAPI.createRemote({
+        role: TowerRole.CORE,
+        coreAddress: address.value.trim(),
+        usingKey: apiKey.value.trim(),
+    })
 
     address.value = ''
     apiKey.value = ''
