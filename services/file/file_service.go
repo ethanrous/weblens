@@ -49,323 +49,6 @@ type FolderCoverPair struct {
 	ContentID string `bson:"coverID"`
 }
 
-func (fs *ServiceImpl) getFileInternal(id string) (*file_model.WeblensFileImpl, bool) {
-	fs.treeLock.RLock()
-	defer fs.treeLock.RUnlock()
-
-	f, ok := fs.files[id]
-
-	return f, ok
-}
-
-func (fs *ServiceImpl) setFileInternal(id string, f *file_model.WeblensFileImpl) {
-	fs.treeLock.Lock()
-	defer fs.treeLock.Unlock()
-
-	fs.files[id] = f
-}
-
-// SkipJournalKey can be set in the context to skip journaling for file operations.
-const SkipJournalKey = journal.SkipKey
-
-// createIn creates a file or folder on disk and adds it to parent. A load of parent sees it only after both.
-func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensFileImpl, create func() (*file_model.WeblensFileImpl, error)) (newF *file_model.WeblensFileImpl, err error) {
-	err = parent.WithLock(func() error {
-		newF, err = create()
-		if isRefused(err) {
-			err = wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
-		}
-
-		if err != nil {
-			return err
-		}
-
-		return fs.createCommon(ctx, newF, parent)
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return newF, nil
-}
-
-// createCommon contains common logic for creating files and folders.
-// This includes setting the parent, adding to the parent's children, journaling the creation action, and notifying listeners.
-func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_model.WeblensFileImpl) error {
-	err := newF.SetParent(parent)
-	if err != nil {
-		return err
-	}
-
-	err = parent.AddChild(newF)
-	if err != nil {
-		return err
-	}
-
-	err = journal.RecordNewFile(ctx, newF)
-	if err != nil {
-		return err
-	}
-
-	// Only the files of users have an owner who gets events
-	err = fs.AddFile(ctx, newF)
-	if err != nil || newF.GetPortablePath().RootName() != file_model.UsersTreeKey {
-		return err
-	}
-
-	notifier, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.New("failed to get notifier from context")
-	}
-
-	fInfo, err := reshape.WeblensFileToFileInfo(ctx, newF)
-	if err != nil {
-		return err
-	}
-
-	notif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileCreatedEvent)
-	notifier.Notify(ctx, notif...)
-
-	context_mod.ToZ(ctx).Log().Trace().Func(func(e *zerolog.Event) {
-		e.Msgf("Created file at [%s] with id [%s]", newF.GetPortablePath().ToAbsolute(), newF.ID())
-	})
-
-	return nil
-}
-
-// moveActions returns the history entries for moving a file to newPath, one for the file and one for each descendant in memory.
-func moveActions(ctx context.Context, file *file_model.WeblensFileImpl, newPath file_system.Filepath) ([]history.FileAction, error) {
-	actions := []history.FileAction{}
-
-	if _, skipJournal := ctx.Value(SkipJournalKey).(bool); skipJournal {
-		return actions, nil
-	}
-
-	oldPath := file.GetPortablePath()
-
-	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
-		origin := f.GetPortablePath()
-
-		destination, err := origin.ReplacePrefix(oldPath, newPath)
-		if err != nil {
-			return err
-		}
-
-		actions = append(actions, history.NewMoveAction(ctx, origin, destination, f))
-
-		return nil
-	})
-
-	return actions, err
-}
-
-func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
-	if len(files) == 0 {
-		return nil
-	}
-
-	notifier, ok := context_service.FromContext(ctx)
-	if !ok {
-		return wlerrors.New("failed to get notifier from context")
-	}
-
-	oldParents := []*file_model.WeblensFileImpl{}
-
-	for _, file := range files {
-		oldPath := file.GetPortablePath()
-
-		newPath, err := MakeUniqueChildName(destFolder.GetPortablePath(), file.GetPortablePath().Filename(), file.IsDir())
-		if err != nil {
-			return err
-		}
-
-		actions, err := moveActions(ctx, file, newPath)
-		if err != nil {
-			return err
-		}
-
-		// Remove the file from the old parent
-		oldParent := file.GetParent()
-
-		err = oldParent.RemoveChild(file.GetPortablePath().Filename())
-		if err != nil {
-			return err
-		}
-
-		err = history.SaveActions(ctx, actions)
-		if err != nil {
-			return err
-		}
-
-		file.SetPathRecursive(newPath)
-
-		err = rename(oldPath, newPath)
-		if err != nil {
-			return err
-		}
-
-		// Add the file to the new parent
-		err = destFolder.AddChild(file)
-		if err != nil {
-			return err
-		}
-
-		err = file.SetParent(destFolder)
-		if err != nil {
-			return err
-		}
-
-		if !slices.ContainsFunc(oldParents, func(p *file_model.WeblensFileImpl) bool {
-			return p.ID() == oldParent.ID()
-		}) {
-			oldParents = append(oldParents, oldParent)
-		}
-
-		fInfo, err := reshape.WeblensFileToFileInfo(ctx, file)
-		if err != nil {
-			return err
-		}
-
-		notif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileUpdatedEvent, notify.FileNotificationOptions{PreMoveParentID: oldParent.ID()})
-		notifier.Notify(ctx, notif...)
-	}
-
-	for _, oldParent := range oldParents {
-		// Notify the old parent that it has been updated
-		oldParentInfo, err := reshape.WeblensFileToFileInfo(ctx, oldParent)
-		if err != nil {
-			return err
-		}
-
-		notif := notify.NewFileNotification(ctx, oldParentInfo, websocket_mod.FileUpdatedEvent)
-		notifier.Notify(ctx, notif...)
-	}
-
-	destFolder.Size()
-
-	destFInfo, err := reshape.WeblensFileToFileInfo(ctx, destFolder)
-	if err != nil {
-		return err
-	}
-
-	notif := notify.NewFileNotification(ctx, destFInfo, websocket_mod.FileUpdatedEvent)
-	notifier.Notify(ctx, notif...)
-
-	return nil
-}
-
-// deleteFilesWithTransaction records a delete and returns the notifications for each file. It may be retried, so it leaves disk and tree alone.
-func deleteFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl) ([][]websocket_mod.WsResponseInfo, error) {
-	_, skipJournal := ctx.Value(SkipJournalKey).(bool)
-
-	actions := []history.FileAction{}
-	notifs := make([][]websocket_mod.WsResponseInfo, len(files))
-
-	for i, file := range files {
-		err := file.RecursiveMap(
-			func(f *file_model.WeblensFileImpl) error {
-				err := rmFileMedia(ctx, f)
-				if err != nil {
-					return err
-				}
-
-				if !skipJournal {
-					actions = append(actions, history.NewDeleteAction(ctx, f))
-				}
-
-				if !skipJournal && !f.IsDir() && f.Size() != 0 {
-					err = linkToRestore(ctx, f)
-					if err != nil {
-						return err
-					}
-				}
-
-				fInfo, err := reshape.WeblensFileToFileInfo(ctx, f)
-				if err != nil {
-					return err
-				}
-
-				notifs[i] = append(notifs[i], notify.NewFileNotification(ctx, fInfo, websocket_mod.FileDeletedEvent)...)
-
-				return nil
-			},
-		)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return notifs, history.SaveActions(ctx, actions)
-}
-
-// discardFile removes a file and its descendants from disk and from the tree. What is on disk but not in the tree moves to the restore tree.
-func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
-	files := []*file_model.WeblensFileImpl{}
-
-	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
-		files = append(files, f)
-
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-
-	// Children come after their parent, so a folder is empty by its turn, unless it holds entries that are not in the tree.
-	for _, f := range slices.Backward(files) {
-		err = removeSingle(f.GetPortablePath())
-		if err != nil {
-			return err
-		}
-	}
-
-	path := file.GetPortablePath()
-	if exists(path) {
-		keptPath, err := MakeUniqueChildName(file_model.RestoreDirPath, file.ID(), true)
-		if err != nil {
-			return err
-		}
-
-		err = rename(path, keptPath)
-		if err != nil {
-			return err
-		}
-
-		wlog.FromContext(ctx).Warn().Msgf("Deleted folder [%s] has files that are not in the file tree, keeping them in [%s]", path, keptPath)
-	}
-
-	return fs.forget(ctx, file)
-}
-
-// forget removes a file and its descendants from the tree.
-func (fs *ServiceImpl) forget(ctx context.Context, file *file_model.WeblensFileImpl) error {
-	err := file.GetParent().RemoveChild(file.GetPortablePath().Filename())
-	if err != nil {
-		return err
-	}
-
-	return file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
-		return fs.removeFileByID(ctx, f.ID())
-	})
-}
-
-// notifyResized recomputes the size of a folder and tells clients about it.
-func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service.AppContext, folder *file_model.WeblensFileImpl) error {
-	err := fs.ResizeUp(ctx, folder)
-	if err != nil {
-		return err
-	}
-
-	folderInfo, err := reshape.WeblensFileToFileInfo(ctx, folder)
-	if err != nil {
-		return err
-	}
-
-	appCtx.Notify(ctx, notify.NewFileNotification(ctx, folderInfo, websocket_mod.FileUpdatedEvent)...)
-
-	return nil
-}
-
 // NewFileService creates and initializes a new FileService instance.
 func NewFileService(
 	_ context.Context,
@@ -938,6 +621,323 @@ func (fs *ServiceImpl) CreateUserHome(ctx context.Context, user *user_model.User
 	if err != nil {
 		return wlerrors.Wrapf(err, "failed to add home and trash for user [%s]", user.GetUsername())
 	}
+
+	return nil
+}
+
+func (fs *ServiceImpl) getFileInternal(id string) (*file_model.WeblensFileImpl, bool) {
+	fs.treeLock.RLock()
+	defer fs.treeLock.RUnlock()
+
+	f, ok := fs.files[id]
+
+	return f, ok
+}
+
+func (fs *ServiceImpl) setFileInternal(id string, f *file_model.WeblensFileImpl) {
+	fs.treeLock.Lock()
+	defer fs.treeLock.Unlock()
+
+	fs.files[id] = f
+}
+
+// SkipJournalKey can be set in the context to skip journaling for file operations.
+const SkipJournalKey = journal.SkipKey
+
+// createIn creates a file or folder on disk and adds it to parent. A load of parent sees it only after both.
+func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensFileImpl, create func() (*file_model.WeblensFileImpl, error)) (newF *file_model.WeblensFileImpl, err error) {
+	err = parent.WithLock(func() error {
+		newF, err = create()
+		if isRefused(err) {
+			err = wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
+		}
+
+		if err != nil {
+			return err
+		}
+
+		return fs.createCommon(ctx, newF, parent)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return newF, nil
+}
+
+// createCommon contains common logic for creating files and folders.
+// This includes setting the parent, adding to the parent's children, journaling the creation action, and notifying listeners.
+func (fs *ServiceImpl) createCommon(ctx context.Context, newF, parent *file_model.WeblensFileImpl) error {
+	err := newF.SetParent(parent)
+	if err != nil {
+		return err
+	}
+
+	err = parent.AddChild(newF)
+	if err != nil {
+		return err
+	}
+
+	err = journal.RecordNewFile(ctx, newF)
+	if err != nil {
+		return err
+	}
+
+	// Only the files of users have an owner who gets events
+	err = fs.AddFile(ctx, newF)
+	if err != nil || newF.GetPortablePath().RootName() != file_model.UsersTreeKey {
+		return err
+	}
+
+	notifier, ok := context_service.FromContext(ctx)
+	if !ok {
+		return wlerrors.New("failed to get notifier from context")
+	}
+
+	fInfo, err := reshape.WeblensFileToFileInfo(ctx, newF)
+	if err != nil {
+		return err
+	}
+
+	notif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileCreatedEvent)
+	notifier.Notify(ctx, notif...)
+
+	context_mod.ToZ(ctx).Log().Trace().Func(func(e *zerolog.Event) {
+		e.Msgf("Created file at [%s] with id [%s]", newF.GetPortablePath().ToAbsolute(), newF.ID())
+	})
+
+	return nil
+}
+
+// moveActions returns the history entries for moving a file to newPath, one for the file and one for each descendant in memory.
+func moveActions(ctx context.Context, file *file_model.WeblensFileImpl, newPath file_system.Filepath) ([]history.FileAction, error) {
+	actions := []history.FileAction{}
+
+	if _, skipJournal := ctx.Value(SkipJournalKey).(bool); skipJournal {
+		return actions, nil
+	}
+
+	oldPath := file.GetPortablePath()
+
+	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		origin := f.GetPortablePath()
+
+		destination, err := origin.ReplacePrefix(oldPath, newPath)
+		if err != nil {
+			return err
+		}
+
+		actions = append(actions, history.NewMoveAction(ctx, origin, destination, f))
+
+		return nil
+	})
+
+	return actions, err
+}
+
+func (fs *ServiceImpl) moveFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl, destFolder *file_model.WeblensFileImpl) error {
+	if len(files) == 0 {
+		return nil
+	}
+
+	notifier, ok := context_service.FromContext(ctx)
+	if !ok {
+		return wlerrors.New("failed to get notifier from context")
+	}
+
+	oldParents := []*file_model.WeblensFileImpl{}
+
+	for _, file := range files {
+		oldPath := file.GetPortablePath()
+
+		newPath, err := MakeUniqueChildName(destFolder.GetPortablePath(), file.GetPortablePath().Filename(), file.IsDir())
+		if err != nil {
+			return err
+		}
+
+		actions, err := moveActions(ctx, file, newPath)
+		if err != nil {
+			return err
+		}
+
+		// Remove the file from the old parent
+		oldParent := file.GetParent()
+
+		err = oldParent.RemoveChild(file.GetPortablePath().Filename())
+		if err != nil {
+			return err
+		}
+
+		err = history.SaveActions(ctx, actions)
+		if err != nil {
+			return err
+		}
+
+		file.SetPathRecursive(newPath)
+
+		err = rename(oldPath, newPath)
+		if err != nil {
+			return err
+		}
+
+		// Add the file to the new parent
+		err = destFolder.AddChild(file)
+		if err != nil {
+			return err
+		}
+
+		err = file.SetParent(destFolder)
+		if err != nil {
+			return err
+		}
+
+		if !slices.ContainsFunc(oldParents, func(p *file_model.WeblensFileImpl) bool {
+			return p.ID() == oldParent.ID()
+		}) {
+			oldParents = append(oldParents, oldParent)
+		}
+
+		fInfo, err := reshape.WeblensFileToFileInfo(ctx, file)
+		if err != nil {
+			return err
+		}
+
+		notif := notify.NewFileNotification(ctx, fInfo, websocket_mod.FileUpdatedEvent, notify.FileNotificationOptions{PreMoveParentID: oldParent.ID()})
+		notifier.Notify(ctx, notif...)
+	}
+
+	for _, oldParent := range oldParents {
+		// Notify the old parent that it has been updated
+		oldParentInfo, err := reshape.WeblensFileToFileInfo(ctx, oldParent)
+		if err != nil {
+			return err
+		}
+
+		notif := notify.NewFileNotification(ctx, oldParentInfo, websocket_mod.FileUpdatedEvent)
+		notifier.Notify(ctx, notif...)
+	}
+
+	destFolder.Size()
+
+	destFInfo, err := reshape.WeblensFileToFileInfo(ctx, destFolder)
+	if err != nil {
+		return err
+	}
+
+	notif := notify.NewFileNotification(ctx, destFInfo, websocket_mod.FileUpdatedEvent)
+	notifier.Notify(ctx, notif...)
+
+	return nil
+}
+
+// deleteFilesWithTransaction records a delete and returns the notifications for each file. It may be retried, so it leaves disk and tree alone.
+func deleteFilesWithTransaction(ctx context.Context, files []*file_model.WeblensFileImpl) ([][]websocket_mod.WsResponseInfo, error) {
+	_, skipJournal := ctx.Value(SkipJournalKey).(bool)
+
+	actions := []history.FileAction{}
+	notifs := make([][]websocket_mod.WsResponseInfo, len(files))
+
+	for i, file := range files {
+		err := file.RecursiveMap(
+			func(f *file_model.WeblensFileImpl) error {
+				err := rmFileMedia(ctx, f)
+				if err != nil {
+					return err
+				}
+
+				if !skipJournal {
+					actions = append(actions, history.NewDeleteAction(ctx, f))
+				}
+
+				if !skipJournal && !f.IsDir() && f.Size() != 0 {
+					err = linkToRestore(ctx, f)
+					if err != nil {
+						return err
+					}
+				}
+
+				fInfo, err := reshape.WeblensFileToFileInfo(ctx, f)
+				if err != nil {
+					return err
+				}
+
+				notifs[i] = append(notifs[i], notify.NewFileNotification(ctx, fInfo, websocket_mod.FileDeletedEvent)...)
+
+				return nil
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return notifs, history.SaveActions(ctx, actions)
+}
+
+// discardFile removes a file and its descendants from disk and from the tree. What is on disk but not in the tree moves to the restore tree.
+func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	files := []*file_model.WeblensFileImpl{}
+
+	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		files = append(files, f)
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	// Children come after their parent, so a folder is empty by its turn, unless it holds entries that are not in the tree.
+	for _, f := range slices.Backward(files) {
+		err = removeSingle(f.GetPortablePath())
+		if err != nil {
+			return err
+		}
+	}
+
+	path := file.GetPortablePath()
+	if exists(path) {
+		keptPath, err := MakeUniqueChildName(file_model.RestoreDirPath, file.ID(), true)
+		if err != nil {
+			return err
+		}
+
+		err = rename(path, keptPath)
+		if err != nil {
+			return err
+		}
+
+		wlog.FromContext(ctx).Warn().Msgf("Deleted folder [%s] has files that are not in the file tree, keeping them in [%s]", path, keptPath)
+	}
+
+	return fs.forget(ctx, file)
+}
+
+// forget removes a file and its descendants from the tree.
+func (fs *ServiceImpl) forget(ctx context.Context, file *file_model.WeblensFileImpl) error {
+	err := file.GetParent().RemoveChild(file.GetPortablePath().Filename())
+	if err != nil {
+		return err
+	}
+
+	return file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
+		return fs.removeFileByID(ctx, f.ID())
+	})
+}
+
+// notifyResized recomputes the size of a folder and tells clients about it.
+func (fs *ServiceImpl) notifyResized(ctx context.Context, appCtx context_service.AppContext, folder *file_model.WeblensFileImpl) error {
+	err := fs.ResizeUp(ctx, folder)
+	if err != nil {
+		return err
+	}
+
+	folderInfo, err := reshape.WeblensFileToFileInfo(ctx, folder)
+	if err != nil {
+		return err
+	}
+
+	appCtx.Notify(ctx, notify.NewFileNotification(ctx, folderInfo, websocket_mod.FileUpdatedEvent)...)
 
 	return nil
 }

@@ -20,33 +20,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-func linkRestoredFile(ctx context_service.AppContext, file history.FileAction) error {
-	path := file.GetDestinationPath()
-
-	parent, err := ctx.FileService.GetFileByFilepath(ctx, path.Dir())
-	if err != nil {
-		return err
-	}
-
-	fileCtx := journal.WithRestoredFile(ctx, file.FileID)
-
-	switch {
-	case path.IsDir():
-		_, err = ctx.FileService.CreateFolder(fileCtx, parent, path.Filename())
-	case file.Size == 0 && file_model.IsEmptyContentID(file.ContentID):
-		_, err = ctx.FileService.CreateFile(fileCtx, parent, path.Filename(), []byte{})
-	default:
-		_, err = ctx.FileService.LinkContent(fileCtx, parent, path.Filename(), file.ContentID)
-	}
-
-	// An earlier request can have created it. If not, a disk that ignores case has another file with this name.
-	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-		_, err = ctx.FileService.GetFileByFilepath(ctx, path)
-	}
-
-	return err
-}
-
 // WriteRestoreDBContent replaces the documents of this tower with those from readDocuments, and can be repeated.
 // It returns the lost tower itself without saving it, because that turns this tower into the lost one.
 func WriteRestoreDBContent(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
@@ -137,4 +110,31 @@ func LinkRestoredFiles(ctx context_service.AppContext) (missing []string, err er
 	}
 
 	return missing, nil
+}
+
+func linkRestoredFile(ctx context_service.AppContext, file history.FileAction) error {
+	path := file.GetDestinationPath()
+
+	parent, err := ctx.FileService.GetFileByFilepath(ctx, path.Dir())
+	if err != nil {
+		return err
+	}
+
+	fileCtx := journal.WithRestoredFile(ctx, file.FileID)
+
+	switch {
+	case path.IsDir():
+		_, err = ctx.FileService.CreateFolder(fileCtx, parent, path.Filename())
+	case file.Size == 0 && file_model.IsEmptyContentID(file.ContentID):
+		_, err = ctx.FileService.CreateFile(fileCtx, parent, path.Filename(), []byte{})
+	default:
+		_, err = ctx.FileService.LinkContent(fileCtx, parent, path.Filename(), file.ContentID)
+	}
+
+	// An earlier request can have created it. If not, a disk that ignores case has another file with this name.
+	if wlerrors.Is(err, file_model.ErrFileAlreadyExists) || wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+		_, err = ctx.FileService.GetFileByFilepath(ctx, path)
+	}
+
+	return err
 }

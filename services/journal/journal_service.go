@@ -22,97 +22,6 @@ const SkipKey = "skipJournal"
 
 type restoredFileKey struct{}
 
-// getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
-func getPastActionAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (history.FileAction, error) {
-	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: false})
-	if err != nil {
-		return history.FileAction{}, err
-	}
-
-	// Actions are sorted newest first. A file that is moved or deleted leaves the path.
-	if len(actions) == 0 || !actions[0].IsCreateIsh() || actions[0].GetDestinationPath() != path {
-		return history.FileAction{}, wlerrors.WithStack(file_model.ErrFileNotFound)
-	}
-
-	return actions[0], nil
-}
-
-// getPastFileIDAtPath retrieves the file ID that existed at the given path at a specific point in time.
-// Returns the root alias for root paths, otherwise queries the journal to find the file ID.
-func getPastFileIDAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (string, error) {
-	if path.IsRoot() {
-		// The root path's file ID is always the root alias
-		return path.RootAlias, nil
-	}
-
-	action, err := getPastActionAtPath(ctx, path, time)
-
-	return action.FileID, err
-}
-
-// getPastFileChildren retrieves the children of a past file at a specific point in time.
-func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileImpl, time time.Time) (map[wlfs.Filepath]*file_model.WeblensFileImpl, error) {
-	if !pastFile.IsDir() {
-		return nil, wlerrors.Wrapf(file_model.ErrDirectoryRequired, "cannot get children of non-directory file [%s]", pastFile.GetPortablePath())
-	}
-
-	path := pastFile.GetPortablePath()
-
-	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: true})
-	if err != nil {
-		return nil, err
-	}
-
-	// The newest action on a path decides if a file is there. A file that is moved or deleted leaves its origin path.
-	newerPaths := set.New[wlfs.Filepath]()
-	childActions := []*history.FileAction{}
-
-	for i := range actions {
-		action := &actions[i]
-		destPath := action.GetDestinationPath()
-
-		if action.IsCreateIsh() && destPath.Dir() == path && !newerPaths.Has(destPath) {
-			childActions = append(childActions, action)
-		}
-
-		newerPaths.Add(destPath, action.GetOriginPath())
-	}
-
-	childActions, err = history.FillContent(ctx, childActions...)
-	if err != nil {
-		return nil, err
-	}
-
-	children := make(map[wlfs.Filepath]*file_model.WeblensFileImpl)
-
-	for _, action := range childActions {
-		destPath := action.GetDestinationPath()
-
-		child := file_model.NewWeblensFile(file_model.NewFileOptions{
-			Path:         destPath,
-			FileID:       action.FileID,
-			IsPastFile:   true,
-			Size:         action.Size,
-			ContentID:    action.ContentID,
-			ModifiedDate: option.Of(action.Timestamp),
-		})
-
-		err = child.SetParent(pastFile)
-		if err != nil {
-			return nil, err
-		}
-
-		err = pastFile.AddChild(child)
-		if err != nil {
-			return nil, err
-		}
-
-		children[destPath] = child
-	}
-
-	return children, nil
-}
-
 // WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole tower is restored.
 func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
 	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
@@ -261,4 +170,95 @@ func GetLatestPathByID(ctx context.Context, fileID string) (wlfs.Filepath, error
 	action, err := history.GetLastActionByFileIDBefore(ctx, fileID, time.Now())
 
 	return action.GetDestinationPath(), err
+}
+
+// getPastActionAtPath returns the action that put a file at the given path, if the file was still there at the given time.
+func getPastActionAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (history.FileAction, error) {
+	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: false})
+	if err != nil {
+		return history.FileAction{}, err
+	}
+
+	// Actions are sorted newest first. A file that is moved or deleted leaves the path.
+	if len(actions) == 0 || !actions[0].IsCreateIsh() || actions[0].GetDestinationPath() != path {
+		return history.FileAction{}, wlerrors.WithStack(file_model.ErrFileNotFound)
+	}
+
+	return actions[0], nil
+}
+
+// getPastFileIDAtPath retrieves the file ID that existed at the given path at a specific point in time.
+// Returns the root alias for root paths, otherwise queries the journal to find the file ID.
+func getPastFileIDAtPath(ctx context.Context, path wlfs.Filepath, time time.Time) (string, error) {
+	if path.IsRoot() {
+		// The root path's file ID is always the root alias
+		return path.RootAlias, nil
+	}
+
+	action, err := getPastActionAtPath(ctx, path, time)
+
+	return action.FileID, err
+}
+
+// getPastFileChildren retrieves the children of a past file at a specific point in time.
+func getPastFileChildren(ctx context.Context, pastFile *file_model.WeblensFileImpl, time time.Time) (map[wlfs.Filepath]*file_model.WeblensFileImpl, error) {
+	if !pastFile.IsDir() {
+		return nil, wlerrors.Wrapf(file_model.ErrDirectoryRequired, "cannot get children of non-directory file [%s]", pastFile.GetPortablePath())
+	}
+
+	path := pastFile.GetPortablePath()
+
+	actions, err := history.GetActionsAtPathBefore(ctx, path, time, history.GetActionsOptions{IncludeChildren: true})
+	if err != nil {
+		return nil, err
+	}
+
+	// The newest action on a path decides if a file is there. A file that is moved or deleted leaves its origin path.
+	newerPaths := set.New[wlfs.Filepath]()
+	childActions := []*history.FileAction{}
+
+	for i := range actions {
+		action := &actions[i]
+		destPath := action.GetDestinationPath()
+
+		if action.IsCreateIsh() && destPath.Dir() == path && !newerPaths.Has(destPath) {
+			childActions = append(childActions, action)
+		}
+
+		newerPaths.Add(destPath, action.GetOriginPath())
+	}
+
+	childActions, err = history.FillContent(ctx, childActions...)
+	if err != nil {
+		return nil, err
+	}
+
+	children := make(map[wlfs.Filepath]*file_model.WeblensFileImpl)
+
+	for _, action := range childActions {
+		destPath := action.GetDestinationPath()
+
+		child := file_model.NewWeblensFile(file_model.NewFileOptions{
+			Path:         destPath,
+			FileID:       action.FileID,
+			IsPastFile:   true,
+			Size:         action.Size,
+			ContentID:    action.ContentID,
+			ModifiedDate: option.Of(action.Timestamp),
+		})
+
+		err = child.SetParent(pastFile)
+		if err != nil {
+			return nil, err
+		}
+
+		err = pastFile.AddChild(child)
+		if err != nil {
+			return nil, err
+		}
+
+		children[destPath] = child
+	}
+
+	return children, nil
 }

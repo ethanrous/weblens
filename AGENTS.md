@@ -69,7 +69,7 @@ Dev servers: frontend `:3000` (proxies the API), backend `:8080`. Servers of oth
 - Services come from the context. `ctxservice.AppContext` holds the file, task and client services and the database, `RequestContext` adds the requester, the share and the file of a request. Both are values, so use the copy that `WithValue`, `WithRequester` or `WithFile` returns.
 - Packages register their setup with `startup.RegisterHook` in `init()`. The hooks run one after another, and `startup.ErrDeferStartup` moves a hook to the end. They run again when a server is set up, so each hook has to be safe to run twice.
 - A code comment is one terse line in the present tense, and only where the code does not explain itself.
-- In a Go file, all private functions and methods come first, then the public ones.
+- In a Go file, the public functions and methods come first, and all private ones at the bottom.
 
 ## Debugging
 

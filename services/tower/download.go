@@ -17,40 +17,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// getContentFolder returns the folder for the contents of a core that this tower backs up, or for those of this tower if coreID is empty.
-func getContentFolder(ctx context_service.AppContext, coreID string) (*file_model.WeblensFileImpl, error) {
-	root, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
-	if err != nil || coreID == "" {
-		return root, err
-	}
-
-	folder, err := ctx.FileService.CreateFolder(ctx, root, coreID)
-	if wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
-		return ctx.FileService.GetFileByFilepath(ctx, root.GetPortablePath().Child(coreID, true))
-	}
-
-	return folder, err
-}
-
-// stream makes a request with a client that does not read the bodies into memory. If the other tower does not have the content, the error is ErrFileNotFound.
-func stream(ctx context.Context, tower tower_model.Instance, transport streamTransport, request func(client *api.APIClient) (*http.Response, error)) error {
-	client, err := getAPIClient(ctx, tower)
-	if err != nil {
-		return err
-	}
-
-	client.GetConfig().HTTPClient = &http.Client{Transport: transport}
-
-	resp, err := request(client)
-	if resp != nil && resp.StatusCode == http.StatusNotFound {
-		return wlerrors.Errorf("%w on [%s]", file_model.ErrFileNotFound, tower.Address)
-	} else if err != nil {
-		return netwrk.ReadError(ctx, resp, err)
-	}
-
-	return nil
-}
-
 // DownloadContentFromCore streams a content from a core server to the destination. If the core does not have it, the error is ErrFileNotFound.
 func DownloadContentFromCore(ctx context.Context, core tower_model.Instance, contentID string, dest io.Writer) error {
 	return stream(ctx, core, streamTransport{dest: dest}, func(client *api.APIClient) (*http.Response, error) {
@@ -139,4 +105,38 @@ func (t streamTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Body = http.NoBody
 
 	return resp, nil
+}
+
+// getContentFolder returns the folder for the contents of a core that this tower backs up, or for those of this tower if coreID is empty.
+func getContentFolder(ctx context_service.AppContext, coreID string) (*file_model.WeblensFileImpl, error) {
+	root, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
+	if err != nil || coreID == "" {
+		return root, err
+	}
+
+	folder, err := ctx.FileService.CreateFolder(ctx, root, coreID)
+	if wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+		return ctx.FileService.GetFileByFilepath(ctx, root.GetPortablePath().Child(coreID, true))
+	}
+
+	return folder, err
+}
+
+// stream makes a request with a client that does not read the bodies into memory. If the other tower does not have the content, the error is ErrFileNotFound.
+func stream(ctx context.Context, tower tower_model.Instance, transport streamTransport, request func(client *api.APIClient) (*http.Response, error)) error {
+	client, err := getAPIClient(ctx, tower)
+	if err != nil {
+		return err
+	}
+
+	client.GetConfig().HTTPClient = &http.Client{Transport: transport}
+
+	resp, err := request(client)
+	if resp != nil && resp.StatusCode == http.StatusNotFound {
+		return wlerrors.Errorf("%w on [%s]", file_model.ErrFileNotFound, tower.Address)
+	} else if err != nil {
+		return netwrk.ReadError(ctx, resp, err)
+	}
+
+	return nil
 }

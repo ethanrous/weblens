@@ -28,6 +28,38 @@ const maxRetryInterval = time.Minute * 5
 // timeout specifies the maximum duration for the websocket handshake to complete.
 const timeout = time.Second * 10
 
+// ConnectToCores is the only loop that connects to cores. It keeps a websocket connection to each one open, and opens new ones after a change of the cores.
+func ConnectToCores(ctx context_service.AppContext) {
+	for ctx.Err() == nil {
+		var retry <-chan time.Time
+
+		// A restore changes the ID of this tower
+		local, localErr := tower_model.GetLocal(ctx)
+		connections, disconnect := context.WithCancel(ctx.WithTowerID(local.TowerID))
+
+		remotes, err := tower_model.GetRemotes(ctx)
+		if err = cmp.Or(localErr, err); err != nil {
+			ctx.Log().Error().Stack().Err(err).Msg("Failed to read the cores to connect to")
+
+			retry = time.After(retryInterval)
+		}
+
+		for _, remote := range remotes {
+			if remote.IsCore() && local.Role == tower_model.RoleCore {
+				go connectToCore(connections, remote)
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-ctx.ClientService.CoresChanged():
+		case <-retry:
+		}
+
+		disconnect()
+	}
+}
+
 // connectToCore keeps a websocket connection to a core open until the context ends.
 func connectToCore(c context.Context, core tower_model.Instance) {
 	ctx, _ := context_service.FromContext(c)
@@ -124,37 +156,5 @@ func wsCoreClientSwitchboard(ctx context_service.AppContext, msgBuf []byte, c *c
 		c.Log().Error().Interface("websocket_msg_content", msg).Msg("Error from a core")
 	default:
 		c.Log().Error().Msgf("Unknown ws event %s", msg.EventTag)
-	}
-}
-
-// ConnectToCores is the only loop that connects to cores. It keeps a websocket connection to each one open, and opens new ones after a change of the cores.
-func ConnectToCores(ctx context_service.AppContext) {
-	for ctx.Err() == nil {
-		var retry <-chan time.Time
-
-		// A restore changes the ID of this tower
-		local, localErr := tower_model.GetLocal(ctx)
-		connections, disconnect := context.WithCancel(ctx.WithTowerID(local.TowerID))
-
-		remotes, err := tower_model.GetRemotes(ctx)
-		if err = cmp.Or(localErr, err); err != nil {
-			ctx.Log().Error().Stack().Err(err).Msg("Failed to read the cores to connect to")
-
-			retry = time.After(retryInterval)
-		}
-
-		for _, remote := range remotes {
-			if remote.IsCore() && local.Role == tower_model.RoleCore {
-				go connectToCore(connections, remote)
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-		case <-ctx.ClientService.CoresChanged():
-		case <-retry:
-		}
-
-		disconnect()
 	}
 }

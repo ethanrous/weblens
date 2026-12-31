@@ -14,18 +14,6 @@ import (
 var absPathMap = make(map[string]string)
 var pathMapLock = sync.RWMutex{}
 
-func getAbsolutePrefix(alias string) (string, error) {
-	pathMapLock.RLock()
-	defer pathMapLock.RUnlock()
-
-	root, ok := absPathMap[alias]
-	if !ok {
-		return "", wlerrors.Errorf("no absolute path registered for alias: %s", alias)
-	}
-
-	return root, nil
-}
-
 // RegisterAbsolutePrefix registers an alias for an absolute filesystem path.
 func RegisterAbsolutePrefix(alias, path string) error {
 	log.Trace().Msgf("Registering absolute path alias: %s -> %s", alias, path)
@@ -75,4 +63,16 @@ func (wf Filepath) ToAbsolute() string {
 	}
 
 	return absPrefix + wf.RelPath
+}
+
+func getAbsolutePrefix(alias string) (string, error) {
+	pathMapLock.RLock()
+	defer pathMapLock.RUnlock()
+
+	root, ok := absPathMap[alias]
+	if !ok {
+		return "", wlerrors.Errorf("no absolute path registered for alias: %s", alias)
+	}
+
+	return root, nil
 }

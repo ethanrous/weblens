@@ -42,126 +42,6 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// newBlankTower starts a tower that is not set up. The towers of a test share the restore tree, so it gets a link to the backup of the core.
-func newBlankTower(t *testing.T, coreSetup, backupSetup setupResult) setupResult {
-	t.Helper()
-
-	blank, err := setupTestServer(t.Context(), t.Name()+"-new", config.Provider{})
-	require.NoError(t, err)
-	require.NoError(t, os.Symlink(
-		filepath.Join(backupSetup.cnf.DataPath, ".restore", coreSetup.ctx.LocalTowerID),
-		filepath.Join(blank.cnf.DataPath, ".restore", coreSetup.ctx.LocalTowerID),
-	))
-
-	return blank
-}
-
-// startRestore returns the code that a blank tower shows.
-func startRestore(t *testing.T, blank setupResult) string {
-	t.Helper()
-
-	code, _, err := getAPIClientFromConfig(blank.cnf, "").TowersAPI.StartRestore(t.Context()).Execute()
-	require.NoError(t, err)
-
-	return code
-}
-
-// restoreCore makes a backup tower restore a core, and returns the finished task.
-func restoreCore(t *testing.T, coreSetup, backupSetup, target setupResult, code string) *task.Task {
-	t.Helper()
-
-	_, err := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI.RestoreCore(t.Context(), coreSetup.ctx.LocalTowerID).
-		Request(openapi.RestoreCoreParams{Address: target.address, Code: code}).Execute()
-	require.NoError(t, err)
-
-	tasks := wlslices.Filter(backupSetup.ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask), func(tsk *task.Task) bool {
-		return tsk.GetMeta().(job.RestoreCoreMeta).Target.Address == target.address
-	})
-	require.Len(t, tasks, 1)
-	tasks[0].Wait()
-
-	return tasks[0]
-}
-
-// getDocuments returns all documents of a tower that are in a backup, by collection.
-func getDocuments(t *testing.T, setup setupResult) map[string][]bson.M {
-	t.Helper()
-
-	documents := map[string][]bson.M{}
-
-	for _, collection := range []string{
-		usermodel.UserCollectionKey, auth.TokenCollectionKey, history.FileHistoryCollectionKey, share.ShareCollectionKey, tag.TagCollectionKey,
-		cover.CoverPhotoCollectionKey, media.MediaCollectionKey, featureflags.FeatureFlagCollectionKey, tower.TowerCollectionKey,
-	} {
-		cursor, err := setup.ctx.DB.Collection(collection).Find(t.Context(), bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
-		require.NoError(t, err)
-
-		found := []bson.M{}
-		require.NoError(t, cursor.All(t.Context(), &found))
-		require.NotEmpty(t, found, collection)
-
-		documents[collection] = found
-	}
-
-	// These say when a backup was made, which the backup does not know yet
-	for _, document := range documents[tower.TowerCollectionKey] {
-		delete(document, "lastBackup")
-		delete(document, "lastBackupSizeBytes")
-	}
-
-	return documents
-}
-
-// getFiles returns the ID, content ID and content of each file and folder of the users, by path.
-func getFiles(t *testing.T, setup setupResult) map[string][3]string {
-	t.Helper()
-
-	files := map[string][3]string{}
-	users := filepath.Join(setup.cnf.DataPath, "users")
-
-	require.NoError(t, filepath.WalkDir(users, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || path == users {
-			return err
-		}
-
-		relative, err := filepath.Rel(users, path)
-		require.NoError(t, err)
-
-		f, err := setup.ctx.FileService.GetFileByFilepath(setup.ctx, file.UsersRootPath.Child(relative, entry.IsDir()))
-		require.NoError(t, err)
-
-		content := []byte{}
-		if !entry.IsDir() {
-			content, err = os.ReadFile(path)
-		}
-
-		files[relative] = [3]string{f.ID(), f.GetContentID(), string(content)}
-
-		return err
-	}))
-
-	return files
-}
-
-// setValidator makes the database of a tower refuse documents that do not match, until it is empty.
-func setValidator(t *testing.T, setup setupResult, collection string, validator bson.M) {
-	t.Helper()
-
-	command := bson.D{{Key: "collMod", Value: collection}, {Key: "validator", Value: validator}}
-	require.NoError(t, setup.ctx.DB.RunCommand(t.Context(), command).Err())
-}
-
-// sendDocuments sends the body of the last request of a restore.
-func sendDocuments(t *testing.T, setup setupResult, code string, body io.Reader) (*http.Response, error) {
-	t.Helper()
-
-	client := getAPIClientFromConfig(setup.cnf, code)
-	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
-	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
-
-	return resp, err
-}
-
 func TestRestoreCore(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
 	files := coreSetup.ctx.FileService
@@ -564,4 +444,124 @@ func TestRestoreIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
+}
+
+// newBlankTower starts a tower that is not set up. The towers of a test share the restore tree, so it gets a link to the backup of the core.
+func newBlankTower(t *testing.T, coreSetup, backupSetup setupResult) setupResult {
+	t.Helper()
+
+	blank, err := setupTestServer(t.Context(), t.Name()+"-new", config.Provider{})
+	require.NoError(t, err)
+	require.NoError(t, os.Symlink(
+		filepath.Join(backupSetup.cnf.DataPath, ".restore", coreSetup.ctx.LocalTowerID),
+		filepath.Join(blank.cnf.DataPath, ".restore", coreSetup.ctx.LocalTowerID),
+	))
+
+	return blank
+}
+
+// startRestore returns the code that a blank tower shows.
+func startRestore(t *testing.T, blank setupResult) string {
+	t.Helper()
+
+	code, _, err := getAPIClientFromConfig(blank.cnf, "").TowersAPI.StartRestore(t.Context()).Execute()
+	require.NoError(t, err)
+
+	return code
+}
+
+// restoreCore makes a backup tower restore a core, and returns the finished task.
+func restoreCore(t *testing.T, coreSetup, backupSetup, target setupResult, code string) *task.Task {
+	t.Helper()
+
+	_, err := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI.RestoreCore(t.Context(), coreSetup.ctx.LocalTowerID).
+		Request(openapi.RestoreCoreParams{Address: target.address, Code: code}).Execute()
+	require.NoError(t, err)
+
+	tasks := wlslices.Filter(backupSetup.ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask), func(tsk *task.Task) bool {
+		return tsk.GetMeta().(job.RestoreCoreMeta).Target.Address == target.address
+	})
+	require.Len(t, tasks, 1)
+	tasks[0].Wait()
+
+	return tasks[0]
+}
+
+// getDocuments returns all documents of a tower that are in a backup, by collection.
+func getDocuments(t *testing.T, setup setupResult) map[string][]bson.M {
+	t.Helper()
+
+	documents := map[string][]bson.M{}
+
+	for _, collection := range []string{
+		usermodel.UserCollectionKey, auth.TokenCollectionKey, history.FileHistoryCollectionKey, share.ShareCollectionKey, tag.TagCollectionKey,
+		cover.CoverPhotoCollectionKey, media.MediaCollectionKey, featureflags.FeatureFlagCollectionKey, tower.TowerCollectionKey,
+	} {
+		cursor, err := setup.ctx.DB.Collection(collection).Find(t.Context(), bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
+		require.NoError(t, err)
+
+		found := []bson.M{}
+		require.NoError(t, cursor.All(t.Context(), &found))
+		require.NotEmpty(t, found, collection)
+
+		documents[collection] = found
+	}
+
+	// These say when a backup was made, which the backup does not know yet
+	for _, document := range documents[tower.TowerCollectionKey] {
+		delete(document, "lastBackup")
+		delete(document, "lastBackupSizeBytes")
+	}
+
+	return documents
+}
+
+// getFiles returns the ID, content ID and content of each file and folder of the users, by path.
+func getFiles(t *testing.T, setup setupResult) map[string][3]string {
+	t.Helper()
+
+	files := map[string][3]string{}
+	users := filepath.Join(setup.cnf.DataPath, "users")
+
+	require.NoError(t, filepath.WalkDir(users, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || path == users {
+			return err
+		}
+
+		relative, err := filepath.Rel(users, path)
+		require.NoError(t, err)
+
+		f, err := setup.ctx.FileService.GetFileByFilepath(setup.ctx, file.UsersRootPath.Child(relative, entry.IsDir()))
+		require.NoError(t, err)
+
+		content := []byte{}
+		if !entry.IsDir() {
+			content, err = os.ReadFile(path)
+		}
+
+		files[relative] = [3]string{f.ID(), f.GetContentID(), string(content)}
+
+		return err
+	}))
+
+	return files
+}
+
+// setValidator makes the database of a tower refuse documents that do not match, until it is empty.
+func setValidator(t *testing.T, setup setupResult, collection string, validator bson.M) {
+	t.Helper()
+
+	command := bson.D{{Key: "collMod", Value: collection}, {Key: "validator", Value: validator}}
+	require.NoError(t, setup.ctx.DB.RunCommand(t.Context(), command).Err())
+}
+
+// sendDocuments sends the body of the last request of a restore.
+func sendDocuments(t *testing.T, setup setupResult, code string, body io.Reader) (*http.Response, error) {
+	t.Helper()
+
+	client := getAPIClientFromConfig(setup.cnf, code)
+	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
+	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
+
+	return resp, err
 }

@@ -35,60 +35,6 @@ type ContextualizedCollection[T any] struct {
 	collection *mongo.Collection
 }
 
-// generations counts the writes to each collection. The count is part of every cache key, so a write makes all earlier results unreachable.
-var generations sync.Map
-
-func generation(collectionName string) *atomic.Uint64 {
-	count, _ := generations.LoadOrStore(collectionName, &atomic.Uint64{})
-
-	return count.(*atomic.Uint64)
-}
-
-// clearCache makes all cached query results of the collection unreachable. It must run after the write, when new queries see its result.
-func (c *ContextualizedCollection[T]) clearCache() {
-	generation(c.collection.Name()).Add(1)
-}
-
-// cacheKey returns the cache key for the result of a query, or "" if the result must not be cached.
-// It must run before the query, so that a result from before a write never gets a key from after it.
-func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
-	// A transaction can see its own uncommitted writes, or a state from before other writes
-	if !config.GetConfig().DoCache || hasTransaction(c.ctx) {
-		return ""
-	}
-
-	// Several fields have no fixed order
-	fields, ok := filter.(bson.M)
-	if !ok || len(fields) != 1 {
-		return ""
-	}
-
-	filterBytes, err := bson.Marshal(fields)
-	if err != nil {
-		return ""
-	}
-
-	return fmt.Sprintf("%d:%s", generation(c.collection.Name()).Load(), filterBytes)
-}
-
-func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
-	if ctx == nil {
-		return nil, wlerrors.WithStack(ErrNoDatabase)
-	}
-
-	dbAny := ctx.Value(DatabaseContextKey)
-	if dbAny == nil {
-		return nil, wlerrors.WithStack(ErrNoDatabase)
-	}
-
-	db, ok := dbAny.(*mongo.Database)
-	if ok {
-		return db, nil
-	}
-
-	return nil, wlerrors.WithStack(ErrNoDatabase)
-}
-
 // GetCollection returns the underlying MongoDB collection.
 func (c *ContextualizedCollection[T]) GetCollection() *mongo.Collection {
 	return c.collection
@@ -351,4 +297,58 @@ func GetCollection[T any](ctx context.Context, collectionName string) (*Contextu
 	})
 
 	return &ContextualizedCollection[T]{ctx, db.Collection(collectionName)}, nil
+}
+
+// generations counts the writes to each collection. The count is part of every cache key, so a write makes all earlier results unreachable.
+var generations sync.Map
+
+func generation(collectionName string) *atomic.Uint64 {
+	count, _ := generations.LoadOrStore(collectionName, &atomic.Uint64{})
+
+	return count.(*atomic.Uint64)
+}
+
+// clearCache makes all cached query results of the collection unreachable. It must run after the write, when new queries see its result.
+func (c *ContextualizedCollection[T]) clearCache() {
+	generation(c.collection.Name()).Add(1)
+}
+
+// cacheKey returns the cache key for the result of a query, or "" if the result must not be cached.
+// It must run before the query, so that a result from before a write never gets a key from after it.
+func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
+	// A transaction can see its own uncommitted writes, or a state from before other writes
+	if !config.GetConfig().DoCache || hasTransaction(c.ctx) {
+		return ""
+	}
+
+	// Several fields have no fixed order
+	fields, ok := filter.(bson.M)
+	if !ok || len(fields) != 1 {
+		return ""
+	}
+
+	filterBytes, err := bson.Marshal(fields)
+	if err != nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%d:%s", generation(c.collection.Name()).Load(), filterBytes)
+}
+
+func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
+	if ctx == nil {
+		return nil, wlerrors.WithStack(ErrNoDatabase)
+	}
+
+	dbAny := ctx.Value(DatabaseContextKey)
+	if dbAny == nil {
+		return nil, wlerrors.WithStack(ErrNoDatabase)
+	}
+
+	db, ok := dbAny.(*mongo.Database)
+	if ok {
+		return db, nil
+	}
+
+	return nil, wlerrors.WithStack(ErrNoDatabase)
 }

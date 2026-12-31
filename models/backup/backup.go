@@ -33,58 +33,6 @@ var IndexModels = []mongo.IndexModel{
 	},
 }
 
-// saveLocal saves documents of this tower under the IDs that GetByIDs returns for them, also those of a model without an ID.
-func saveLocal[T any](ctx context.Context, collection string, documents map[string]*T) error {
-	col, err := db.GetCollection[T](ctx, collection)
-	if err != nil {
-		return err
-	}
-
-	writes := make([]mongo.WriteModel, 0, len(documents))
-	for id, document := range documents {
-		writes = append(writes, mongo.NewReplaceOneModel().SetFilter(bson.M{"_id": parseID(id)}).SetReplacement(document).SetUpsert(true))
-	}
-
-	_, err = col.BulkWrite(ctx, writes)
-
-	return db.WrapError(err, "failed to save documents of collection [%s]", collection)
-}
-
-// find returns the documents that have one of the keys as rows. If keys is nil, it returns all of them, but only their IDs.
-func find[T any](ctx context.Context, collection, towerID string, keys bson.A) (rows []Row[*T], err error) {
-	filter, idField, document := bson.M{}, "_id", "$$ROOT"
-	if towerID != "" {
-		collection, filter, idField, document = CollectionKey(collection), bson.M{"towerID": towerID}, "id", "$row"
-	}
-
-	projection := bson.M{"_id": 0, "id": bson.M{"$toString": "$" + idField}}
-	if keys != nil {
-		filter[idField], projection["row"] = bson.M{"$in": keys}, document
-	}
-
-	col, err := db.GetCollection[Row[*T]](ctx, collection)
-	if err != nil {
-		return nil, err
-	}
-
-	cursor, err := col.Find(ctx, filter, options.Find().SetProjection(projection))
-	if err == nil {
-		err = cursor.All(ctx, &rows)
-	}
-
-	return rows, db.WrapError(err, "failed to read documents of collection [%s]", collection)
-}
-
-// parseID returns the ID of a document for the string that GetIDs has for it.
-func parseID(id string) any {
-	objectID, err := primitive.ObjectIDFromHex(id)
-	if err != nil {
-		return id
-	}
-
-	return objectID
-}
-
 // CollectionKey returns the name of the collection for the documents that cores have in the given collection.
 func CollectionKey(collection string) string {
 	return "backup." + collection
@@ -150,4 +98,56 @@ func GetByIDs[T any](ctx context.Context, collection, towerID string, ids []stri
 	}
 
 	return documents, err
+}
+
+// saveLocal saves documents of this tower under the IDs that GetByIDs returns for them, also those of a model without an ID.
+func saveLocal[T any](ctx context.Context, collection string, documents map[string]*T) error {
+	col, err := db.GetCollection[T](ctx, collection)
+	if err != nil {
+		return err
+	}
+
+	writes := make([]mongo.WriteModel, 0, len(documents))
+	for id, document := range documents {
+		writes = append(writes, mongo.NewReplaceOneModel().SetFilter(bson.M{"_id": parseID(id)}).SetReplacement(document).SetUpsert(true))
+	}
+
+	_, err = col.BulkWrite(ctx, writes)
+
+	return db.WrapError(err, "failed to save documents of collection [%s]", collection)
+}
+
+// find returns the documents that have one of the keys as rows. If keys is nil, it returns all of them, but only their IDs.
+func find[T any](ctx context.Context, collection, towerID string, keys bson.A) (rows []Row[*T], err error) {
+	filter, idField, document := bson.M{}, "_id", "$$ROOT"
+	if towerID != "" {
+		collection, filter, idField, document = CollectionKey(collection), bson.M{"towerID": towerID}, "id", "$row"
+	}
+
+	projection := bson.M{"_id": 0, "id": bson.M{"$toString": "$" + idField}}
+	if keys != nil {
+		filter[idField], projection["row"] = bson.M{"$in": keys}, document
+	}
+
+	col, err := db.GetCollection[Row[*T]](ctx, collection)
+	if err != nil {
+		return nil, err
+	}
+
+	cursor, err := col.Find(ctx, filter, options.Find().SetProjection(projection))
+	if err == nil {
+		err = cursor.All(ctx, &rows)
+	}
+
+	return rows, db.WrapError(err, "failed to read documents of collection [%s]", collection)
+}
+
+// parseID returns the ID of a document for the string that GetIDs has for it.
+func parseID(id string) any {
+	objectID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		return id
+	}
+
+	return objectID
 }

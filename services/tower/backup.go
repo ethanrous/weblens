@@ -59,43 +59,6 @@ func init() {
 	}
 }
 
-func newBackupCollection[T any](name string) backupCollection {
-	return backupCollection{
-		name: name,
-		load: func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error) {
-			documents, err := backup_model.GetByIDs[T](ctx, name, coreID, ids)
-			if err != nil {
-				return nil, err
-			}
-
-			return bson.MarshalExtJSON(documents, false, false)
-		},
-		save: func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error {
-			rows := map[string]*T{}
-
-			err := bson.UnmarshalExtJSON(documents, false, &rows)
-			if err != nil {
-				return wlerrors.WithStack(err)
-			}
-
-			return backup_model.Save(ctx, name, coreID, ids, rows)
-		},
-	}
-}
-
-func getBackupCollection(name string) (backupCollection, error) {
-	i := slices.IndexFunc(backupCollections, func(c backupCollection) bool { return c.name == name })
-	if i == -1 {
-		return backupCollection{}, wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", name)
-	}
-
-	return backupCollections[i], nil
-}
-
-func backupCollectionNames() []string {
-	return wlslices.Map(backupCollections, func(c backupCollection) string { return c.name })
-}
-
 // GetContentFile returns the file for a content of a core that this tower backs up. It does not have to exist.
 func GetContentFile(coreID, contentID string) *file_model.WeblensFileImpl {
 	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: file_model.RestoreDirPath.Child(coreID, true).Child(contentID, false)})
@@ -175,4 +138,41 @@ func BackUpDocuments(ctx context.Context, core tower_model.Instance) error {
 	}
 
 	return tower_model.SetBackupPosition(ctx, core, changes.Position, version)
+}
+
+func newBackupCollection[T any](name string) backupCollection {
+	return backupCollection{
+		name: name,
+		load: func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error) {
+			documents, err := backup_model.GetByIDs[T](ctx, name, coreID, ids)
+			if err != nil {
+				return nil, err
+			}
+
+			return bson.MarshalExtJSON(documents, false, false)
+		},
+		save: func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error {
+			rows := map[string]*T{}
+
+			err := bson.UnmarshalExtJSON(documents, false, &rows)
+			if err != nil {
+				return wlerrors.WithStack(err)
+			}
+
+			return backup_model.Save(ctx, name, coreID, ids, rows)
+		},
+	}
+}
+
+func getBackupCollection(name string) (backupCollection, error) {
+	i := slices.IndexFunc(backupCollections, func(c backupCollection) bool { return c.name == name })
+	if i == -1 {
+		return backupCollection{}, wlerrors.Statusf(http.StatusBadRequest, "[%s] is not a collection of a backup", name)
+	}
+
+	return backupCollections[i], nil
+}
+
+func backupCollectionNames() []string {
+	return wlslices.Map(backupCollections, func(c backupCollection) string { return c.name })
 }

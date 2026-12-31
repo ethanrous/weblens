@@ -7,7 +7,6 @@
       "cyclop",
       "depguard",
       "dogsled",
-      "funcorder",
       "funlen",
       "gochecknoinits",
       "gocognit",

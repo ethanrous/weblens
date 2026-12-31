@@ -23,13 +23,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-func newTestContext() context.Context {
-	logger := wlog.NewZeroLogger()
-	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-
-	return ctxservice.NewAppContext(basicCtx)
-}
-
 func TestNewFileService(t *testing.T) {
 	t.Run("creates file service", func(t *testing.T) {
 		ctx := newTestContext()
@@ -1715,4 +1708,11 @@ func TestLinkContent(t *testing.T) {
 		_, err = fs.LinkContent(ctx, userHome, tt.name, tt.contentID)
 		assert.ErrorIs(t, err, tt.want, tt.name)
 	}
+}
+
+func newTestContext() context.Context {
+	logger := wlog.NewZeroLogger()
+	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
+
+	return ctxservice.NewAppContext(basicCtx)
 }

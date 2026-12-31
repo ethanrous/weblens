@@ -24,6 +24,47 @@ func init() {
 	startup.RegisterHook(loadFs)
 }
 
+// LoadFilesRecursively loads a directory and all its subdirectories into the file service.
+func LoadFilesRecursively(ctx context_service.AppContext, root *file_model.WeblensFileImpl) error {
+	searchFiles := []*file_model.WeblensFileImpl{root}
+
+	start := time.Now()
+
+	for len(searchFiles) != 0 {
+		var file *file_model.WeblensFileImpl
+
+		file, searchFiles = searchFiles[0], searchFiles[1:]
+
+		if !file.IsDir() {
+			continue
+		}
+
+		newChildren, err := loadOneDirectory(ctx, file)
+		if err != nil {
+			return wlerrors.Errorf("Failed to load directory [%s]: %w", file.GetPortablePath(), err)
+		}
+
+		searchFiles = append(searchFiles, newChildren...)
+	}
+
+	ctx.Log().Trace().Msgf("Loaded file %s [%s] in %s", root.GetPortablePath().String(), root.ID(), time.Since(start))
+
+	return nil
+}
+
+// RequireReadable returns an error if a load of dir skipped its children because it cannot be read on disk.
+func RequireReadable(dir *file_model.WeblensFileImpl) error {
+	if dir.ChildrenLoaded() {
+		return nil
+	}
+
+	if _, err := getChildFilepaths(dir.GetPortablePath()); err != nil {
+		return wlerrors.Errorf("folder [%s] cannot be read on the server", dir.Name())
+	}
+
+	return nil
+}
+
 func (fs *ServiceImpl) makeRoot(ctx context.Context, rootPath file_system.Filepath) error {
 	var f *file_model.WeblensFileImpl
 
@@ -342,45 +383,4 @@ func loadLifetimes(ctx context_service.AppContext, dir file_system.Filepath) (ma
 
 func needsContentID(f *file_model.WeblensFileImpl) bool {
 	return !f.IsDir() && f.Size() != 0 && f.GetContentID() == ""
-}
-
-// LoadFilesRecursively loads a directory and all its subdirectories into the file service.
-func LoadFilesRecursively(ctx context_service.AppContext, root *file_model.WeblensFileImpl) error {
-	searchFiles := []*file_model.WeblensFileImpl{root}
-
-	start := time.Now()
-
-	for len(searchFiles) != 0 {
-		var file *file_model.WeblensFileImpl
-
-		file, searchFiles = searchFiles[0], searchFiles[1:]
-
-		if !file.IsDir() {
-			continue
-		}
-
-		newChildren, err := loadOneDirectory(ctx, file)
-		if err != nil {
-			return wlerrors.Errorf("Failed to load directory [%s]: %w", file.GetPortablePath(), err)
-		}
-
-		searchFiles = append(searchFiles, newChildren...)
-	}
-
-	ctx.Log().Trace().Msgf("Loaded file %s [%s] in %s", root.GetPortablePath().String(), root.ID(), time.Since(start))
-
-	return nil
-}
-
-// RequireReadable returns an error if a load of dir skipped its children because it cannot be read on disk.
-func RequireReadable(dir *file_model.WeblensFileImpl) error {
-	if dir.ChildrenLoaded() {
-		return nil
-	}
-
-	if _, err := getChildFilepaths(dir.GetPortablePath()); err != nil {
-		return wlerrors.Errorf("folder [%s] cannot be read on the server", dir.Name())
-	}
-
-	return nil
 }

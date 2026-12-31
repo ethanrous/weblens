@@ -36,6 +36,93 @@ func init() {
 	})
 }
 
+// BackupD runs the backup daemon that periodically backs up all connected core servers.
+func BackupD(ctx context_mod.Z, interval time.Duration) {
+	for {
+		remotes, err := tower_model.GetRemotes(ctx)
+		if err != nil {
+			return
+		}
+
+		for _, remote := range remotes {
+			if !remote.IsCore() {
+				continue
+			}
+
+			_, err := BackupOne(ctx, remote)
+			if err != nil {
+				ctx.Log().Error().Stack().Err(err).Msg("")
+			}
+		}
+
+		now := time.Now()
+		sleepFor := now.Truncate(interval).Add(interval).Sub(now)
+
+		select {
+		case <-time.Tick(sleepFor):
+		case <-ctx.Done():
+			ctx.Log().Debug().Msg("BackupD exiting")
+
+			return
+		}
+	}
+}
+
+// BackupOne initiates a backup task for a single core server.
+func BackupOne(ctx context.Context, core tower_model.Instance) (*task.Task, error) {
+	meta := job.BackupMeta{
+		Core: core,
+	}
+
+	appCtx, ok := context_service.FromContext(ctx)
+	if !ok {
+		return nil, wlerrors.New("Failed to cast context to AppContext")
+	}
+
+	return appCtx.DispatchJob(job.BackupTask, meta, nil)
+}
+
+// DoBackup executes the backup task for a core server, downloading all changed data and metadata.
+func DoBackup(tsk *task.Task) {
+	withEvents(tsk, tsk.GetMeta().(job.BackupMeta).Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
+		err := tower_service.BackUpDocuments(ctx, core)
+		if err != nil {
+			return err
+		}
+
+		return backUpFiles(ctx, tsk, core)
+	})
+
+	tsk.Success()
+}
+
+// NewStateNotification creates the websocket notification about a backup or a restore that runs or failed.
+func NewStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
+	result := tsk.GetResults()
+
+	err := tsk.ReadError()
+	if err == nil {
+		return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].progress, result)
+	}
+
+	result["error"] = err.Error()
+
+	return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].failed, result)
+}
+
+// NotifyOwner sends an event of a backup to all web clients of the owner.
+func NotifyOwner(ctx context_service.AppContext, notif websocket_mod.WsResponseInfo) {
+	owner, err := user_model.GetServerOwner(ctx)
+	if err != nil {
+		ctx.Log().Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", notif.EventTag)
+
+		return
+	}
+
+	notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
+	ctx.Notify(ctx, notif)
+}
+
 // taskEvents has the events of each task that copies the data of a core.
 var taskEvents = map[string]struct{ progress, complete, failed websocket_mod.WsEvent }{
 	job.BackupTask:      {websocket_mod.BackupProgressEvent, websocket_mod.BackupCompleteEvent, websocket_mod.BackupFailedEvent},
@@ -183,91 +270,4 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, meta job.Backu
 	}
 
 	return nil
-}
-
-// BackupD runs the backup daemon that periodically backs up all connected core servers.
-func BackupD(ctx context_mod.Z, interval time.Duration) {
-	for {
-		remotes, err := tower_model.GetRemotes(ctx)
-		if err != nil {
-			return
-		}
-
-		for _, remote := range remotes {
-			if !remote.IsCore() {
-				continue
-			}
-
-			_, err := BackupOne(ctx, remote)
-			if err != nil {
-				ctx.Log().Error().Stack().Err(err).Msg("")
-			}
-		}
-
-		now := time.Now()
-		sleepFor := now.Truncate(interval).Add(interval).Sub(now)
-
-		select {
-		case <-time.Tick(sleepFor):
-		case <-ctx.Done():
-			ctx.Log().Debug().Msg("BackupD exiting")
-
-			return
-		}
-	}
-}
-
-// BackupOne initiates a backup task for a single core server.
-func BackupOne(ctx context.Context, core tower_model.Instance) (*task.Task, error) {
-	meta := job.BackupMeta{
-		Core: core,
-	}
-
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return nil, wlerrors.New("Failed to cast context to AppContext")
-	}
-
-	return appCtx.DispatchJob(job.BackupTask, meta, nil)
-}
-
-// DoBackup executes the backup task for a core server, downloading all changed data and metadata.
-func DoBackup(tsk *task.Task) {
-	withEvents(tsk, tsk.GetMeta().(job.BackupMeta).Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
-		err := tower_service.BackUpDocuments(ctx, core)
-		if err != nil {
-			return err
-		}
-
-		return backUpFiles(ctx, tsk, core)
-	})
-
-	tsk.Success()
-}
-
-// NewStateNotification creates the websocket notification about a backup or a restore that runs or failed.
-func NewStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
-	result := tsk.GetResults()
-
-	err := tsk.ReadError()
-	if err == nil {
-		return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].progress, result)
-	}
-
-	result["error"] = err.Error()
-
-	return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].failed, result)
-}
-
-// NotifyOwner sends an event of a backup to all web clients of the owner.
-func NotifyOwner(ctx context_service.AppContext, notif websocket_mod.WsResponseInfo) {
-	owner, err := user_model.GetServerOwner(ctx)
-	if err != nil {
-		ctx.Log().Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", notif.EventTag)
-
-		return
-	}
-
-	notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
-	ctx.Notify(ctx, notif)
 }

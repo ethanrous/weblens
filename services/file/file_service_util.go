@@ -11,18 +11,6 @@ import (
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 )
 
-// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the tower needs.
-func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
-	for _, f := range files {
-		path := f.GetPortablePath()
-		if path.Dir() == file_model.UsersRootPath || path.IsDir() && path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
-			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
-		}
-	}
-
-	return nil
-}
-
 // GetFileOwner retrieves the user who owns the specified file.
 func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_model.User, error) {
 	username, err := file_model.GetFileOwnerName(ctx, file)
@@ -56,4 +44,16 @@ func MakeUniqueChildName(parent file_system.Filepath, childName string, childIsD
 	}
 
 	return childPath, nil
+}
+
+// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the tower needs.
+func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
+	for _, f := range files {
+		path := f.GetPortablePath()
+		if path.Dir() == file_model.UsersRootPath || path.IsDir() && path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
+			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
+		}
+	}
+
+	return nil
 }

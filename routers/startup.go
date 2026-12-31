@@ -48,114 +48,6 @@ type StartupOpts struct {
 	Listener net.Listener
 }
 
-func startupRecover() {
-	if r := recover(); r != nil {
-		err := wlerrors.Errorf("%v", r)
-
-		wlog.GlobalLogger().Fatal().Stack().Err(err).Msgf("Startup panicked")
-	}
-}
-
-// startServices initializes all application services and configures the HTTP router.
-func startServices(appCtx context_service.AppContext, cnf config.Provider) (context_service.AppContext, *router.Router, error) {
-	defer startupRecover()
-
-	r := router.NewRouter()
-
-	// Ensure database exists and connect to it
-	mongo, err := db.ConnectToMongo(appCtx, cnf.MongoDBUri, cnf.MongoDBName)
-	if err != nil {
-		return appCtx, nil, wlerrors.Errorf("Failed to connect to MongoDB: %w", err)
-	}
-
-	appCtx.DB = mongo
-
-	// Initialize file service
-	fileService, err := file_service.NewFileService(appCtx)
-	if err != nil {
-		return appCtx, nil, wlerrors.Errorf("Failed to initialize file service: %w", err)
-	}
-
-	appCtx.FileService = fileService
-
-	// Initialize client notification service (websocket events, etc)
-	clientService := notify.NewClientManager(appCtx)
-	appCtx.ClientService = clientService
-
-	// Initialize task service
-	taskService := task.NewWorkerPool(cnf.WorkerCount)
-	jobs.RegisterJobs(taskService)
-	taskService.Run(appCtx)
-	appCtx.TaskService = taskService
-
-	var local tower_model.Instance
-
-	if local, err = loadLocalTower(appCtx); err != nil {
-		return appCtx, nil, wlerrors.Errorf("Failed to load initial state: %w", err)
-	}
-
-	if local.TowerID == "" {
-		return appCtx, nil, wlerrors.Errorf("Local tower ID is empty after load")
-	}
-
-	appCtx = appCtx.WithTowerID(local.TowerID)
-
-	// Run setup functions for various services
-	err = startup.RunStartups(appCtx, cnf)
-	if err != nil {
-		return appCtx, nil, err
-	}
-
-	go websocket.ConnectToCores(appCtx)
-
-	// Install middlewares
-	r.Use(
-		context_service.AppContexter(appCtx),
-		router.LoggerMiddlewares(),
-		router.CORSMiddleware,
-	)
-
-	// Install routes
-	r.Mount("/api/v1/", router.Recoverer, v1.Routes(cnf))
-
-	r.Use(router.Recoverer)
-	r.Mount("/docs", v1.Docs())
-	r.Mount("/", web.UIRoutes(web.NewMemFs(appCtx, cnf)))
-
-	return appCtx, r, nil
-}
-
-// loadLocalTower retrieves or initializes the local tower instance and ensures proper server state.
-func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance, err error) {
-	local, err = tower_model.GetLocal(ctx)
-	if err != nil {
-		ctx.Log().Info().Msgf("No local tower found, performing first-time setup")
-
-		local, err = tower_model.CreateLocal(ctx)
-		if err != nil {
-			return local, wlerrors.Wrap(err, "Failed to create local instance")
-		}
-	} else {
-		ctx.Log().Info().Msgf("Existing local tower found with id [%s] and role [%s]", local.TowerID, local.Role)
-	}
-
-	if local.Role != tower_model.RoleUninitialized {
-		_, err := user_model.GetServerOwner(ctx)
-		if err != nil && !db.IsNotFound(err) {
-			return local, err
-		} else if err != nil {
-			ctx.Log().Warn().Err(err).Msgf("No server owner found, reverting to server init state")
-
-			err = tower_model.ResetLocal(ctx)
-			if err != nil {
-				return local, wlerrors.Wrap(err, "Failed to reset local instance")
-			}
-		}
-	}
-
-	return local, nil
-}
-
 // CaptureInterrupt sets up signal handling for graceful shutdown of the application.
 func CaptureInterrupt() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -263,4 +155,112 @@ func Start(opts StartupOpts) error {
 	appCtx.WG.Wait()
 
 	return nil
+}
+
+func startupRecover() {
+	if r := recover(); r != nil {
+		err := wlerrors.Errorf("%v", r)
+
+		wlog.GlobalLogger().Fatal().Stack().Err(err).Msgf("Startup panicked")
+	}
+}
+
+// startServices initializes all application services and configures the HTTP router.
+func startServices(appCtx context_service.AppContext, cnf config.Provider) (context_service.AppContext, *router.Router, error) {
+	defer startupRecover()
+
+	r := router.NewRouter()
+
+	// Ensure database exists and connect to it
+	mongo, err := db.ConnectToMongo(appCtx, cnf.MongoDBUri, cnf.MongoDBName)
+	if err != nil {
+		return appCtx, nil, wlerrors.Errorf("Failed to connect to MongoDB: %w", err)
+	}
+
+	appCtx.DB = mongo
+
+	// Initialize file service
+	fileService, err := file_service.NewFileService(appCtx)
+	if err != nil {
+		return appCtx, nil, wlerrors.Errorf("Failed to initialize file service: %w", err)
+	}
+
+	appCtx.FileService = fileService
+
+	// Initialize client notification service (websocket events, etc)
+	clientService := notify.NewClientManager(appCtx)
+	appCtx.ClientService = clientService
+
+	// Initialize task service
+	taskService := task.NewWorkerPool(cnf.WorkerCount)
+	jobs.RegisterJobs(taskService)
+	taskService.Run(appCtx)
+	appCtx.TaskService = taskService
+
+	var local tower_model.Instance
+
+	if local, err = loadLocalTower(appCtx); err != nil {
+		return appCtx, nil, wlerrors.Errorf("Failed to load initial state: %w", err)
+	}
+
+	if local.TowerID == "" {
+		return appCtx, nil, wlerrors.Errorf("Local tower ID is empty after load")
+	}
+
+	appCtx = appCtx.WithTowerID(local.TowerID)
+
+	// Run setup functions for various services
+	err = startup.RunStartups(appCtx, cnf)
+	if err != nil {
+		return appCtx, nil, err
+	}
+
+	go websocket.ConnectToCores(appCtx)
+
+	// Install middlewares
+	r.Use(
+		context_service.AppContexter(appCtx),
+		router.LoggerMiddlewares(),
+		router.CORSMiddleware,
+	)
+
+	// Install routes
+	r.Mount("/api/v1/", router.Recoverer, v1.Routes(cnf))
+
+	r.Use(router.Recoverer)
+	r.Mount("/docs", v1.Docs())
+	r.Mount("/", web.UIRoutes(web.NewMemFs(appCtx, cnf)))
+
+	return appCtx, r, nil
+}
+
+// loadLocalTower retrieves or initializes the local tower instance and ensures proper server state.
+func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance, err error) {
+	local, err = tower_model.GetLocal(ctx)
+	if err != nil {
+		ctx.Log().Info().Msgf("No local tower found, performing first-time setup")
+
+		local, err = tower_model.CreateLocal(ctx)
+		if err != nil {
+			return local, wlerrors.Wrap(err, "Failed to create local instance")
+		}
+	} else {
+		ctx.Log().Info().Msgf("Existing local tower found with id [%s] and role [%s]", local.TowerID, local.Role)
+	}
+
+	if local.Role != tower_model.RoleUninitialized {
+		_, err := user_model.GetServerOwner(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return local, err
+		} else if err != nil {
+			ctx.Log().Warn().Err(err).Msgf("No server owner found, reverting to server init state")
+
+			err = tower_model.ResetLocal(ctx)
+			if err != nil {
+				return local, wlerrors.Wrap(err, "Failed to reset local instance")
+			}
+		}
+	}
+
+	return local, nil
 }
