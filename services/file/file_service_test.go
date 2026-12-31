@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -1708,6 +1709,77 @@ func TestLinkContent(t *testing.T) {
 		_, err = fs.LinkContent(ctx, userHome, tt.name, tt.contentID)
 		assert.ErrorIs(t, err, tt.want, tt.name)
 	}
+}
+
+func TestWriteContent(t *testing.T) {
+	ctx, _ := newIntegrationTestContext(t)
+	appCtx, ok := ctxservice.FromContext(ctx)
+	require.True(t, ok)
+
+	fs := appCtx.GetFileService()
+
+	folder, err := fs.GetFileByFilepath(ctx, file_model.RestoreDirPath)
+	require.NoError(t, err)
+
+	contentHash := sha256.New()
+	_, _ = io.WriteString(contentHash, "first half, second half")
+	contentID := file_model.HashToContentID(contentHash)
+
+	errInterrupted := wlerrors.New("interrupted")
+	errs := make([]error, 5)
+
+	// These downloads run at the same time. The first one ends early, the second one has other content.
+	var started, done sync.WaitGroup
+
+	started.Add(len(errs))
+
+	for i := range errs {
+		done.Go(func() {
+			_, errs[i] = fs.WriteContent(ctx, folder, contentID, contentID, func(dest io.Writer) error {
+				_, err := io.WriteString(dest, "first half, ")
+				assert.NoError(t, err)
+
+				started.Done()
+				started.Wait()
+
+				switch i {
+				case 0:
+					return errInterrupted
+				case 1:
+					return nil
+				}
+
+				_, err = io.WriteString(dest, "second half")
+
+				return err
+			})
+		})
+	}
+
+	done.Wait()
+
+	require.ErrorIs(t, errs[0], errInterrupted)
+	require.ErrorIs(t, errs[1], file_model.ErrFileNotFound)
+
+	written := 0
+
+	for _, err := range errs[2:] {
+		if err == nil {
+			written++
+		} else {
+			require.ErrorIs(t, err, file_model.ErrFileAlreadyExists)
+		}
+	}
+
+	assert.Equal(t, 1, written)
+
+	entries, err := os.ReadDir(folder.GetPortablePath().ToAbsolute())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	content, err := os.ReadFile(folder.GetPortablePath().Child(contentID, false).ToAbsolute())
+	require.NoError(t, err)
+	assert.Equal(t, "first half, second half", string(content))
 }
 
 func newTestContext() context.Context {

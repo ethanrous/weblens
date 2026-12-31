@@ -33,6 +33,5 @@ The backup tower sends its copy of a lost core to a blank tower, which becomes t
 - Everything before it can be repeated, and each request with the documents starts from the beginning. The route lets in one request after the other (`ThrottleBacklog`).
 - A restart without users makes the tower blank again. With users it keeps the role and the code. So `WriteRestoreDBContent` deletes the users last and inserts them first.
 - The remotes come before the files, because the history leaves out the files of other cores by their IDs.
-- `SaveContent` writes a content under a temporary name and only renames it if it has the wanted content ID. So the name of a content is always right, also after a crash, and several backups can run at the same time.
 - What the backup tower sends is not trusted. It can only name the collections of a backup, a content is stored under its real ID, and a path or an ID that leads out of a folder has no absolute path (`modules/wlfs`), so its file is missing after the restore.
 - The copies that the core had of other towers are lost, so `ReplaceRemotes` removes their backup positions.

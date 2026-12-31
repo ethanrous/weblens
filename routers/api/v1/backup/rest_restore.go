@@ -167,12 +167,21 @@ func GetRestoreContents(ctx ctxservice.RequestContext) {
 //	@Failure		500
 //	@Router			/tower/restore/content/{contentID} [put]
 func SaveRestoreContent(ctx ctxservice.RequestContext) {
-	err := tower_service.SaveContent(ctx.AppContext, "", ctx.Path("contentID"), func(dest io.Writer) error {
+	root, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	contentID := ctx.Path("contentID")
+
+	_, err = ctx.FileService.WriteContent(ctx, root, contentID, contentID, func(dest io.Writer) error {
 		_, err := io.Copy(dest, ctx.Req.Body)
 
 		return err
 	})
-	if err != nil {
+	if wlerrors.Ignore(err, file_model.ErrFileAlreadyExists) != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return

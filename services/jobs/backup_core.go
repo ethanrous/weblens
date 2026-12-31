@@ -185,7 +185,9 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 	}
 	isMissing := func(c history_model.Content) bool { return getSize(c) < c.Size }
 
-	err = copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core}, wlslices.Filter(contents, isMissing))
+	err = copyContents(ctx, tsk, wlslices.Filter(contents, isMissing), func(c history_model.Content) task.Metadata {
+		return job.BackupCoreFileMeta{Core: core, Content: c}
+	})
 	if err != nil {
 		return err
 	}
@@ -212,7 +214,7 @@ func totalSize(contents []history_model.Content) int64 {
 }
 
 // copyContents runs one copy task for each content and waits for all of them. One that fails does not stop the others.
-func copyContents(ctx context_service.AppContext, tsk *task.Task, meta job.BackupCoreFileMeta, contents []history_model.Content) error {
+func copyContents(ctx context_service.AppContext, tsk *task.Task, contents []history_model.Content, newMeta func(c history_model.Content) task.Metadata) error {
 	pool, err := ctx.TaskService.NewTaskPool(tsk)
 	if err != nil {
 		return err
@@ -220,8 +222,10 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, meta job.Backu
 
 	tsk.SetResult(task.Result{"totalBytesToCopy": totalSize(contents), "totalBytesCopied": int64(0)})
 
-	for _, meta.Content = range contents {
-		_, err = ctx.DispatchJob(job.CopyFileFromCoreTask, meta, pool)
+	for _, content := range contents {
+		meta := newMeta(content)
+
+		_, err = ctx.DispatchJob(meta.JobName(), meta, pool)
 		if err != nil {
 			return err
 		}
@@ -236,4 +240,14 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, meta job.Backu
 	}
 
 	return nil
+}
+
+// addCopiedBytes adds the size of a content to the progress of the task that copyContents runs in.
+func addCopiedBytes(tsk *task.Task, size int64) {
+	tsk.GetTaskPool().CreatedInTask().AtomicSetResult(func(result task.Result) task.Result {
+		copied, _ := result["totalBytesCopied"].(int64)
+		result["totalBytesCopied"] = copied + size
+
+		return result
+	})
 }

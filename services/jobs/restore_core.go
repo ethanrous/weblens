@@ -18,7 +18,9 @@ func RestoreCore(tsk *task.Task) {
 
 	withEvents(tsk, meta.Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
 		missing, err := tower_service.SendBackup(ctx, core, meta.Target, func(contents []history_model.Content) error {
-			return copyContents(ctx, tsk, job.BackupCoreFileMeta{Core: core, RestoreTo: meta.Target}, contents)
+			return copyContents(ctx, tsk, contents, func(c history_model.Content) task.Metadata {
+				return job.RestoreCoreFileMeta{Core: core, Target: meta.Target, Content: c}
+			})
 		})
 		if err != nil {
 			return err

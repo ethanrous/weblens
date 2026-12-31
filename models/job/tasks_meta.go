@@ -324,9 +324,6 @@ func (m LoadFilesystemMeta) Verify() error {
 type BackupCoreFileMeta struct {
 	Core    tower.Instance
 	Content history.Content
-
-	// RestoreTo gets the content from the backup of the core, if it has an address
-	RestoreTo tower.Instance
 }
 
 // MetaString returns a JSON string representation of the backup core file metadata.
@@ -335,7 +332,6 @@ func (m BackupCoreFileMeta) MetaString() string {
 		"JobName":   CopyFileFromCoreTask,
 		"coreID":    m.Core.TowerID,
 		"contentID": m.Content.ID,
-		"restoreTo": m.RestoreTo.Address,
 	}
 
 	bs, err := json.Marshal(data)
@@ -367,6 +363,60 @@ func (m BackupCoreFileMeta) Verify() error {
 
 	if m.Content.ID == "" {
 		return wlerrors.New("no content id in backup core metadata")
+	}
+
+	return nil
+}
+
+// RestoreCoreFileMeta holds metadata for restore core file copying tasks.
+type RestoreCoreFileMeta struct {
+	Core    tower.Instance
+	Target  tower.Instance
+	Content history.Content
+}
+
+// MetaString returns a JSON string representation of the restore core file metadata.
+func (m RestoreCoreFileMeta) MetaString() string {
+	data := map[string]any{
+		"JobName":   CopyFileToTowerTask,
+		"coreID":    m.Core.TowerID,
+		"address":   m.Target.Address,
+		"contentID": m.Content.ID,
+	}
+
+	bs, err := json.Marshal(data)
+	if err != nil {
+		err = wlerrors.WithStack(err)
+		log.Error().Stack().Err(err).Msg("could not marshal restore core file metadata")
+
+		return ""
+	}
+
+	return string(bs)
+}
+
+// FormatToResult converts the restore core file metadata to a task result.
+func (m RestoreCoreFileMeta) FormatToResult() task.Result {
+	return task.Result{}
+}
+
+// JobName returns the job name for restore core file copying tasks.
+func (m RestoreCoreFileMeta) JobName() string {
+	return CopyFileToTowerTask
+}
+
+// Verify checks that the restore core file metadata contains all required fields.
+func (m RestoreCoreFileMeta) Verify() error {
+	if m.Core.TowerID == "" {
+		return wlerrors.New("no core id in restore core file metadata")
+	}
+
+	if m.Target.Address == "" {
+		return wlerrors.New("no address in restore core file metadata")
+	}
+
+	if m.Content.ID == "" {
+		return wlerrors.New("no content id in restore core file metadata")
 	}
 
 	return nil

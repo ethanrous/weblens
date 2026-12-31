@@ -2,6 +2,7 @@ package file
 
 import (
 	"context"
+	"io"
 
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/wlfs"
@@ -23,6 +24,9 @@ type Service interface {
 
 	// LinkContent creates a new file with a content that the tower already has
 	LinkContent(ctx context.Context, parent *WeblensFileImpl, filename, contentID string) (*WeblensFileImpl, error)
+
+	// WriteContent creates a new file with the content that write sends
+	WriteContent(ctx context.Context, parent *WeblensFileImpl, filename, contentID string, write func(dest io.Writer) error) (*WeblensFileImpl, error)
 
 	// CreateFolder creates a new folder
 	CreateFolder(ctx context.Context, parent *WeblensFileImpl, folderName string) (*WeblensFileImpl, error)

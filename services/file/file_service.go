@@ -4,8 +4,10 @@ package file
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"slices"
@@ -30,6 +32,7 @@ import (
 	"github.com/ethanrous/weblens/services/journal"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
+	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
 
@@ -263,11 +266,47 @@ func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.Weble
 		source = file.GetPortablePath()
 	}
 
-	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
-		path := parent.GetPortablePath().Child(filename, false)
+	return fs.createLink(ctx, parent, source, filename, contentID)
+}
 
-		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), link(source, path)
-	})
+// WriteContent creates a new file in the specified parent directory from what write sends, if it has the given content ID. The file is there when it is complete, or not at all.
+func (fs *ServiceImpl) WriteContent(ctx context.Context, parent *file_model.WeblensFileImpl, filename, contentID string, write func(dest io.Writer) error) (*file_model.WeblensFileImpl, error) {
+	if err := cryptography.ValidateFilename(filename); err != nil {
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
+	}
+
+	partial, err := touch(parent.GetPortablePath().Child(uuid.NewString(), false), os.O_EXCL)
+	if err != nil {
+		return nil, err
+	}
+
+	defer removeSingle(partial.GetPortablePath()) //nolint:errcheck
+
+	dest, err := partial.Writer()
+	if err != nil {
+		return nil, err
+	}
+
+	defer dest.Close() //nolint:errcheck
+
+	contentHash := sha256.New()
+
+	err = write(io.MultiWriter(dest, contentHash))
+	if err == nil {
+		// Without this, a power loss can leave an empty file under the filename
+		err = dest.Sync()
+	}
+
+	if err != nil {
+		return nil, file_model.PortableError(err, partial.GetPortablePath())
+	}
+
+	receivedID := file_model.HashToContentID(contentHash)
+	if receivedID != contentID {
+		return nil, wlerrors.Statusf(http.StatusNotFound, "%w: received the content [%s] in place of [%s]", file_model.ErrFileNotFound, receivedID, contentID)
+	}
+
+	return fs.createLink(ctx, parent, partial.GetPortablePath(), filename, contentID)
 }
 
 // MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other changes to the folder.
@@ -456,11 +495,6 @@ func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensF
 	err := refuseUserDirectories(file)
 	if err != nil {
 		return err
-	}
-
-	// Only the files of users have a history, an owner and events
-	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
-		return file.GetParent().RenameChild(file, newName)
 	}
 
 	appCtx, ok := context_service.FromContext(ctx)
@@ -663,6 +697,15 @@ func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensF
 	}
 
 	return newF, nil
+}
+
+// createLink creates a file in parent as a hard link to the one at source.
+func (fs *ServiceImpl) createLink(ctx context.Context, parent *file_model.WeblensFileImpl, source file_system.Filepath, filename, contentID string) (*file_model.WeblensFileImpl, error) {
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		path := parent.GetPortablePath().Child(filename, false)
+
+		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), link(source, path)
+	})
 }
 
 // createCommon contains common logic for creating files and folders.
