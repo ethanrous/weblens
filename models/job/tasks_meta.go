@@ -234,7 +234,7 @@ func (m BackupMeta) Verify() error {
 	return nil
 }
 
-// RestoreCoreMeta holds metadata for tasks that restore a core from its backup.
+// RestoreCoreMeta holds metadata for core restoration tasks.
 type RestoreCoreMeta struct {
 	Core tower.Instance
 
@@ -242,23 +242,45 @@ type RestoreCoreMeta struct {
 	Target tower.Instance
 }
 
-// MetaString returns a string that is the same for a restore of the same core to the same tower.
+// MetaString returns a JSON string representation of the restore core metadata.
 func (m RestoreCoreMeta) MetaString() string {
-	return fmt.Sprint(RestoreCoreTask, m.Core.TowerID, m.Target.Address)
+	data := map[string]any{
+		"JobName":  RestoreCoreTask,
+		"remoteID": m.Core.TowerID,
+		"address":  m.Target.Address,
+	}
+
+	bs, err := json.Marshal(data)
+	if err != nil {
+		err = wlerrors.WithStack(err)
+		log.Error().Stack().Err(err).Msg("could not marshal restore core metadata")
+
+		return ""
+	}
+
+	return string(bs)
 }
 
-// FormatToResult converts the restore metadata to a task result.
+// FormatToResult converts the restore core metadata to a task result.
 func (m RestoreCoreMeta) FormatToResult() task.Result {
 	return task.Result{}
 }
 
-// JobName returns the job name for restore tasks.
+// JobName returns the job name for core restoration tasks.
 func (m RestoreCoreMeta) JobName() string {
 	return RestoreCoreTask
 }
 
-// Verify checks that the restore metadata contains all required fields.
+// Verify checks that the restore core metadata contains all required fields.
 func (m RestoreCoreMeta) Verify() error {
+	if m.Core.TowerID == "" {
+		return wlerrors.New("no core in restore core metadata")
+	}
+
+	if m.Target.Address == "" {
+		return wlerrors.New("no address in restore core metadata")
+	}
+
 	return nil
 }
 

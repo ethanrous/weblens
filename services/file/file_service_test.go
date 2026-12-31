@@ -1707,7 +1707,7 @@ func TestLinkContent(t *testing.T) {
 		want            error
 	}{
 		{"linked", original.GetContentID(), file_model.ErrFileAlreadyExists},
-		{"a/b", original.GetContentID(), file_model.ErrUnusableFilename},
+		{"a/b", original.GetContentID(), file_model.ErrInvalidFilename},
 		{"lost", "lost", file_model.ErrFileNotFound},
 		{"without content", "", file_model.ErrFileNotFound},
 		{"other", outside.ContentID, file_model.ErrFileNotFound},

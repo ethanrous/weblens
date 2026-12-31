@@ -26,7 +26,7 @@ func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Inst
 	// The users leave last and come first, because a restart without users makes this tower blank
 	for _, c := range slices.Backward(backupCollections) {
 		if c.name != tower_model.TowerCollectionKey {
-			err = backup_model.Clear(ctx, c.name)
+			err = backup_model.DeleteAll(ctx, c.name)
 			if err != nil {
 				return nil, err
 			}
@@ -100,7 +100,7 @@ func LinkRestoredFiles(ctx context_service.AppContext) (missing []string, err er
 
 	for _, file := range files {
 		err = linkRestoredFile(ctx, file)
-		if wlerrors.Ignore(err, file_model.ErrFileNotFound, file_model.ErrUnusableFilename, file_model.ErrDirectoryRequired) != nil {
+		if wlerrors.Ignore(err, file_model.ErrFileNotFound, file_model.ErrInvalidFilename, file_model.ErrDirectoryRequired) != nil {
 			return nil, err
 		} else if err != nil {
 			ctx.Log().Warn().Err(err).Msgf("Cannot restore [%s]", file.GetDestinationPath())

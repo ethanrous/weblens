@@ -62,12 +62,14 @@ func (wf Filepath) ToAbsolute() string {
 	}
 
 	absPrefix, err := getAbsolutePrefix(wf.RootAlias)
-	if err == nil && !filepath.IsLocal("./"+wf.RelPath) {
-		err = ErrInvalidPortablePath
+	if err != nil {
+		log.Error().Err(err).Msgf("Failed to get absolute prefix for alias: %s", wf.RootAlias)
+
+		return ""
 	}
 
-	if err != nil {
-		log.Error().Err(err).Msgf("Failed to get the absolute path of [%s]", wf)
+	if !filepath.IsLocal("./" + wf.RelPath) {
+		log.Error().Err(ErrInvalidPortablePath).Msgf("Path leads out of its root: %s", wf)
 
 		return ""
 	}

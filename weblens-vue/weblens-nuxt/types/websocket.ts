@@ -36,6 +36,7 @@ export enum WsEvent {
     RestoreCompleteEvent = 'restoreComplete',
     RestoreFailedEvent = 'restoreFailed',
     RestoreProgressEvent = 'restoreProgress',
+    RestoreStartedEvent = 'restoreStarted',
     ScanDirectoryProgressEvent = 'scanDirectoryProgress',
     ServerGoingDownEvent = 'goingDown',
     ShareUpdatedEvent = 'shareUpdated',

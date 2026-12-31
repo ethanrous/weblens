@@ -25,7 +25,7 @@ Setup and reset of a tower, and requests between towers. A tower is a Weblens se
 
 ## Restore
 
-The backup tower sends its copy of a lost core to a blank tower, which becomes the core. Then it adds the core again and starts a backup. `restore.go` and `services/jobs/backup_core.go` run on the backup tower, `receive_restore.go` and the handlers in `routers/api/v1/backup/rest_restore.go` on the new one.
+The backup tower sends its copy of a lost core to a blank tower, which becomes the core. Then it adds the core again and starts a backup. `restore.go` and `services/jobs/restore_core.go` run on the backup tower, `receive_restore.go` and the handlers in `routers/api/v1/backup/rest_restore.go` on the new one.
 
 - The role `restore` means that the tower waits for data. Nobody has a login on it, it connects to no core, and it loads neither the files nor the users.
 - The contents come first, into the restore tree. All documents come in one request after that, straight into the collections of the tower. Then `LinkRestoredFiles` creates the files with the file service, as links to the contents. The history already has them, so the journal service gives each file its old ID and writes no entry.

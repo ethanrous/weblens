@@ -80,7 +80,7 @@ func SaveContent(ctx context_service.AppContext, coreID, contentID string, write
 	}
 
 	if err == nil {
-		err = folder.RenameChild(file, contentID)
+		err = ctx.FileService.RenameFile(ctx, file, contentID)
 	}
 
 	if err != nil {

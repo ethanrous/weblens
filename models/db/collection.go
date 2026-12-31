@@ -156,6 +156,8 @@ func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []
 
 // BulkWrite makes several writes in one request and invalidates the cache.
 func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mongo.WriteModel, opts ...*options.BulkWriteOptions) (*mongo.BulkWriteResult, error) {
+	wlog.FromContext(c.ctx).Trace().Msgf("Bulk write on collection [%s] with %d writes", c.collection.Name(), len(writes))
+
 	defer c.clearCache()
 
 	return c.collection.BulkWrite(c.ctx, writes, opts...)

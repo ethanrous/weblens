@@ -83,8 +83,8 @@ func saveLocal[T any](ctx context.Context, collection string, documents map[stri
 	return db.WrapError(err, "failed to save documents of collection [%s]", collection)
 }
 
-// Clear deletes all documents of this tower in a collection.
-func Clear(ctx context.Context, collection string) error {
+// DeleteAll deletes all documents of this tower in a collection.
+func DeleteAll(ctx context.Context, collection string) error {
 	col, err := db.GetCollection[struct{}](ctx, collection)
 	if err == nil {
 		_, err = col.DeleteMany(ctx, bson.M{})

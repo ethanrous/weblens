@@ -211,7 +211,7 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 	*file_model.WeblensFileImpl, error,
 ) {
 	if err := cryptography.ValidateFilename(filename); err != nil {
-		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
 	}
 
 	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
@@ -238,7 +238,7 @@ func (fs *ServiceImpl) CreateFile(ctx context.Context, parent *file_model.Weblen
 // CreateFolder creates a new folder in the specified parent directory.
 func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.WeblensFileImpl, folderName string) (*file_model.WeblensFileImpl, error) {
 	if err := cryptography.ValidateFilename(folderName); err != nil {
-		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+		return nil, wlerrors.Errorf("invalid folder name: %w: %w", file_model.ErrInvalidFilename, err)
 	}
 
 	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
@@ -249,7 +249,7 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 // LinkContent creates a new file in the specified parent directory, as a hard link to a content that this tower already has.
 func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.WeblensFileImpl, filename, contentID string) (*file_model.WeblensFileImpl, error) {
 	if err := cryptography.ValidateFilename(filename); err != nil {
-		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+		return nil, wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
 	}
 
 	source := file_model.RestoreDirPath.Child(contentID, false)
@@ -450,12 +450,17 @@ func (fs *ServiceImpl) DeleteZipsWithPrefix(ctx context.Context, prefix string) 
 // RenameFile changes the name of a file and updates its path in the file service.
 func (fs *ServiceImpl) RenameFile(ctx context.Context, file *file_model.WeblensFileImpl, newName string) error {
 	if err := cryptography.ValidateFilename(newName); err != nil {
-		return wlerrors.Errorf("invalid filename: %w", err)
+		return wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
 	}
 
 	err := refuseUserDirectories(file)
 	if err != nil {
 		return err
+	}
+
+	// Only the files of users have a history, an owner and events
+	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
+		return file.GetParent().RenameChild(file, newName)
 	}
 
 	appCtx, ok := context_service.FromContext(ctx)
@@ -644,7 +649,7 @@ func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensF
 	err = parent.WithLock(func() error {
 		newF, err = create()
 		if isRefused(err) {
-			err = wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)
+			err = wlerrors.Errorf("%w: %w", file_model.ErrInvalidFilename, err)
 		}
 
 		if err != nil {

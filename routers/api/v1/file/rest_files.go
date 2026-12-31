@@ -946,7 +946,7 @@ func restoreFiles(ctx context_service.RequestContext, fileIDs []string, newParen
 		}
 
 		restored, err := restoreFile(eventCtx, ctx.FileService, past, queue[i].parent, restoreTime)
-		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrUnusableFilename) {
+		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrInvalidFilename) {
 			errs = append(errs, wlerrors.Wrap(err, past.GetPortablePath().String()))
 
 			continue

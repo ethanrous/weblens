@@ -183,12 +183,12 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 
 		pathMap[filepath] = action
 	} else if doFileCreation && file_model.IsEmptyContentID(action.ContentID) && needsContentID(f) {
-		ctx.Log().Debug().Msgf("File [%s] is empty in the history, but has content now", filepath)
-
 		err := journal.RecordContent(ctx, &action, filepath)
 		if err != nil {
 			return nil, err
 		}
+
+		ctx.Log().Debug().Msgf("File [%s] found in history, but contentID is empty, generating new one: %s", filepath, action.ContentID)
 
 		pathMap[filepath] = action
 	} else {

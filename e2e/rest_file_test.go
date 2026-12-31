@@ -747,7 +747,7 @@ func TestRestoreFiles(t *testing.T) {
 
 		// There is no free name for this one
 		long := create(home, strings.Repeat("x", 255))
-		require.ErrorContains(t, restore(now(), long, home), file_model.ErrUnusableFilename.Error())
+		require.ErrorContains(t, restore(now(), long, home), file_model.ErrInvalidFilename.Error())
 	})
 
 	t.Run("folder into itself, at a time in the future", func(t *testing.T) {

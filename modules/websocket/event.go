@@ -70,6 +70,7 @@ const (
 	RestoreCompleteEvent         WsEvent = "restoreComplete"
 	RestoreFailedEvent           WsEvent = "restoreFailed"
 	RestoreProgressEvent         WsEvent = "restoreProgress"
+	RestoreStartedEvent          WsEvent = "restoreStarted"
 	ScanDirectoryProgressEvent   WsEvent = "scanDirectoryProgress"
 	ServerGoingDownEvent         WsEvent = "goingDown"
 	ShareUpdatedEvent            WsEvent = "shareUpdated"
