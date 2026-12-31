@@ -266,7 +266,11 @@ func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.Weble
 		source = file.GetPortablePath()
 	}
 
-	return fs.createLink(ctx, parent, source, filename, contentID)
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		path := parent.GetPortablePath().Child(filename, false)
+
+		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), link(source, path)
+	})
 }
 
 // WriteContent creates a new file in the specified parent directory from what write sends, if it has the given content ID. The file is there when it is complete, or not at all.
@@ -306,7 +310,15 @@ func (fs *ServiceImpl) WriteContent(ctx context.Context, parent *file_model.Webl
 		return nil, wlerrors.Statusf(http.StatusNotFound, "%w: received the content [%s] in place of [%s]", file_model.ErrFileNotFound, receivedID, contentID)
 	}
 
-	return fs.createLink(ctx, parent, partial.GetPortablePath(), filename, contentID)
+	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
+		path := parent.GetPortablePath().Child(filename, false)
+		if isTaken(path) {
+			return nil, wlerrors.Wrap(file_model.ErrFileAlreadyExists, path.String())
+		}
+
+		// A rename, because a backup can be on a disk without hard links
+		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), rename(partial.GetPortablePath(), path)
+	})
 }
 
 // MoveFiles moves one or more files to a destination folder. The lock keeps the free names it picks from other changes to the folder.
@@ -697,15 +709,6 @@ func (fs *ServiceImpl) createIn(ctx context.Context, parent *file_model.WeblensF
 	}
 
 	return newF, nil
-}
-
-// createLink creates a file in parent as a hard link to the one at source.
-func (fs *ServiceImpl) createLink(ctx context.Context, parent *file_model.WeblensFileImpl, source file_system.Filepath, filename, contentID string) (*file_model.WeblensFileImpl, error) {
-	return fs.createIn(ctx, parent, func() (*file_model.WeblensFileImpl, error) {
-		path := parent.GetPortablePath().Child(filename, false)
-
-		return file_model.NewWeblensFile(file_model.NewFileOptions{Path: path, ContentID: contentID}), link(source, path)
-	})
 }
 
 // createCommon contains common logic for creating files and folders.
