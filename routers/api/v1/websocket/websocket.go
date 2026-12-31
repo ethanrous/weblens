@@ -380,7 +380,7 @@ func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsR
 		return nil
 	}
 
-	jobs.NotifyOwner(ctx.AppContext, websocket_mod.WsResponseInfo{
+	ctx.ClientService.NotifyOwner(ctx, websocket_mod.WsResponseInfo{
 		EventTag: msg.EventTag,
 		Content: websocket_mod.WsData{
 			"backupServerID":   ctx.Remote.TowerID,
@@ -434,7 +434,7 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 			continue
 		}
 
-		err := c.Send(jobs.NewStateNotification(backupTask))
+		err := c.Send(notify.NewBackupStateNotification(backupTask, false))
 		if err != nil {
 			return err
 		}

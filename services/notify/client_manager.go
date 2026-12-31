@@ -177,6 +177,19 @@ func (cm *ClientManager) Notify(ctx context.Context, msg ...websocket_mod.WsResp
 	}
 }
 
+// NotifyOwner sends a websocket message to all web clients of the owner.
+func (cm *ClientManager) NotifyOwner(ctx context.Context, msg websocket_mod.WsResponseInfo) {
+	owner, err := user_model.GetServerOwner(ctx)
+	if err != nil {
+		wlog.FromContext(ctx).Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", msg.EventTag)
+
+		return
+	}
+
+	msg.BroadcastType, msg.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
+	cm.Notify(ctx, msg)
+}
+
 // Flush loads a no-op message into the notification channel as a sort of "tracer round", and then waits for the notification worker to process it.
 // This is useful to ensure that all pending notifications are sent before a task forces all clients to unsubscribe, etc.
 func (cm *ClientManager) Flush(ctx context.Context) {

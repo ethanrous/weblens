@@ -11,7 +11,6 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
-	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -96,39 +95,6 @@ func DoBackup(tsk *task.Task) {
 	tsk.Success()
 }
 
-// NewStateNotification creates the websocket notification about a backup or a restore that runs or failed.
-func NewStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
-	result := tsk.GetResults()
-
-	err := tsk.ReadError()
-	if err == nil {
-		return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].progress, result)
-	}
-
-	result["error"] = err.Error()
-
-	return notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].failed, result)
-}
-
-// NotifyOwner sends an event of a backup to all web clients of the owner.
-func NotifyOwner(ctx context_service.AppContext, notif websocket_mod.WsResponseInfo) {
-	owner, err := user_model.GetServerOwner(ctx)
-	if err != nil {
-		ctx.Log().Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", notif.EventTag)
-
-		return
-	}
-
-	notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
-	ctx.Notify(ctx, notif)
-}
-
-// taskEvents has the events of each task that copies the data of a core.
-var taskEvents = map[string]struct{ progress, complete, failed websocket_mod.WsEvent }{
-	job.BackupTask:      {websocket_mod.BackupProgressEvent, websocket_mod.BackupCompleteEvent, websocket_mod.BackupFailedEvent},
-	job.RestoreCoreTask: {websocket_mod.RestoreProgressEvent, websocket_mod.RestoreCompleteEvent, websocket_mod.RestoreFailedEvent},
-}
-
 // withEvents runs a part of a task that copies the data of a core, and sends its progress and its result. An error ends the task.
 func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_service.AppContext, core tower_model.Instance) error) {
 	ctx, ok := context_service.FromContext(tsk.Ctx)
@@ -154,7 +120,7 @@ func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_
 	tsk.SetErrorCleanup(
 		func(errTsk *task.Task) {
 			errCtx, _ := context_service.FromContext(errTsk.Ctx)
-			notifyBackup(errCtx, core, NewStateNotification(errTsk))
+			notifyBackup(errCtx, core, notify.NewBackupStateNotification(errTsk, false))
 		},
 	)
 
@@ -169,7 +135,7 @@ func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_
 	}
 
 	stopProgress()
-	notifyBackup(ctx, core, notify.NewTaskNotification(tsk, taskEvents[tsk.JobName()].complete, tsk.GetResults()))
+	notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, true))
 }
 
 // sendProgress sends the state of a backup at once and then every second. It sends nothing after stop returns.
@@ -179,7 +145,7 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 	sender.Go(func() {
 		for running.Err() == nil {
-			notifyBackup(ctx, core, NewStateNotification(tsk))
+			notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, false))
 
 			select {
 			case <-running.Done():
@@ -196,7 +162,7 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 // notifyBackup sends an event of a backup to the owner of this server, and to the core, which passes it on to its owner.
 func notifyBackup(ctx context_service.AppContext, core tower_model.Instance, notif websocket_mod.WsResponseInfo) {
-	NotifyOwner(ctx, notif)
+	ctx.ClientService.NotifyOwner(ctx, notif)
 
 	notif.BroadcastType, notif.SubscribeKey = websocket_mod.TowerSubscribe, core.TowerID
 	ctx.Notify(ctx, notif)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -45,6 +46,26 @@ func NewTaskExitNotification(t *task.Task) websocket_mod.WsResponseInfo {
 	_, status := t.Status()
 
 	return NewTaskNotification(t, taskExitEvents[status], t.GetResults())
+}
+
+// backupEvents has the events of each task that copies the data of a core.
+var backupEvents = map[string]struct{ progress, complete, failed websocket_mod.WsEvent }{
+	job.BackupTask:      {websocket_mod.BackupProgressEvent, websocket_mod.BackupCompleteEvent, websocket_mod.BackupFailedEvent},
+	job.RestoreCoreTask: {websocket_mod.RestoreProgressEvent, websocket_mod.RestoreCompleteEvent, websocket_mod.RestoreFailedEvent},
+}
+
+// NewBackupStateNotification creates the websocket notification about a backup or a restore that runs, failed or is complete, with its results.
+func NewBackupStateNotification(t *task.Task, isComplete bool) websocket_mod.WsResponseInfo {
+	event, result := backupEvents[t.JobName()].progress, t.GetResults()
+
+	err := t.ReadError()
+	if err != nil {
+		event, result["error"] = backupEvents[t.JobName()].failed, err.Error()
+	} else if isComplete {
+		event = backupEvents[t.JobName()].complete
+	}
+
+	return NewTaskNotification(t, event, result)
 }
 
 // NewPoolNotification creates a websocket notification for a task pool event with the given result.
