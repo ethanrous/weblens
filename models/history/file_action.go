@@ -455,6 +455,20 @@ func GetActionsByContentID(ctx context.Context, contentID string) ([]FileAction,
 	return findActions(ctx, bson.M{"contentID": contentID})
 }
 
+// HasContent reports whether a file had this content and size when an entry was saved, in the second of the given time or later.
+func HasContent(ctx context.Context, fileID, contentID string, size int64, since time.Time) (bool, error) {
+	// A move or restore does not read the content. The timestamp can be the start of an upload, the ID has the time when the entry was saved.
+	actions, err := findActions(ctx, bson.M{
+		"_id":        bson.M{"$gte": primitive.NewObjectIDFromTimestamp(since.Add(-time.Second))},
+		"actionType": bson.M{"$nin": bson.A{FileMove, FileRestore}},
+		"contentID":  contentID,
+		"fileID":     fileID,
+		"size":       size,
+	})
+
+	return len(actions) != 0, err
+}
+
 // GetActionsPage retrieves a paginated list of FileActions from the database, in the reverse order in which they were made.
 func GetActionsPage(ctx context.Context, pageSize, pageNum int) ([]FileAction, error) {
 	return findActions(ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": -1}).SetSkip(int64(pageSize*pageNum)).SetLimit(int64(pageSize)))

@@ -135,8 +135,12 @@ func TestBackupFiles(t *testing.T) {
 	// These files changed on the disk of the core, so it no longer has what is in its history
 	edited, editedPath := create("edited", "old version")
 	create("copy-of-edited", "old version")
-	require.NoError(t, os.WriteFile(editedPath, []byte("new version"), 0o600))
+
+	oldPath := file.RestoreDirPath.Child(edited.GetContentID(), false).ToAbsolute()
+
+	require.NoError(t, os.WriteFile(editedPath, []byte("a newer version"), 0o600))
 	require.NoError(t, coreFiles.DeleteFiles(coreSetup.ctx, edited))
+	require.NoError(t, os.WriteFile(oldPath, []byte("other content"), 0o600))
 
 	_, lostCopyPath := create("lost-copy", "third content")
 	create("third", "third content")
@@ -171,7 +175,7 @@ func TestBackupFiles(t *testing.T) {
 		return coreErr == nil && remotesErr == nil && core.LastBackup >= started && remotes[0].LastBackup >= started
 	}, 5*time.Second, 10*time.Millisecond)
 
-	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "third content", "fourth content")
+	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content", "old version", "a newer version", "third content", "fourth content")
 
 	requireSameDocuments[history.FileAction](t, coreSetup, backupSetup, history.FileHistoryCollectionKey)
 

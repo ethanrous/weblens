@@ -185,7 +185,7 @@ func (fs *ServiceImpl) GetFileByContentID(ctx context.Context, contentID string)
 			return isTaken(path)
 		}
 
-		actualID, hashErr := file_model.GenerateContentID(ctx, file_model.NewWeblensFile(file_model.NewFileOptions{Path: path}))
+		actualID, hashErr := hashContent(ctx, path)
 		err = cmp.Or(err, hashErr)
 
 		return actualID == contentID
@@ -351,13 +351,12 @@ func (fs *ServiceImpl) MoveFiles(ctx context.Context, files []*file_model.Weblen
 
 // DeleteFiles removes files being pointed to from the tree and moves them to the restore tree.
 func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.WeblensFileImpl) error {
+	// A client that stops waiting does not cancel the delete
+	ctx = context.WithoutCancel(ctx)
+
 	err := refuseUserDirectories(files...)
 	if err != nil {
 		return err
-	}
-
-	if len(files) == 0 {
-		return nil
 	}
 
 	// Only the files of users have a history, an owner and events. With one of them, all files take the way that keeps the content.
@@ -366,7 +365,7 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	}
 	if !slices.ContainsFunc(files, isUserFile) {
 		for _, file := range files {
-			err = errors.Join(err, fs.discardFile(ctx, file))
+			err = errors.Join(err, fs.discardFile(ctx, file, nil))
 		}
 
 		return err
@@ -380,10 +379,14 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	// Only files in memory are journaled and linked to the restore tree
 	loadCtx := appCtx.WithValue(doFileCreationContextKey{}, true)
 
+	paths := set.New(wlslices.Map(files, (*file_model.WeblensFileImpl).GetPortablePath)...)
+	kept := keptFiles{}
+
+	// This can read large files, which can take longer than a transaction may
 	for _, file := range files {
 		err = file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
 			if !f.IsDir() {
-				return nil
+				return kept.add(ctx, f)
 			}
 
 			return f.WithLock(func() error { return addMissingChildren(loadCtx, f) })
@@ -391,6 +394,18 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 		if err != nil {
 			return err
 		}
+	}
+
+	// Another request can have moved or deleted a file in the meantime
+	isInPlace := func(file *file_model.WeblensFileImpl) bool {
+		_, ok := fs.getFileInternal(file.ID())
+
+		return ok && paths.Has(file.GetPortablePath())
+	}
+
+	files = wlslices.Filter(files, isInPlace)
+	if len(files) == 0 {
+		return nil
 	}
 
 	var notifs [][]websocket_mod.WsResponseInfo
@@ -407,7 +422,14 @@ func (fs *ServiceImpl) DeleteFiles(ctx context.Context, files ...*file_model.Web
 	var errs []error
 
 	for i, file := range files {
-		err = fs.discardFile(ctx, file)
+		err = file.GetParent().WithLock(func() error {
+			// After a faster delete, a new file can be at the path
+			if !isInPlace(file) {
+				return nil
+			}
+
+			return fs.discardFile(ctx, file, kept)
+		})
 		if err != nil {
 			errs = append(errs, err)
 
@@ -895,13 +917,6 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 					actions = append(actions, history.NewDeleteAction(ctx, f))
 				}
 
-				if !skipJournal && !f.IsDir() && f.Size() != 0 {
-					err = linkToRestore(ctx, f)
-					if err != nil {
-						return err
-					}
-				}
-
 				fInfo, err := reshape.WeblensFileToFileInfo(ctx, f)
 				if err != nil {
 					return err
@@ -920,8 +935,8 @@ func deleteFilesWithTransaction(ctx context.Context, files []*file_model.Weblens
 	return notifs, history.SaveActions(ctx, actions)
 }
 
-// discardFile removes a file and its descendants from disk and from the tree. What is on disk but not in the tree moves to the restore tree.
-func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
+// discardFile removes a file and its descendants from disk and from the tree. What is on disk but not kept moves to the restore tree.
+func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.WeblensFileImpl, kept keptFiles) error {
 	files := []*file_model.WeblensFileImpl{}
 
 	err := file.RecursiveMap(func(f *file_model.WeblensFileImpl) error {
@@ -933,8 +948,12 @@ func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.Weblens
 		return err
 	}
 
-	// Children come after their parent, so a folder is empty by its turn, unless it holds entries that are not in the tree.
+	// Children come after their parent, so a folder is empty by its turn, unless it holds something that is not kept.
 	for _, f := range slices.Backward(files) {
+		if kept != nil && !f.IsDir() && !kept.has(f) {
+			continue
+		}
+
 		err = removeSingle(f.GetPortablePath())
 		if err != nil {
 			return err
@@ -942,8 +961,8 @@ func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.Weblens
 	}
 
 	path := file.GetPortablePath()
-	if exists(path) {
-		keptPath, err := MakeUniqueChildName(file_model.RestoreDirPath, file.ID(), true)
+	if isTaken(path) {
+		keptPath, err := MakeUniqueChildName(file_model.RestoreDirPath, file.ID(), file.IsDir())
 		if err != nil {
 			return err
 		}
@@ -953,7 +972,7 @@ func (fs *ServiceImpl) discardFile(ctx context.Context, file *file_model.Weblens
 			return err
 		}
 
-		wlog.FromContext(ctx).Warn().Msgf("Deleted folder [%s] has files that are not in the file tree, keeping them in [%s]", path, keptPath)
+		wlog.FromContext(ctx).Warn().Msgf("Deleted [%s] has content that is not kept under its ID, keeping it in [%s]", path, keptPath)
 	}
 
 	return fs.forget(ctx, file)

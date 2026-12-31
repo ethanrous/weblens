@@ -10,6 +10,7 @@ The file history: one `FileAction` for each change of a file. `services/journal`
 - Actions of one event have the same timestamp, and their IDs have the order in which they were made. Sort with `newestFirst`, and pass the actions to `SaveActions` in order.
 - `GetActionsPage` sorts by the ID instead, which has an index. Do not add one for the timestamp: MongoDB then uses it for the history of a folder too, and reads the whole history.
 - A move, rename or delete of a folder records one action for each loaded file and folder in it.
+- The delete action has the content that the file had last. The older actions can have the content from before a change on the disk.
 - The newest action on a path decides if a file is there. A move leaves its origin path, and `IsCreateIsh` is also true for a move.
 - Only moves have an origin and a destination path. Read paths with `GetOriginPath` and `GetDestinationPath`, they fall back to `Filepath`.
 - `IncludeChildren` and a `Depth` of 1 mean direct children, not the whole tree below a folder.
