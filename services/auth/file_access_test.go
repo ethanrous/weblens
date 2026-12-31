@@ -2,11 +2,11 @@ package auth_test
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -77,7 +77,11 @@ func (s *stubFileService) DeleteFiles(_ context.Context, _ ...*file_model.Weblen
 	panic("not implemented")
 }
 
-func (s *stubFileService) RestoreFiles(_ context.Context, _ []string, _ *file_model.WeblensFileImpl, _ time.Time) error {
+func (s *stubFileService) LinkContent(_ context.Context, _ *file_model.WeblensFileImpl, _, _ string) (*file_model.WeblensFileImpl, error) {
+	panic("not implemented")
+}
+
+func (s *stubFileService) WriteContent(_ context.Context, _ *file_model.WeblensFileImpl, _, _ string, _ func(io.Writer) error) (*file_model.WeblensFileImpl, error) {
 	panic("not implemented")
 }
 
@@ -111,43 +115,6 @@ func (s *stubFileService) DeleteZips(_ context.Context) error {
 
 func (s *stubFileService) DeleteZipsWithPrefix(_ context.Context, _ string) error {
 	panic("not implemented")
-}
-
-// newTestFile creates a test file owned by the given username (via path convention).
-func newTestFile(owner, name string) *file_model.WeblensFileImpl {
-	fp := file_system.BuildFilePath(file_model.UsersTreeKey, owner+"/"+name)
-
-	return file_model.NewWeblensFile(file_model.NewFileOptions{
-		Path:       fp,
-		MemOnly:    true,
-		GenerateID: true,
-	})
-}
-
-// newTestRequestCtx creates a RequestContext backed by a stub file service and a recording response writer.
-func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.WeblensFileImpl, w http.ResponseWriter) ctxservice.RequestContext {
-	svc := &stubFileService{files: files}
-
-	logger := wlog.NewZeroLogger()
-	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
-
-	appCtx := ctxservice.AppContext{
-		BasicContext: basicCtx,
-		FileService:  svc,
-		Cache:        make(map[string]*sturdyc.Client[any]),
-		WG:           &sync.WaitGroup{},
-	}
-
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-
-	return ctxservice.RequestContext{
-		AppContext: appCtx,
-		ReqCtx:     req.Context(),
-		Req:        req,
-		W:          w,
-		Requester:  requester,
-		IsLoggedIn: requester != nil,
-	}
 }
 
 func TestCanUserAccessFileByID_HappyPath(t *testing.T) {
@@ -288,4 +255,41 @@ func TestRequireAnyFileAccess_HardErrorBreaksLoop(t *testing.T) {
 
 	status, _ := wlerrors.AsStatus(err, 0)
 	assert.Equal(t, http.StatusNotFound, status, "hard 404 error should surface immediately, not fall through")
+}
+
+// newTestFile creates a test file owned by the given username (via path convention).
+func newTestFile(owner, name string) *file_model.WeblensFileImpl {
+	fp := file_system.BuildFilePath(file_model.UsersTreeKey, owner+"/"+name)
+
+	return file_model.NewWeblensFile(file_model.NewFileOptions{
+		Path:       fp,
+		MemOnly:    true,
+		GenerateID: true,
+	})
+}
+
+// newTestRequestCtx creates a RequestContext backed by a stub file service and a recording response writer.
+func newTestRequestCtx(requester *user_model.User, files map[string]*file_model.WeblensFileImpl, w http.ResponseWriter) ctxservice.RequestContext {
+	svc := &stubFileService{files: files}
+
+	logger := wlog.NewZeroLogger()
+	basicCtx := ctxservice.NewBasicContext(context.Background(), logger)
+
+	appCtx := ctxservice.AppContext{
+		BasicContext: basicCtx,
+		FileService:  svc,
+		Cache:        make(map[string]*sturdyc.Client[any]),
+		WG:           &sync.WaitGroup{},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	return ctxservice.RequestContext{
+		AppContext: appCtx,
+		ReqCtx:     req.Context(),
+		Req:        req,
+		W:          w,
+		Requester:  requester,
+		IsLoggedIn: requester != nil,
+	}
 }

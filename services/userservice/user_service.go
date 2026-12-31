@@ -28,7 +28,7 @@ func loadUserService(ctx context.Context, _ config.Provider) error {
 		return err
 	}
 
-	if local.Role == tower_model.RoleUninitialized {
+	if local.Role != tower_model.RoleCore {
 		appCtx.Log().Debug().Msg("The server is not set up, skipping user service load")
 
 		return nil

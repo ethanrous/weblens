@@ -182,7 +182,7 @@ func TestTower_Updates(t *testing.T) {
 		require.NoError(t, err)
 
 		second := first
-		// An older version saved this role for a backup server
+		// An older version saved this role for a backup tower
 		first.Name, first.Role = testTowerName, tower.RoleBackup
 		second.Name, second.Role = testTowerName, tower.RoleCore
 

@@ -163,10 +163,10 @@ type RestoreFilesParams struct {
 	Timestamp   int64    `json:"timestamp" format:"int64"`
 } //	@name	RestoreFilesBody
 
-// RestoreCoreParams represents parameters for restoring core server configuration.
+// RestoreCoreParams represents parameters for restoring a core to a new tower, which shows the code.
 type RestoreCoreParams struct {
-	HostURL  string `json:"restoreUrl"`
-	ServerID string `json:"restoreID"`
+	Address string `json:"address" validate:"required"`
+	Code    string `json:"code" validate:"required"`
 } //	@name	RestoreCoreParams
 
 // APIKeyParams represents parameters for creating an API key.

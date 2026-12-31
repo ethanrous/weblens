@@ -11,7 +11,6 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
-	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
@@ -19,7 +18,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
@@ -27,7 +25,7 @@ import (
 func init() {
 	startup.RegisterHook(func(ctx context.Context, cp config.Provider) error {
 		local, err := tower_model.GetLocal(ctx)
-		if err != nil || !cp.DoAutomaticBackup || local.Role == tower_model.RoleUninitialized {
+		if err != nil || !cp.DoAutomaticBackup || local.Role != tower_model.RoleCore {
 			return err
 		}
 
@@ -85,8 +83,20 @@ func BackupOne(ctx context.Context, core tower_model.Instance) (*task.Task, erro
 
 // DoBackup executes the backup task for a core server, downloading all changed data and metadata.
 func DoBackup(tsk *task.Task) {
-	meta := tsk.GetMeta().(job.BackupMeta)
+	withEvents(tsk, tsk.GetMeta().(job.BackupMeta).Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
+		err := tower_service.BackUpDocuments(ctx, core)
+		if err != nil {
+			return err
+		}
 
+		return backUpFiles(ctx, tsk, core)
+	})
+
+	tsk.Success()
+}
+
+// withEvents runs a part of a task that copies the data of a core, and sends its progress and its result. An error ends the task.
+func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_service.AppContext, core tower_model.Instance) error) {
 	ctx, ok := context_service.FromContext(tsk.Ctx)
 	if !ok {
 		tsk.Fail(wlerrors.New("Failed to cast context to FilerContext"))
@@ -94,14 +104,14 @@ func DoBackup(tsk *task.Task) {
 		return
 	}
 
-	core, err := tower_model.GetRemote(ctx, meta.Core.TowerID, tower_model.RoleCore)
+	core, err := tower_model.GetRemote(ctx, core.TowerID, tower_model.RoleCore)
 	if err != nil {
 		tsk.Fail(err)
 
 		return
 	}
 
-	tsk.Log().Info().Msgf("Starting backup of [%s] with address [%s]", core.Name, core.Address)
+	tsk.Log().Info().Msgf("Starting [%s] of [%s] with address [%s]", tsk.JobName(), core.Name, core.Address)
 
 	tsk.SetResult(task.Result{
 		"coreID": core.TowerID,
@@ -110,21 +120,14 @@ func DoBackup(tsk *task.Task) {
 	tsk.SetErrorCleanup(
 		func(errTsk *task.Task) {
 			errCtx, _ := context_service.FromContext(errTsk.Ctx)
-			notifyBackup(errCtx, core, NewBackupStateNotification(errTsk))
+			notifyBackup(errCtx, core, notify.NewBackupStateNotification(errTsk, false))
 		},
 	)
 
 	stopProgress := sendProgress(ctx, tsk, core)
 	defer stopProgress()
 
-	err = tower_service.BackUpDocuments(tsk.Ctx, core)
-	if err != nil {
-		tsk.Fail(err)
-
-		return
-	}
-
-	err = backUpFiles(ctx, tsk, core)
+	err = run(ctx, core)
 	if err != nil {
 		tsk.Fail(err)
 
@@ -132,8 +135,7 @@ func DoBackup(tsk *task.Task) {
 	}
 
 	stopProgress()
-	notifyBackup(ctx, core, notify.NewTaskNotification(tsk, websocket_mod.BackupCompleteEvent, tsk.GetResults()))
-	tsk.Success()
+	notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, true))
 }
 
 // sendProgress sends the state of a backup at once and then every second. It sends nothing after stop returns.
@@ -143,7 +145,7 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 	sender.Go(func() {
 		for running.Err() == nil {
-			notifyBackup(ctx, core, NewBackupStateNotification(tsk))
+			notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, false))
 
 			select {
 			case <-running.Done():
@@ -158,38 +160,11 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 	}
 }
 
-// NewBackupStateNotification creates the websocket notification about a backup that runs or failed.
-func NewBackupStateNotification(tsk *task.Task) websocket_mod.WsResponseInfo {
-	result := tsk.GetResults()
-
-	err := tsk.ReadError()
-	if err == nil {
-		return notify.NewTaskNotification(tsk, websocket_mod.BackupProgressEvent, result)
-	}
-
-	result["error"] = err.Error()
-
-	return notify.NewTaskNotification(tsk, websocket_mod.BackupFailedEvent, result)
-}
-
 // notifyBackup sends an event of a backup to the owner of this server, and to the core, which passes it on to its owner.
 func notifyBackup(ctx context_service.AppContext, core tower_model.Instance, notif websocket_mod.WsResponseInfo) {
-	NotifyOwner(ctx, notif)
+	ctx.ClientService.NotifyOwner(ctx, notif)
 
 	notif.BroadcastType, notif.SubscribeKey = websocket_mod.TowerSubscribe, core.TowerID
-	ctx.Notify(ctx, notif)
-}
-
-// NotifyOwner sends an event of a backup to all web clients of the owner.
-func NotifyOwner(ctx context_service.AppContext, notif websocket_mod.WsResponseInfo) {
-	owner, err := user_model.GetServerOwner(ctx)
-	if err != nil {
-		ctx.Log().Error().Stack().Err(err).Msgf("Failed to send [%s] to the owner", notif.EventTag)
-
-		return
-	}
-
-	notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, owner.Username
 	ctx.Notify(ctx, notif)
 }
 
@@ -200,23 +175,19 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		return err
 	}
 
-	stored, err := file_service.GetStoredContents(core.TowerID)
-	if err != nil {
-		return err
+	getSize := func(c history_model.Content) int64 {
+		file := tower_service.GetContentFile(core.TowerID, c.ID)
+		if !file.Exists() {
+			return -1
+		}
+
+		return file.Size()
 	}
+	isMissing := func(c history_model.Content) bool { return getSize(c) < c.Size }
 
-	isMissing := func(c history_model.Content) bool {
-		size, ok := stored[c.ID]
-
-		return !ok || size < c.Size
-	}
-
-	err = copyContents(ctx, tsk, core, wlslices.Filter(contents, isMissing))
-	if err != nil {
-		return err
-	}
-
-	stored, err = file_service.GetStoredContents(core.TowerID)
+	err = copyContents(ctx, tsk, wlslices.Filter(contents, isMissing), func(c history_model.Content) task.Metadata {
+		return job.BackupCoreFileMeta{Core: core, Content: c}
+	})
 	if err != nil {
 		return err
 	}
@@ -226,10 +197,7 @@ func backUpFiles(ctx context_service.AppContext, tsk *task.Task, core tower_mode
 		tsk.Log().Warn().Msgf("The core no longer has %d contents of its file history, one of them is [%s]", len(lost), lost[0].ID)
 	}
 
-	backupSize := int64(0)
-	for _, size := range stored {
-		backupSize += size
-	}
+	backupSize := wlslices.Reduce(contents, func(c history_model.Content, sum int64) int64 { return sum + max(getSize(c), 0) }, 0)
 
 	err = tower_model.SetLastBackup(ctx, core, time.Now(), backupSize)
 	if err != nil {
@@ -246,7 +214,7 @@ func totalSize(contents []history_model.Content) int64 {
 }
 
 // copyContents runs one copy task for each content and waits for all of them. One that fails does not stop the others.
-func copyContents(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, contents []history_model.Content) error {
+func copyContents(ctx context_service.AppContext, tsk *task.Task, contents []history_model.Content, newMeta func(c history_model.Content) task.Metadata) error {
 	pool, err := ctx.TaskService.NewTaskPool(tsk)
 	if err != nil {
 		return err
@@ -255,7 +223,9 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 	tsk.SetResult(task.Result{"totalBytesToCopy": totalSize(contents), "totalBytesCopied": int64(0)})
 
 	for _, content := range contents {
-		_, err = ctx.DispatchJob(job.CopyFileFromCoreTask, job.BackupCoreFileMeta{Core: core, Content: content}, pool)
+		meta := newMeta(content)
+
+		_, err = ctx.DispatchJob(meta.JobName(), meta, pool)
 		if err != nil {
 			return err
 		}
@@ -270,4 +240,14 @@ func copyContents(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 	}
 
 	return nil
+}
+
+// addCopiedBytes adds the size of a content to the progress of the task that copyContents runs in.
+func addCopiedBytes(tsk *task.Task, size int64) {
+	tsk.GetTaskPool().CreatedInTask().AtomicSetResult(func(result task.Result) task.Result {
+		copied, _ := result["totalBytesCopied"].(int64)
+		result["totalBytesCopied"] = copied + size
+
+		return result
+	})
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	file_system "github.com/ethanrous/weblens/modules/wlfs"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/journal"
 )
 
 type doFileCreationContextKey struct{}
@@ -47,6 +48,19 @@ func LoadFilesRecursively(ctx context_service.AppContext, root *file_model.Weble
 	}
 
 	ctx.Log().Trace().Msgf("Loaded file %s [%s] in %s", root.GetPortablePath().String(), root.ID(), time.Since(start))
+
+	return nil
+}
+
+// RequireReadable returns an error if a load of dir skipped its children because it cannot be read on disk.
+func RequireReadable(dir *file_model.WeblensFileImpl) error {
+	if dir.ChildrenLoaded() {
+		return nil
+	}
+
+	if _, err := getChildFilepaths(dir.GetPortablePath()); err != nil {
+		return wlerrors.Errorf("folder [%s] cannot be read on the server", dir.Name())
+	}
 
 	return nil
 }
@@ -106,11 +120,16 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
+	err = file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))
+	if err != nil {
+		return err
+	}
+
 	fs := appCtx.FileService.(*ServiceImpl)
 
 	start := time.Now()
 
-	for _, root := range []file_system.Filepath{file_model.CacheRootPath, file_model.ThumbsDirPath, file_model.RestoreDirPath, file_model.ZipsDirPath} {
+	for _, root := range []file_system.Filepath{file_model.CacheRootPath, file_model.ThumbsDirPath, file_model.RestoreDirPath, file_model.ZipsDirPath, file_model.UsersRootPath} {
 		if err := fs.makeRoot(ctx, root); err != nil {
 			return err
 		}
@@ -121,17 +140,8 @@ func loadFs(ctx context.Context, cnf config.Provider) error {
 		return err
 	}
 
-	if local.Role != tower_model.RoleUninitialized {
+	if local.Role == tower_model.RoleCore {
 		appCtx = appCtx.WithValue(doFileCreationContextKey{}, true)
-
-		err := file_system.RegisterAbsolutePrefix(file_model.UsersTreeKey, filepath.Join(cnf.DataPath, "users"))
-		if err != nil {
-			return err
-		}
-
-		if err := fs.makeRoot(appCtx, file_model.UsersRootPath); err != nil {
-			return err
-		}
 
 		err = loadFsCore(appCtx)
 		if err != nil {
@@ -154,6 +164,11 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 	}
 
 	f := file_model.NewWeblensFile(file_model.NewFileOptions{Path: filepath})
+
+	if filepath.RootName() == file_model.RestoreTreeKey {
+		return f, journal.RecordNewFile(ctx, f)
+	}
+
 	action, ok := pathMap[filepath]
 
 	if !doFileCreation && !ok {
@@ -181,20 +196,12 @@ func handleFileCreation(ctx context_service.AppContext, filepath file_system.Fil
 
 		pathMap[filepath] = action
 	} else if doFileCreation && file_model.IsEmptyContentID(action.ContentID) && needsContentID(f) {
-		newContentID, err := file_model.GenerateContentID(ctx, f)
+		err := journal.RecordContent(ctx, &action, filepath)
 		if err != nil {
 			return nil, err
 		}
 
-		action.ContentID = newContentID
-		action.Size = f.Size()
-
-		ctx.Log().Debug().Msgf("File [%s] found in history, but contentID is empty, generating new one: %s", filepath, newContentID)
-
-		err = history.UpdateAction(ctx, &action)
-		if err != nil {
-			return nil, err
-		}
+		ctx.Log().Debug().Msgf("File [%s] found in history, but contentID is empty, generating new one: %s", filepath, action.ContentID)
 
 		pathMap[filepath] = action
 	} else {
@@ -232,19 +239,6 @@ func loadOneDirectory(ctx context_service.AppContext, dir *file_model.WeblensFil
 	}
 
 	return dir.GetChildren(), nil
-}
-
-// RequireReadable returns an error if a load of dir skipped its children because it cannot be read on disk.
-func RequireReadable(dir *file_model.WeblensFileImpl) error {
-	if dir.ChildrenLoaded() {
-		return nil
-	}
-
-	if _, err := getChildFilepaths(dir.GetPortablePath()); err != nil {
-		return wlerrors.Errorf("folder [%s] cannot be read on the server", dir.Name())
-	}
-
-	return nil
 }
 
 // addMissingChildren adds the files that dir has on disk, but not in memory.

@@ -76,8 +76,8 @@ func ValidateFilename(name string) error {
 		return wlerrors.New("filename must not be '.' or '..'")
 	}
 
-	if strings.ContainsAny(name, "/\\") {
-		return wlerrors.New("filename must not contain path separators")
+	if strings.Contains(name, "/") {
+		return wlerrors.New("filename must not contain a path separator")
 	}
 
 	if len(name) > 255 {

@@ -143,12 +143,17 @@ Class | Method | HTTP request | Description
 *TowersAPI* | [**GetBackupDocuments**](docs/TowersAPI.md#getbackupdocuments) | **Post** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys
 *TowersAPI* | [**GetPagedHistoryActions**](docs/TowersAPI.md#getpagedhistoryactions) | **Get** /tower/history | Get a page of file actions
 *TowersAPI* | [**GetRemotes**](docs/TowersAPI.md#getremotes) | **Get** /tower | Get all remotes
+*TowersAPI* | [**GetRestoreContents**](docs/TowersAPI.md#getrestorecontents) | **Get** /tower/restore/content | Get the contents that a restore does not have to send any more
 *TowersAPI* | [**GetRunningTasks**](docs/TowersAPI.md#getrunningtasks) | **Get** /tower/tasks | Get Running Tasks
 *TowersAPI* | [**GetServerHealthStatus**](docs/TowersAPI.md#getserverhealthstatus) | **Get** /health | Get server health status
 *TowersAPI* | [**GetServerInfo**](docs/TowersAPI.md#getserverinfo) | **Get** /info | Get server info
 *TowersAPI* | [**InitializeTower**](docs/TowersAPI.md#initializetower) | **Post** /tower/init | Initialize the target server
 *TowersAPI* | [**LaunchBackup**](docs/TowersAPI.md#launchbackup) | **Post** /tower/{serverID}/backup | Launch backup on a tower
 *TowersAPI* | [**ResetTower**](docs/TowersAPI.md#resettower) | **Post** /tower/reset | Reset tower
+*TowersAPI* | [**RestoreCore**](docs/TowersAPI.md#restorecore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new tower
+*TowersAPI* | [**SaveRestoreContent**](docs/TowersAPI.md#saverestorecontent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one
+*TowersAPI* | [**SaveRestoreDocuments**](docs/TowersAPI.md#saverestoredocuments) | **Put** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+*TowersAPI* | [**StartRestore**](docs/TowersAPI.md#startrestore) | **Post** /tower/restore | Make a blank tower wait for a restore
 *UsersAPI* | [**ActivateUser**](docs/UsersAPI.md#activateuser) | **Patch** /users/{username}/active | Update active status of user
 *UsersAPI* | [**ChangeDisplayName**](docs/UsersAPI.md#changedisplayname) | **Patch** /users/{username}/fullName | Update display name of a user
 *UsersAPI* | [**CheckExists**](docs/UsersAPI.md#checkexists) | **Head** /users/{username} | Check if username is already taken
@@ -198,6 +203,7 @@ Class | Method | HTTP request | Description
  - [PasswordUpdateParams](docs/PasswordUpdateParams.md)
  - [PermissionsInfo](docs/PermissionsInfo.md)
  - [PermissionsParams](docs/PermissionsParams.md)
+ - [RestoreCoreParams](docs/RestoreCoreParams.md)
  - [RestoreFilesBody](docs/RestoreFilesBody.md)
  - [RestoreFilesInfo](docs/RestoreFilesInfo.md)
  - [SearchResult](docs/SearchResult.md)

@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -99,8 +100,8 @@ func RequireFilePermissions(permissions ...share_model.Permission) func(next Han
 			}
 
 			var (
-				file       *file_model.WeblensFileImpl
-				accessErr  error
+				file      *file_model.WeblensFileImpl
+				accessErr error
 			)
 
 			if hasTimestamp {
@@ -205,6 +206,34 @@ func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 	}
 }
 
+// RequireRestoreCode only accepts requests with the code from the setup page as bearer token, while this tower waits for a restore.
+func RequireRestoreCode(next Handler) Handler {
+	return HandlerFunc(func(ctx context_service.RequestContext) {
+		local, err := tower_model.GetLocal(ctx)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		if local.Role != tower_model.RoleRestore || subtle.ConstantTimeCompare([]byte(ctx.Header("Authorization")), []byte("Bearer "+local.IncomingKey)) != 1 {
+			ctx.Error(http.StatusUnauthorized, wlerrors.Wrap(ErrNotAuthenticated, "not the code of a restore"))
+
+			return
+		}
+
+		// The data of a tower takes longer than this one waits for other requests
+		err = http.NewResponseController(ctx.W).SetReadDeadline(time.Time{})
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		next.ServeHTTP(ctx)
+	})
+}
+
 // ShareInjector returns a middleware that loads share information from the shareID query parameter into the request context.
 func ShareInjector(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {
@@ -238,7 +267,10 @@ func WeblensAuth(next Handler) Handler {
 			return
 		}
 
-		if local.Role == tower_model.RoleUninitialized {
+		ctx.AppContext = ctx.WithTowerID(local.TowerID)
+
+		// Nobody has a login on a tower that is not set up, or that waits for a restore
+		if local.Role != tower_model.RoleCore {
 			next.ServeHTTP(ctx)
 
 			return

@@ -3,6 +3,7 @@ package wlfs
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -42,19 +43,7 @@ func RegisterAbsolutePrefix(alias, path string) error {
 	return nil
 }
 
-func getAbsolutePrefix(alias string) (string, error) {
-	pathMapLock.RLock()
-	defer pathMapLock.RUnlock()
-
-	root, ok := absPathMap[alias]
-	if !ok {
-		return "", wlerrors.Errorf("no absolute path registered for alias: %s", alias)
-	}
-
-	return root, nil
-}
-
-// ToAbsolute converts the Filepath to an absolute filesystem path.
+// ToAbsolute converts the Filepath to an absolute filesystem path. A path that leads out of its root has none, and the result is empty.
 func (wf Filepath) ToAbsolute() string {
 	if wf.RootAlias == "" {
 		return ""
@@ -67,5 +56,23 @@ func (wf Filepath) ToAbsolute() string {
 		return ""
 	}
 
+	if !filepath.IsLocal("./" + wf.RelPath) {
+		log.Error().Err(ErrInvalidPortablePath).Msgf("Path leads out of its root: %s", wf)
+
+		return ""
+	}
+
 	return absPrefix + wf.RelPath
+}
+
+func getAbsolutePrefix(alias string) (string, error) {
+	pathMapLock.RLock()
+	defer pathMapLock.RUnlock()
+
+	root, ok := absPathMap[alias]
+	if !ok {
+		return "", wlerrors.Errorf("no absolute path registered for alias: %s", alias)
+	}
+
+	return root, nil
 }

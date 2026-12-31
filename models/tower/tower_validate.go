@@ -27,12 +27,12 @@ func validateNewTower(_ context.Context, t *Instance) error {
 		return wlerrors.WithStack(ErrEmptyID)
 	}
 
-	// The ID is the name of a folder on a backup server
+	// The ID is the name of a folder on a backup tower
 	if strings.ContainsAny(t.TowerID, "./") {
 		return wlerrors.Errorf("invalid tower ID [%s]", t.TowerID)
 	}
 
-	// A server has no name before its setup
+	// A tower has no name before its setup
 	if t.Name == "" && t.Role != RoleUninitialized {
 		return wlerrors.WithStack(ErrEmptyName)
 	}

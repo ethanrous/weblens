@@ -35,6 +35,19 @@ func Routes(cnf config.Provider) *router.Router {
 	// Upload chunks are larger than any other body, so they do not have the limit below
 	r.Put("/upload/{uploadID}/file/{fileID}", router.RequireSignIn, file_api.HandleUploadChunk)
 
+	// The same goes for the data of a restore, which comes without a login
+	r.Group("/tower/restore", func() {
+		r.Post("", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), backup_api.StartRestore)
+
+		r.Get("/content", router.RequireRestoreCode, backup_api.GetRestoreContents)
+		r.Put("/content/{contentID}", router.RequireRestoreCode, backup_api.SaveRestoreContent)
+
+		// One request after the other, because they write the same data. Only those with the code can wait, and the first one can end the restore during the wait.
+		r.Put("/documents", router.RequireRestoreCode, middleware.ThrottleBacklog(1, 10, time.Hour), router.RequireRestoreCode, func(ctx context_service.RequestContext) {
+			backup_api.SaveRestoreDocuments(ctx, cnf)
+		})
+	})
+
 	r.Use(router.LimitBody)
 
 	r.Get("/health", tower_api.GetServerHealthStatus)
@@ -214,6 +227,7 @@ func Routes(cnf config.Provider) *router.Router {
 			r.Get("/backup/content/{contentID}", router.RequireOwner, backup_api.GetContent)
 
 			r.Post("/{serverID}/backup", router.RequireOwner, backup_api.LaunchBackup)
+			r.Post("/{serverID}/restore", router.RequireOwner, router.WithBody(backup_api.RestoreCore))
 
 			r.Post("/trace", tower_api.EnableTraceLogging)
 			r.Delete("/{serverID}", router.RequireOwner, tower_api.DeleteRemote)

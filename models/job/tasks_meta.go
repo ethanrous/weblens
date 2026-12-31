@@ -234,6 +234,56 @@ func (m BackupMeta) Verify() error {
 	return nil
 }
 
+// RestoreCoreMeta holds metadata for core restoration tasks.
+type RestoreCoreMeta struct {
+	Core tower.Instance
+
+	// Target is the new tower, with the code of the restore as key
+	Target tower.Instance
+}
+
+// MetaString returns a JSON string representation of the restore core metadata.
+func (m RestoreCoreMeta) MetaString() string {
+	data := map[string]any{
+		"JobName":  RestoreCoreTask,
+		"remoteID": m.Core.TowerID,
+		"address":  m.Target.Address,
+	}
+
+	bs, err := json.Marshal(data)
+	if err != nil {
+		err = wlerrors.WithStack(err)
+		log.Error().Stack().Err(err).Msg("could not marshal restore core metadata")
+
+		return ""
+	}
+
+	return string(bs)
+}
+
+// FormatToResult converts the restore core metadata to a task result.
+func (m RestoreCoreMeta) FormatToResult() task.Result {
+	return task.Result{}
+}
+
+// JobName returns the job name for core restoration tasks.
+func (m RestoreCoreMeta) JobName() string {
+	return RestoreCoreTask
+}
+
+// Verify checks that the restore core metadata contains all required fields.
+func (m RestoreCoreMeta) Verify() error {
+	if m.Core.TowerID == "" {
+		return wlerrors.New("no core in restore core metadata")
+	}
+
+	if m.Target.Address == "" {
+		return wlerrors.New("no address in restore core metadata")
+	}
+
+	return nil
+}
+
 // LoadFilesystemMeta holds metadata for filesystem loading tasks.
 type LoadFilesystemMeta struct {
 	File *file_model.WeblensFileImpl
@@ -313,6 +363,60 @@ func (m BackupCoreFileMeta) Verify() error {
 
 	if m.Content.ID == "" {
 		return wlerrors.New("no content id in backup core metadata")
+	}
+
+	return nil
+}
+
+// RestoreCoreFileMeta holds metadata for restore core file copying tasks.
+type RestoreCoreFileMeta struct {
+	Core    tower.Instance
+	Target  tower.Instance
+	Content history.Content
+}
+
+// MetaString returns a JSON string representation of the restore core file metadata.
+func (m RestoreCoreFileMeta) MetaString() string {
+	data := map[string]any{
+		"JobName":   CopyFileToTowerTask,
+		"coreID":    m.Core.TowerID,
+		"address":   m.Target.Address,
+		"contentID": m.Content.ID,
+	}
+
+	bs, err := json.Marshal(data)
+	if err != nil {
+		err = wlerrors.WithStack(err)
+		log.Error().Stack().Err(err).Msg("could not marshal restore core file metadata")
+
+		return ""
+	}
+
+	return string(bs)
+}
+
+// FormatToResult converts the restore core file metadata to a task result.
+func (m RestoreCoreFileMeta) FormatToResult() task.Result {
+	return task.Result{}
+}
+
+// JobName returns the job name for restore core file copying tasks.
+func (m RestoreCoreFileMeta) JobName() string {
+	return CopyFileToTowerTask
+}
+
+// Verify checks that the restore core file metadata contains all required fields.
+func (m RestoreCoreFileMeta) Verify() error {
+	if m.Core.TowerID == "" {
+		return wlerrors.New("no core id in restore core file metadata")
+	}
+
+	if m.Target.Address == "" {
+		return wlerrors.New("no address in restore core file metadata")
+	}
+
+	if m.Content.ID == "" {
+		return wlerrors.New("no content id in restore core file metadata")
 	}
 
 	return nil

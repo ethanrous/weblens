@@ -2137,6 +2137,124 @@ paths:
       summary: Reset tower
       tags:
       - Towers
+  /tower/restore:
+    post:
+      operationId: StartRestore
+      responses:
+        "201":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: One-time code for the backup tower
+        "403":
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: Setup is only allowed from a private network
+        "409":
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: "The tower has data, or a restore has already started"
+        "500":
+          content: {}
+          description: Internal Server Error
+      security: []
+      summary: Make a blank tower wait for a restore
+      tags:
+      - Towers
+  /tower/restore/content:
+    get:
+      operationId: GetRestoreContents
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: Content IDs
+        "401":
+          content: {}
+          description: Unauthorized
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - ApiKeyAuth: []
+      summary: Get the contents that a restore does not have to send any more
+      tags:
+      - Towers
+  /tower/restore/content/{contentID}:
+    put:
+      description: The body is the content.
+      operationId: SaveRestoreContent
+      parameters:
+      - description: Content ID
+        in: path
+        name: contentID
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content: {}
+          description: OK
+        "401":
+          content: {}
+          description: Unauthorized
+        "404":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/WeblensErrorInfo"
+          description: The body has another content ID
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - ApiKeyAuth: []
+      summary: Send a content of the lost tower to the new one
+      tags:
+      - Towers
+  /tower/restore/documents:
+    put:
+      description: "The file content have to be on the replacement tower already,\
+        \ sent in a previous call. The body is a stream of JSON values. Each one has\
+        \ the name of a collection and some of its documents by ID, as Extended JSON\
+        \ of MongoDB."
+      operationId: SaveRestoreDocuments
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: Paths of the files that could not be restored
+        "400":
+          content: {}
+          description: Bad Request
+        "401":
+          content: {}
+          description: Unauthorized
+        "409":
+          content: {}
+          description: Conflict
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - ApiKeyAuth: []
+      summary: "Last step of the restore process. Send all documents of the lost tower\
+        \ to the new one, which becomes the lost one"
+      tags:
+      - Towers
   /tower/tasks:
     get:
       operationId: GetRunningTasks
@@ -2251,6 +2369,48 @@ paths:
       summary: Launch backup on a tower
       tags:
       - Towers
+  /tower/{serverID}/restore:
+    post:
+      operationId: RestoreCore
+      parameters:
+      - description: Tower ID of the core
+        in: path
+        name: serverID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreCoreParams"
+        description: The new tower
+        required: true
+      responses:
+        "202":
+          content: {}
+          description: Accepted
+        "400":
+          content: {}
+          description: Bad Request
+        "401":
+          content: {}
+          description: Unauthorized
+        "404":
+          content: {}
+          description: Not Found
+        "500":
+          content: {}
+          description: Internal Server Error
+      security:
+      - SessionAuth:
+        - owner
+      - ApiKeyAuth:
+        - owner
+      summary: Restore a core from its backup on a new tower
+      tags:
+      - Towers
+      x-codegen-request-body-name: request
   /upload:
     post:
       operationId: StartUpload
@@ -3724,6 +3884,19 @@ components:
           type: boolean
         canView:
           type: boolean
+      type: object
+    RestoreCoreParams:
+      example:
+        address: address
+        code: code
+      properties:
+        address:
+          type: string
+        code:
+          type: string
+      required:
+      - address
+      - code
       type: object
     RestoreFilesBody:
       example:

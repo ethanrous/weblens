@@ -3,6 +3,8 @@ package file
 import (
 	"errors"
 	"os"
+	"slices"
+	"syscall"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -85,7 +87,19 @@ func remove(filepath wlfs.Filepath) error {
 
 // link makes dest another name for the file at source.
 func link(source, dest wlfs.Filepath) error {
-	return wlerrors.Wrapf(errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute())), "link %s to %s", source, dest)
+	err := errors.Unwrap(os.Link(source.ToAbsolute(), dest.ToAbsolute()))
+	if os.IsExist(err) {
+		err = wlerrors.Errorf("%w: %w", file_model.ErrFileAlreadyExists, err)
+	}
+
+	return wlerrors.Wrapf(err, "link %s to %s", source, dest)
+}
+
+// isRefused reports whether the disk refuses a single name: it is not valid there, or its file has too many names already.
+func isRefused(err error) bool {
+	return slices.ContainsFunc([]error{syscall.ENOTDIR, syscall.ENAMETOOLONG, syscall.EINVAL, syscall.EILSEQ, syscall.EMLINK}, func(target error) bool {
+		return wlerrors.Is(err, target)
+	})
 }
 
 // removeSingle removes a file or an empty folder, if there is one. A folder that is not empty stays.

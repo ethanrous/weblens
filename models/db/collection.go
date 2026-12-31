@@ -100,42 +100,6 @@ func (c *ContextualizedCollection[T]) NewSearchIndex(model mongo.SearchIndexMode
 	return nil
 }
 
-// generations counts the writes to each collection. The count is part of every cache key, so a write makes all earlier results unreachable.
-var generations sync.Map
-
-func generation(collectionName string) *atomic.Uint64 {
-	count, _ := generations.LoadOrStore(collectionName, &atomic.Uint64{})
-
-	return count.(*atomic.Uint64)
-}
-
-// clearCache makes all cached query results of the collection unreachable. It must run after the write, when new queries see its result.
-func (c *ContextualizedCollection[T]) clearCache() {
-	generation(c.collection.Name()).Add(1)
-}
-
-// cacheKey returns the cache key for the result of a query, or "" if the result must not be cached.
-// It must run before the query, so that a result from before a write never gets a key from after it.
-func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
-	// A transaction can see its own uncommitted writes, or a state from before other writes
-	if !config.GetConfig().DoCache || hasTransaction(c.ctx) {
-		return ""
-	}
-
-	// Several fields have no fixed order
-	fields, ok := filter.(bson.M)
-	if !ok || len(fields) != 1 {
-		return ""
-	}
-
-	filterBytes, err := bson.Marshal(fields)
-	if err != nil {
-		return ""
-	}
-
-	return fmt.Sprintf("%d:%s", generation(c.collection.Name()).Load(), filterBytes)
-}
-
 // InsertOne inserts a single document into the collection and invalidates the cache.
 func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any, opts ...*options.InsertOneOptions) (*mongo.InsertOneResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("Insert on collection [%s]", c.collection.Name())
@@ -152,6 +116,15 @@ func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []
 	defer c.clearCache()
 
 	return c.collection.InsertMany(c.ctx, documents, opts...)
+}
+
+// BulkWrite makes several writes in one request and invalidates the cache.
+func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mongo.WriteModel, opts ...*options.BulkWriteOptions) (*mongo.BulkWriteResult, error) {
+	wlog.FromContext(c.ctx).Trace().Msgf("Bulk write on collection [%s] with %d writes", c.collection.Name(), len(writes))
+
+	defer c.clearCache()
+
+	return c.collection.BulkWrite(c.ctx, writes, opts...)
 }
 
 // UpdateOne updates a single document matching the filter and invalidates the cache.
@@ -291,22 +264,16 @@ func (c *ContextualizedCollection[T]) Drop(ctx context.Context) error {
 	return c.collection.Drop(ctx)
 }
 
-func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
-	if ctx == nil {
-		return nil, wlerrors.WithStack(ErrNoDatabase)
+// Watch opens a change stream over all collections of the database.
+func Watch(ctx context.Context, pipeline any, opts ...*options.ChangeStreamOptions) (*mongo.ChangeStream, error) {
+	db, err := getDbFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	dbAny := ctx.Value(DatabaseContextKey)
-	if dbAny == nil {
-		return nil, wlerrors.WithStack(ErrNoDatabase)
-	}
+	stream, err := db.Watch(ctx, pipeline, opts...)
 
-	db, ok := dbAny.(*mongo.Database)
-	if ok {
-		return db, nil
-	}
-
-	return nil, wlerrors.WithStack(ErrNoDatabase)
+	return stream, WrapError(err, "failed to open the change stream")
 }
 
 // GetCollection retrieves a contextualized collection from the database in the context.
@@ -330,4 +297,58 @@ func GetCollection[T any](ctx context.Context, collectionName string) (*Contextu
 	})
 
 	return &ContextualizedCollection[T]{ctx, db.Collection(collectionName)}, nil
+}
+
+// generations counts the writes to each collection. The count is part of every cache key, so a write makes all earlier results unreachable.
+var generations sync.Map
+
+func generation(collectionName string) *atomic.Uint64 {
+	count, _ := generations.LoadOrStore(collectionName, &atomic.Uint64{})
+
+	return count.(*atomic.Uint64)
+}
+
+// clearCache makes all cached query results of the collection unreachable. It must run after the write, when new queries see its result.
+func (c *ContextualizedCollection[T]) clearCache() {
+	generation(c.collection.Name()).Add(1)
+}
+
+// cacheKey returns the cache key for the result of a query, or "" if the result must not be cached.
+// It must run before the query, so that a result from before a write never gets a key from after it.
+func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
+	// A transaction can see its own uncommitted writes, or a state from before other writes
+	if !config.GetConfig().DoCache || hasTransaction(c.ctx) {
+		return ""
+	}
+
+	// Several fields have no fixed order
+	fields, ok := filter.(bson.M)
+	if !ok || len(fields) != 1 {
+		return ""
+	}
+
+	filterBytes, err := bson.Marshal(fields)
+	if err != nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%d:%s", generation(c.collection.Name()).Load(), filterBytes)
+}
+
+func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
+	if ctx == nil {
+		return nil, wlerrors.WithStack(ErrNoDatabase)
+	}
+
+	dbAny := ctx.Value(DatabaseContextKey)
+	if dbAny == nil {
+		return nil, wlerrors.WithStack(ErrNoDatabase)
+	}
+
+	db, ok := dbAny.(*mongo.Database)
+	if ok {
+		return db, nil
+	}
+
+	return nil, wlerrors.WithStack(ErrNoDatabase)
 }

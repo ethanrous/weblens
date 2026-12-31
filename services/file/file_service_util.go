@@ -21,18 +21,6 @@ func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_
 	return user_model.GetUserByUsername(ctx, username)
 }
 
-// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user.
-func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
-	for _, f := range files {
-		path := f.GetPortablePath()
-		if path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
-			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
-		}
-	}
-
-	return nil
-}
-
 const maxDupeCount = 100
 
 // MakeUniqueChildName generates a unique filename within the parent directory by appending a number suffix if necessary.
@@ -56,4 +44,16 @@ func MakeUniqueChildName(parent file_system.Filepath, childName string, childIsD
 	}
 
 	return childPath, nil
+}
+
+// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the tower needs.
+func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
+	for _, f := range files {
+		path := f.GetPortablePath()
+		if path.Dir() == file_model.UsersRootPath || path.IsDir() && path.Dir().IsRoot() || path.Filename() == file_model.UserTrashDirName {
+			return wlerrors.Statusf(http.StatusForbidden, "cannot move, rename or delete user directory [%s]", path)
+		}
+	}
+
+	return nil
 }

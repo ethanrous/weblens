@@ -3,6 +3,7 @@ package file
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,7 @@ import (
 	"github.com/ethanrous/weblens/services/auth"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	file_service "github.com/ethanrous/weblens/services/file"
+	"github.com/ethanrous/weblens/services/journal"
 	media_service "github.com/ethanrous/weblens/services/media"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
@@ -872,6 +874,11 @@ func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFile
 
 	restoreTime := time.UnixMilli(body.Timestamp)
 
+	// The files that this request creates are not part of the past
+	if latest := time.Now().Add(-time.Millisecond); restoreTime.After(latest) {
+		restoreTime = latest
+	}
+
 	for _, fileID := range body.FileIDs {
 		if _, err := auth.CanUserAccessPastFileByID(ctx, fileID, restoreTime); err != nil {
 			ctx.Error(http.StatusInternalServerError, err)
@@ -907,7 +914,7 @@ func RestoreFiles(ctx context_service.RequestContext, body wlstructs.RestoreFile
 		return
 	}
 
-	err = ctx.FileService.RestoreFiles(ctx, body.FileIDs, newParent, restoreTime)
+	err = restoreFiles(ctx, body.FileIDs, newParent, restoreTime)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "failed to restore files"))
 
@@ -1155,24 +1162,6 @@ func NewUploadTask(ctx context_service.RequestContext, upInfo wlstructs.NewUploa
 	ctx.JSON(http.StatusCreated, uploadInfo)
 }
 
-// requireUpload returns the upload in the request path if the requester started it. Otherwise it responds with a 404.
-func requireUpload(ctx context_service.RequestContext) (*task.Task, error) {
-	uploadID := ctx.Path("uploadID")
-
-	t := ctx.TaskService.GetTask(uploadID)
-	if t != nil {
-		meta, ok := t.GetMeta().(job.UploadFilesMeta)
-		if ok && meta.User.GetUsername() == ctx.Requester.GetUsername() {
-			return t, nil
-		}
-	}
-
-	err := wlerrors.Errorf("no upload exists with id [%s]", uploadID)
-	ctx.Error(http.StatusNotFound, err)
-
-	return nil, err
-}
-
 // NewFileUpload godoc
 //
 //	@ID	AddFilesToUpload
@@ -1279,75 +1268,6 @@ func (b chunkBody) Read(p []byte) (int, error) {
 	}
 
 	return n, err
-}
-
-// addFileToUpload creates an empty file and gives it to the upload job. It deletes the file if the upload ends first.
-func addFileToUpload(ctx context_service.RequestContext, t *task.Task, parent *file_model.WeblensFileImpl, params wlstructs.NewFileParams) (*file_model.WeblensFileImpl, error) {
-	// The upload job adds the file to the journal when the file has its content.
-	noJournalCtx := ctx.WithValue(file_service.SkipJournalKey, true)
-
-	newF, err := ctx.FileService.CreateFile(noJournalCtx, parent, params.NewFileName)
-	if err != nil {
-		return nil, err
-	}
-
-	err = sendToUpload(t, job.FileChunk{NewFile: newF, Total: params.FileSize})
-	if err != nil {
-		return nil, errors.Join(err, ctx.FileService.DeleteFiles(noJournalCtx, newF))
-	}
-
-	return newF, t.Manipulate(func(meta task.Metadata) error {
-		meta.(job.UploadFilesMeta).BytesReceived[newF.ID()] = 0
-
-		return nil
-	})
-}
-
-var errUploadEnded = wlerrors.Statusf(http.StatusNotFound, "upload has already ended")
-
-// sendToUpload waits until the upload job takes the chunk. It returns errUploadEnded if the upload ends first.
-func sendToUpload(t *task.Task, chunk job.FileChunk) error {
-	if ended, _ := t.Status(); ended {
-		return errUploadEnded
-	}
-
-	select {
-	case t.GetMeta().(job.UploadFilesMeta).ChunkStream <- chunk:
-		return nil
-	case <-t.Done():
-		return errUploadEnded
-	}
-}
-
-// readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
-// It returns a http.MaxBytesError if the request is larger than maxChunkRequestSize.
-func readChunk(w http.ResponseWriter, req *http.Request) ([]byte, error) {
-	if req.ContentLength > maxChunkRequestSize {
-		return nil, &http.MaxBytesError{Limit: maxChunkRequestSize}
-	}
-
-	req.Body = http.MaxBytesReader(w, req.Body, maxChunkRequestSize)
-
-	var body io.Reader = req.Body
-
-	form, err := req.MultipartReader()
-	if err == nil {
-		body, err = form.NextPart()
-	}
-
-	if err != nil && !wlerrors.Is(err, http.ErrNotMultipart) {
-		return nil, wlerrors.Errorf("failed to read multipart chunk: %w", err)
-	}
-
-	// ReadFrom does not reallocate while it has MinRead bytes free.
-	var chunk bytes.Buffer
-	chunk.Grow(int(req.ContentLength) + bytes.MinRead)
-
-	if _, err = chunk.ReadFrom(body); err != nil {
-		return nil, wlerrors.Errorf("failed to read chunk: %w", err)
-	}
-
-	return chunk.Bytes(), nil
 }
 
 // maxChunkRequestSize is well above the 25.6 MB chunks of the web client.
@@ -1492,6 +1412,198 @@ func GetUploadResult(ctx context_service.RequestContext) {
 	}
 
 	ctx.Status(http.StatusOK)
+}
+
+// restoreFiles creates past files and folders, with everything that was in them, below newParent. Its error names those that it cannot create.
+func restoreFiles(ctx context_service.RequestContext, fileIDs []string, newParent *file_model.WeblensFileImpl, restoreTime time.Time) error {
+	type pastFile struct {
+		id     string
+		parent *file_model.WeblensFileImpl
+	}
+
+	queue := wlslices.Map(fileIDs, func(id string) pastFile { return pastFile{id, newParent} })
+	changed := []*file_model.WeblensFileImpl{newParent}
+
+	// The history shows all of them as one event
+	eventCtx := history.WithFileEvent(ctx)
+
+	var errs []error
+
+	for i := 0; i < len(queue); i++ {
+		past, err := journal.GetPastFileByID(ctx, queue[i].id, restoreTime)
+		if err != nil {
+			return wlerrors.Wrapf(err, "failed to get past file [%s] at time [%s]", queue[i].id, restoreTime)
+		}
+
+		restored, err := restoreFile(eventCtx, ctx.FileService, past, queue[i].parent, restoreTime)
+		if wlerrors.Is(err, file_model.ErrFileNotFound) || wlerrors.Is(err, file_model.ErrInvalidFilename) {
+			errs = append(errs, wlerrors.Wrap(err, past.GetPortablePath().String()))
+
+			continue
+		} else if err != nil {
+			return err
+		}
+
+		if i < len(fileIDs) {
+			changed = append(changed, restored)
+		}
+
+		for _, child := range past.GetChildren() {
+			queue = append(queue, pastFile{child.ID(), restored})
+		}
+	}
+
+	// The folders have the size of their files
+	for _, file := range changed {
+		info, err := reshape.WeblensFileToFileInfo(ctx, file)
+		if err != nil {
+			return err
+		}
+
+		ctx.Notify(ctx, notify.NewFileNotification(ctx, info, websocket.FileUpdatedEvent)...)
+	}
+
+	if len(errs) != 0 {
+		return wlerrors.WrapStatus(http.StatusNotFound, errors.Join(errs...))
+	}
+
+	return nil
+}
+
+// restoreFile creates a past file or an empty folder in parent, under a free name.
+func restoreFile(ctx context.Context, files file_model.Service, past, parent *file_model.WeblensFileImpl, restoreTime time.Time) (restored *file_model.WeblensFileImpl, err error) {
+	contentID := past.GetContentID()
+
+	if !past.IsDir() && past.Size() == 0 && file_model.IsEmptyContentID(contentID) {
+		contentID, err = getLaterContent(ctx, files, past.ID(), restoreTime)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	ctx = journal.WithRestoredFile(ctx, past.ID())
+
+	for i, name := 1, past.Name(); ; i++ {
+		switch {
+		case past.IsDir():
+			restored, err = files.CreateFolder(ctx, parent, name)
+		case past.Size() == 0 && file_model.IsEmptyContentID(contentID):
+			restored, err = files.CreateFile(ctx, parent, name, []byte{})
+		default:
+			restored, err = files.LinkContent(ctx, parent, name, contentID)
+		}
+
+		if !wlerrors.Is(err, file_model.ErrFileAlreadyExists) && !wlerrors.Is(err, file_model.ErrDirectoryAlreadyExists) {
+			return restored, err
+		}
+
+		name = fmt.Sprintf("%s (%d)", past.Name(), i)
+	}
+}
+
+// getLaterContent returns the ID of the content that a file without content got outside of Weblens after the time, and adds it to the history.
+func getLaterContent(ctx context.Context, files file_model.Service, fileID string, time time.Time) (contentID string, err error) {
+	live, err := files.GetFileByID(ctx, fileID)
+	if err != nil || live.ID() != fileID {
+		// Another file can have the path of a deleted one
+		return "", wlerrors.Ignore(err, file_model.ErrFileNotFound)
+	}
+
+	action, err := history.GetLastActionByFileIDBefore(ctx, fileID, time)
+	if err != nil {
+		return "", err
+	}
+
+	err = journal.RecordContent(ctx, &action, live.GetPortablePath())
+
+	return action.ContentID, err
+}
+
+// requireUpload returns the upload in the request path if the requester started it. Otherwise it responds with a 404.
+func requireUpload(ctx context_service.RequestContext) (*task.Task, error) {
+	uploadID := ctx.Path("uploadID")
+
+	t := ctx.TaskService.GetTask(uploadID)
+	if t != nil {
+		meta, ok := t.GetMeta().(job.UploadFilesMeta)
+		if ok && meta.User.GetUsername() == ctx.Requester.GetUsername() {
+			return t, nil
+		}
+	}
+
+	err := wlerrors.Errorf("no upload exists with id [%s]", uploadID)
+	ctx.Error(http.StatusNotFound, err)
+
+	return nil, err
+}
+
+// addFileToUpload creates an empty file and gives it to the upload job. It deletes the file if the upload ends first.
+func addFileToUpload(ctx context_service.RequestContext, t *task.Task, parent *file_model.WeblensFileImpl, params wlstructs.NewFileParams) (*file_model.WeblensFileImpl, error) {
+	// The upload job adds the file to the journal when the file has its content.
+	noJournalCtx := ctx.WithValue(file_service.SkipJournalKey, true)
+
+	newF, err := ctx.FileService.CreateFile(noJournalCtx, parent, params.NewFileName)
+	if err != nil {
+		return nil, err
+	}
+
+	err = sendToUpload(t, job.FileChunk{NewFile: newF, Total: params.FileSize})
+	if err != nil {
+		return nil, errors.Join(err, ctx.FileService.DeleteFiles(noJournalCtx, newF))
+	}
+
+	return newF, t.Manipulate(func(meta task.Metadata) error {
+		meta.(job.UploadFilesMeta).BytesReceived[newF.ID()] = 0
+
+		return nil
+	})
+}
+
+var errUploadEnded = wlerrors.Statusf(http.StatusNotFound, "upload has already ended")
+
+// sendToUpload waits until the upload job takes the chunk. It returns errUploadEnded if the upload ends first.
+func sendToUpload(t *task.Task, chunk job.FileChunk) error {
+	if ended, _ := t.Status(); ended {
+		return errUploadEnded
+	}
+
+	select {
+	case t.GetMeta().(job.UploadFilesMeta).ChunkStream <- chunk:
+		return nil
+	case <-t.Done():
+		return errUploadEnded
+	}
+}
+
+// readChunk reads the chunk from an upload request, where it is the first part of a multipart form or the whole body.
+// It returns a http.MaxBytesError if the request is larger than maxChunkRequestSize.
+func readChunk(w http.ResponseWriter, req *http.Request) ([]byte, error) {
+	if req.ContentLength > maxChunkRequestSize {
+		return nil, &http.MaxBytesError{Limit: maxChunkRequestSize}
+	}
+
+	req.Body = http.MaxBytesReader(w, req.Body, maxChunkRequestSize)
+
+	var body io.Reader = req.Body
+
+	form, err := req.MultipartReader()
+	if err == nil {
+		body, err = form.NextPart()
+	}
+
+	if err != nil && !wlerrors.Is(err, http.ErrNotMultipart) {
+		return nil, wlerrors.Errorf("failed to read multipart chunk: %w", err)
+	}
+
+	// ReadFrom does not reallocate while it has MinRead bytes free.
+	var chunk bytes.Buffer
+	chunk.Grow(int(req.ContentLength) + bytes.MinRead)
+
+	if _, err = chunk.ReadFrom(body); err != nil {
+		return nil, wlerrors.Errorf("failed to read chunk: %w", err)
+	}
+
+	return chunk.Bytes(), nil
 }
 
 // getChildMedias returns media for the given files keyed by content ID (folders use their cover photo's media).

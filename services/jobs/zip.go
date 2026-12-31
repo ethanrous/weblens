@@ -18,7 +18,6 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	slices_mod "github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/ctxservice"
-	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/saracen/fastzip"
 )
@@ -87,8 +86,6 @@ func CreateZip(tsk *task.Task) {
 	if len(zipMeta.Files) == 1 {
 		filename = strings.TrimSuffix(zipMeta.Files[0].Name(), ".zip") + ".zip"
 	}
-
-	ctx = ctx.WithValue(file_service.SkipJournalKey, true)
 
 	zipFile, err := ctx.FileService.GetZip(ctx, zipName)
 	if err == nil {

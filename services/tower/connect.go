@@ -19,6 +19,54 @@ import (
 // TowerIDHeader is the HTTP header name used to identify the source tower in requests.
 const TowerIDHeader = "Weblens-TowerID"
 
+// AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
+func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
+	core = tower_model.Instance{Role: tower_model.RoleCore, Address: address}
+
+	appCtx, ok := context_service.FromContext(ctx)
+	if !ok {
+		return core, wlerrors.WithStack(context_service.ErrNoContext)
+	}
+
+	local, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return core, err
+	}
+
+	client, info, err := getTowerInfo(ctx, address)
+	if err != nil {
+		return core, err
+	}
+
+	switch {
+	case info.Id == local.TowerID:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "[%s] is the address of this server, it cannot back up itself", address)
+	case tower_model.Role(info.Role) == tower_model.RoleUninitialized:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is not set up yet", address)
+	case tower_model.Role(info.Role) != tower_model.RoleCore:
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is a backup server of an older version, update it first", address)
+	}
+
+	core.TowerID, core.Name, core.OutgoingKey = info.Id, info.Name, key
+	client.GetConfig().AddDefaultHeader("Authorization", "Bearer "+key)
+
+	role := string(tower_model.RoleBackup)
+
+	_, resp, err := client.TowersAPI.CreateRemote(ctx).Request(api.NewServerParams{ServerID: &local.TowerID, Name: &local.Name, Role: &role, UsingKey: &key}).Execute()
+	if err != nil {
+		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] refuses this API key, it has to be a key of its owner: %w", address, netwrk.ReadError(ctx, resp, err))
+	}
+
+	err = tower_model.SaveTower(ctx, &core)
+	if err != nil {
+		return core, err
+	}
+
+	appCtx.ClientService.ReconnectCores()
+
+	return core, nil
+}
+
 // getAPIClient returns a client for another server. A core without an ID does not know this server yet, so it gets no header with the ID of this one.
 func getAPIClient(ctx context.Context, tower tower_model.Instance) (*api.APIClient, error) {
 	towerURL, err := url.Parse(tower.Address)
@@ -56,56 +104,18 @@ func readResponse[T any](ctx context.Context, resp *http.Response, respErr error
 	return body, wlerrors.Wrap(err, "failed to read the response")
 }
 
-// AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
-func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
-	core = tower_model.Instance{Role: tower_model.RoleCore, Address: address}
-
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return core, wlerrors.WithStack(context_service.ErrNoContext)
-	}
-
-	local, err := tower_model.GetLocal(ctx)
+// getTowerInfo returns what the tower at address says about itself, and a client for it. Its error is for the user.
+func getTowerInfo(ctx context.Context, address string) (*api.APIClient, *api.TowerInfo, error) {
+	client, err := getAPIClient(ctx, tower_model.Instance{Address: address})
 	if err != nil {
-		return core, err
+		return nil, nil, err
 	}
 
-	client, err := getAPIClient(ctx, core)
-	if err != nil {
-		return core, err
-	}
-
-	// Without the key, a server that answers and a key that it refuses are two different errors
+	// Without a key, a tower that answers and a key that it refuses are two different errors
 	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
 	if err != nil {
-		return core, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
+		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no tower answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
 	}
 
-	switch {
-	case info.Id == local.TowerID:
-		return core, wlerrors.Statusf(http.StatusBadRequest, "[%s] is the address of this server, it cannot back up itself", address)
-	case tower_model.Role(info.Role) == tower_model.RoleUninitialized:
-		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is not set up yet", address)
-	case tower_model.Role(info.Role) != tower_model.RoleCore:
-		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] is a backup server of an older version, update it first", address)
-	}
-
-	core.TowerID, core.Name, core.OutgoingKey = info.Id, info.Name, key
-	client.GetConfig().AddDefaultHeader("Authorization", "Bearer "+key)
-
-	role := string(tower_model.RoleBackup)
-
-	_, resp, err = client.TowersAPI.CreateRemote(ctx).Request(api.NewServerParams{ServerID: &local.TowerID, Name: &local.Name, Role: &role, UsingKey: &key}).Execute()
-	if err != nil {
-		return core, wlerrors.Statusf(http.StatusBadRequest, "the server at [%s] refuses this API key, it has to be a key of its owner: %w", address, netwrk.ReadError(ctx, resp, err))
-	}
-
-	err = tower_model.SaveTower(ctx, &core)
-	if err != nil {
-		return core, err
-	}
-
-	appCtx.ClientService.ReconnectCores()
-
-	return core, nil
+	return client, info, nil
 }

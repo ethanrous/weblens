@@ -3,6 +3,7 @@
 The REST API. `api.go` has the route table, each subdirectory has the handlers of one domain. The middleware and the guards (`RequireSignIn`, `RequireAdmin`, `RequireOwner`) are in `routers/router/middleware.go`.
 
 - `Use` only applies to the routes after it. Add new routes below `r.Use(router.LimitBody)`.
+- `RequireRestoreCode` is for the routes that a backup tower calls on a blank tower. There is no login there, and their bodies are large, so they are above `LimitBody` and have no read timeout.
 - The guards of a `Group` come after its function, as the last arguments.
 - A middleware that can stop a request has the type `func(router.Handler) router.Handler`. After a plain `func(ctxservice.RequestContext)` the next handler always runs.
 - For a file ID in the path (`{fileID}` or `{folderID}`), use the guard `RequireFilePermissions`. It also handles shares and the `timestamp` of a past file, and the handler reads the file from `ctx.File`.

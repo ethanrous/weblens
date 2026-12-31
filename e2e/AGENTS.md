@@ -11,6 +11,7 @@ Go integration tests. They start real servers inside of the test process and cal
 - The `config.Provider` for `setupTestServer` is merged over the defaults, and booleans that it leaves out become false. So the query cache and the automatic backup are off.
 - The test name is the name of the database, with the role of the config at the end. MongoDB allows 63 characters and no dots.
 - Do not use `t.Parallel()`. The root folders of `wlfs` belong to the process. With two servers, `USERS`, `RESTORE` and `CACHES` are the folders of the one that started last. Call `useFilesOf` before a server creates or sends files.
+- `newBlankTower` is for a restore. It links the backup of the core into its restore tree, because the towers of a test share that folder.
 - `newCoreAndBackup`, `addCore` and `launchBackupAndWait` are for backups, `openSockets` is for websockets.
 - The servers write their logs to `_build/logs/e2e-test-backends/`.
-- Run with `just test-server ./e2e/... -run TestName`. All tests of the package together have one minute.
+- Run with `just test-server ./e2e/... -run TestName`. All tests of the package together have two minutes.

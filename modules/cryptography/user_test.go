@@ -83,7 +83,6 @@ func TestValidateFilename(t *testing.T) {
 			{"path traversal parent", ".."},
 			{"path traversal with slash", "../etc/passwd"},
 			{"forward slash", "foo/bar"},
-			{"backslash", "foo\\bar"},
 			{"dot current dir", "."},
 			{"empty string", ""},
 			{"exceeds max length", strings.Repeat("a", 256)},
@@ -103,6 +102,7 @@ func TestValidateFilename(t *testing.T) {
 			".hidden",
 			"file-name_v2.tar.gz",
 			"resume..v2.pdf",
+			"foo\\bar",
 			strings.Repeat("a", 255),
 		}
 

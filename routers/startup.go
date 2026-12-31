@@ -48,14 +48,6 @@ type StartupOpts struct {
 	Listener net.Listener
 }
 
-func startupRecover() {
-	if r := recover(); r != nil {
-		err := wlerrors.Errorf("%v", r)
-
-		wlog.GlobalLogger().Fatal().Stack().Err(err).Msgf("Startup panicked")
-	}
-}
-
 // CaptureInterrupt sets up signal handling for graceful shutdown of the application.
 func CaptureInterrupt() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -165,6 +157,14 @@ func Start(opts StartupOpts) error {
 	return nil
 }
 
+func startupRecover() {
+	if r := recover(); r != nil {
+		err := wlerrors.Errorf("%v", r)
+
+		wlog.GlobalLogger().Fatal().Stack().Err(err).Msgf("Startup panicked")
+	}
+}
+
 // startServices initializes all application services and configures the HTTP router.
 func startServices(appCtx context_service.AppContext, cnf config.Provider) (context_service.AppContext, *router.Router, error) {
 	defer startupRecover()
@@ -207,9 +207,7 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 		return appCtx, nil, wlerrors.Errorf("Local tower ID is empty after load")
 	}
 
-	appCtx.LocalTowerID = local.TowerID
-
-	appCtx = appCtx.WithValue("towerID", local.TowerID)
+	appCtx = appCtx.WithTowerID(local.TowerID)
 
 	// Run setup functions for various services
 	err = startup.RunStartups(appCtx, cnf)

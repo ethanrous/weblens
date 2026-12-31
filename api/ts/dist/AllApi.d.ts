@@ -365,6 +365,10 @@ interface PermissionsParams {
     'canEdit'?: boolean;
     'canView'?: boolean;
 }
+interface RestoreCoreParams {
+    'address': string;
+    'code': string;
+}
 interface RestoreFilesBody {
     'fileIDs'?: Array<string>;
     'newParentID'?: string;
@@ -2789,6 +2793,13 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     getRemotes: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     *
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -2834,6 +2845,37 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
      * @throws {RequiredError}
      */
     resetTower: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     *
+     * @summary Restore a core from its backup on a new tower
+     * @param {string} serverID Tower ID of the core
+     * @param {RestoreCoreParams} request The new tower
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore: (serverID: string, request: RestoreCoreParams, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost tower to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent: (contentID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     *
+     * @summary Make a blank tower wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
 };
 /**
  * TowersApi - functional programming interface
@@ -2915,6 +2957,13 @@ declare const TowersApiFp: (configuration?: Configuration) => {
     getRemotes(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<TowerInfo>>>;
     /**
      *
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
+    /**
+     *
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -2960,6 +3009,37 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @throws {RequiredError}
      */
     resetTower(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    /**
+     *
+     * @summary Restore a core from its backup on a new tower
+     * @param {string} serverID Tower ID of the core
+     * @param {RestoreCoreParams} request The new tower
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore(serverID: string, request: RestoreCoreParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost tower to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
+    /**
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
+    /**
+     *
+     * @summary Make a blank tower wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<string>>;
 };
 /**
  * TowersApi - factory interface
@@ -3041,6 +3121,13 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
     getRemotes(options?: RawAxiosRequestConfig): AxiosPromise<Array<TowerInfo>>;
     /**
      *
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
+    /**
+     *
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -3086,6 +3173,37 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
      * @throws {RequiredError}
      */
     resetTower(options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    /**
+     *
+     * @summary Restore a core from its backup on a new tower
+     * @param {string} serverID Tower ID of the core
+     * @param {RestoreCoreParams} request The new tower
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore(serverID: string, request: RestoreCoreParams, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost tower to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    /**
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
+    /**
+     *
+     * @summary Make a blank tower wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore(options?: RawAxiosRequestConfig): AxiosPromise<string>;
 };
 /**
  * TowersApi - object-oriented interface
@@ -3167,6 +3285,13 @@ declare class TowersApi extends BaseAPI {
     getRemotes(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<TowerInfo[], any, {}>>;
     /**
      *
+     * @summary Get the contents that a restore does not have to send any more
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    getRestoreContents(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
+    /**
+     *
      * @summary Get Running Tasks
      * @param {boolean} [includeExited] Include tasks that have already finished (still held in memory)
      * @param {number} [since] Only return finished tasks that completed at or after this Unix epoch-ms cursor (incremental polling)
@@ -3212,6 +3337,37 @@ declare class TowersApi extends BaseAPI {
      * @throws {RequiredError}
      */
     resetTower(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    /**
+     *
+     * @summary Restore a core from its backup on a new tower
+     * @param {string} serverID Tower ID of the core
+     * @param {RestoreCoreParams} request The new tower
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    restoreCore(serverID: string, request: RestoreCoreParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    /**
+     * The body is the content.
+     * @summary Send a content of the lost tower to the new one
+     * @param {string} contentID Content ID
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreContent(contentID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
+    /**
+     * The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+     * @summary Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
+    /**
+     *
+     * @summary Make a blank tower wait for a restore
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    startRestore(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string, any, {}>>;
 }
 declare const DeleteRemoteRoleEnum: {
     readonly Core: "core";
@@ -3645,4 +3801,4 @@ type WLAPI = {
 };
 declare function WeblensAPIFactory(apiEndpoint: string): WLAPI;
 
-export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, DeleteRemoteRoleEnum, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, LaunchBackupRoleEnum, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };
+export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, DeleteRemoteRoleEnum, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, LaunchBackupRoleEnum, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreCoreParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };

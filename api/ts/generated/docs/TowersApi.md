@@ -13,12 +13,17 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**getBackupDocuments**](#getbackupdocuments) | **POST** /tower/backup/documents | Get documents of this server for a backup, including password hashes and API keys|
 |[**getPagedHistoryActions**](#getpagedhistoryactions) | **GET** /tower/history | Get a page of file actions|
 |[**getRemotes**](#getremotes) | **GET** /tower | Get all remotes|
+|[**getRestoreContents**](#getrestorecontents) | **GET** /tower/restore/content | Get the contents that a restore does not have to send any more|
 |[**getRunningTasks**](#getrunningtasks) | **GET** /tower/tasks | Get Running Tasks|
 |[**getServerHealthStatus**](#getserverhealthstatus) | **GET** /health | Get server health status|
 |[**getServerInfo**](#getserverinfo) | **GET** /info | Get server info|
 |[**initializeTower**](#initializetower) | **POST** /tower/init | Initialize the target server|
 |[**launchBackup**](#launchbackup) | **POST** /tower/{serverID}/backup | Launch backup on a tower|
 |[**resetTower**](#resettower) | **POST** /tower/reset | Reset tower|
+|[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new tower|
+|[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one|
+|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one|
+|[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank tower wait for a restore|
 
 # **createRemote**
 > TowerInfo createRemote(request)
@@ -475,6 +480,51 @@ No authorization required
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
+# **getRestoreContents**
+> Array<string> getRestoreContents()
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+const { status, data } = await apiInstance.getRestoreContents();
+```
+
+### Parameters
+This endpoint does not have any parameters.
+
+
+### Return type
+
+**Array<string>**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | Content IDs |  -  |
+|**401** | Unauthorized |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
 # **getRunningTasks**
 > Array<TaskInfo> getRunningTasks()
 
@@ -763,6 +813,212 @@ No authorization required
 |-------------|-------------|------------------|
 |**202** | Accepted |  -  |
 |**404** | Not Found |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **restoreCore**
+> restoreCore(request)
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration,
+    RestoreCoreParams
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+let serverID: string; //Tower ID of the core (default to undefined)
+let request: RestoreCoreParams; //The new tower
+
+const { status, data } = await apiInstance.restoreCore(
+    serverID,
+    request
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **request** | **RestoreCoreParams**| The new tower | |
+| **serverID** | [**string**] | Tower ID of the core | defaults to undefined|
+
+
+### Return type
+
+void (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**202** | Accepted |  -  |
+|**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
+|**404** | Not Found |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **saveRestoreContent**
+> saveRestoreContent()
+
+The body is the content.
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+let contentID: string; //Content ID (default to undefined)
+
+const { status, data } = await apiInstance.saveRestoreContent(
+    contentID
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **contentID** | [**string**] | Content ID | defaults to undefined|
+
+
+### Return type
+
+void (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: */*
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK |  -  |
+|**401** | Unauthorized |  -  |
+|**404** | The body has another content ID |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **saveRestoreDocuments**
+> Array<string> saveRestoreDocuments()
+
+The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+const { status, data } = await apiInstance.saveRestoreDocuments();
+```
+
+### Parameters
+This endpoint does not have any parameters.
+
+
+### Return type
+
+**Array<string>**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: application/json
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | Paths of the files that could not be restored |  -  |
+|**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
+|**409** | Conflict |  -  |
+|**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **startRestore**
+> string startRestore()
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+const { status, data } = await apiInstance.startRestore();
+```
+
+### Parameters
+This endpoint does not have any parameters.
+
+
+### Return type
+
+**string**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: Not defined
+ - **Accept**: text/plain
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**201** | One-time code for the backup tower |  -  |
+|**403** | Setup is only allowed from a private network |  -  |
+|**409** | The tower has data, or a restore has already started |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

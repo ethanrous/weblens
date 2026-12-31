@@ -2944,6 +2944,164 @@
                 }
             }
         },
+        "/tower/restore": {
+            "post": {
+                "security": [],
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Make a blank tower wait for a restore",
+                "operationId": "StartRestore",
+                "responses": {
+                    "201": {
+                        "description": "One-time code for the backup tower",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Setup is only allowed from a private network",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
+                    "409": {
+                        "description": "The tower has data, or a restore has already started",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/tower/restore/content": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Get the contents that a restore does not have to send any more",
+                "operationId": "GetRestoreContents",
+                "responses": {
+                    "200": {
+                        "description": "Content IDs",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/tower/restore/content/{contentID}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The body is the content.",
+                "consumes": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Send a content of the lost tower to the new one",
+                "operationId": "SaveRestoreContent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Content ID",
+                        "name": "contentID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "The body has another content ID",
+                        "schema": {
+                            "$ref": "#/definitions/WeblensErrorInfo"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
+        "/tower/restore/documents": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "The file content have to be on the replacement tower already, sent in a previous call. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one",
+                "operationId": "SaveRestoreDocuments",
+                "responses": {
+                    "200": {
+                        "description": "Paths of the files that could not be restored",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "409": {
+                        "description": "Conflict"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
+                    }
+                }
+            }
+        },
         "/tower/tasks": {
             "get": {
                 "security": [
@@ -3114,6 +3272,65 @@
                 "responses": {
                     "200": {
                         "description": "OK"
+                    }
+                }
+            }
+        },
+        "/tower/{serverID}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "SessionAuth": [
+                            "owner"
+                        ]
+                    },
+                    {
+                        "ApiKeyAuth": [
+                            "owner"
+                        ]
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Restore a core from its backup on a new tower",
+                "operationId": "RestoreCore",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tower ID of the core",
+                        "name": "serverID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new tower",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RestoreCoreParams"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted"
+                    },
+                    "400": {
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "description": "Internal Server Error"
                     }
                 }
             }
@@ -4499,6 +4716,21 @@
                 },
                 "canView": {
                     "type": "boolean"
+                }
+            }
+        },
+        "RestoreCoreParams": {
+            "type": "object",
+            "required": [
+                "address",
+                "code"
+            ],
+            "properties": {
+                "address": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string"
                 }
             }
         },

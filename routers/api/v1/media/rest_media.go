@@ -120,119 +120,6 @@ func GetMediaBatch(ctx ctxservice.RequestContext) {
 	getMediaPaginated(ctx, sort, raw, hidden, int(page), int(limit))
 }
 
-func getMediaByFolders(ctx ctxservice.RequestContext, folderIDs []string, search string, sortDirection, page, limit int, raw bool) {
-	if _, err := auth.RequireFileAccess(ctx, folderIDs, share.SharePermissionViewMedia); err != nil {
-		return
-	}
-
-	if sortDirection == 0 {
-		sortDirection = -1
-	}
-
-	if search != "" {
-		page = 0
-		limit = maxSearchResults
-	}
-
-	media, totalMediaCount, err := getMediaInFolders(ctx, folderIDs, limit, page, sortDirection, raw)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	if totalMediaCount == 0 {
-		batch := reshape.NewMediaBatchInfo(nil)
-		batch.TotalMediaCount = 0
-		ctx.JSON(http.StatusOK, batch)
-
-		return
-	}
-
-	ctx.Log().Trace().Msgf("Got %d media in folder(s) %+v", len(media), folderIDs)
-
-	scores := []float64{}
-
-	if search != "" {
-		// 0.30 raw-cosine floor: image-noise tops ~0.27, real matches start ~0.34.
-		scoredMedia, err := media_service.SortMediaByTextSimilarity(ctx.AppContext, search, media, 0.30)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		media = wlslices.Map(scoredMedia, func(m media_service.ScoreWrapper) *media_model.Media { return m.Media })
-		totalMediaCount = len(media)
-
-		if totalMediaCount == 0 {
-			batch := reshape.NewMediaBatchInfo(nil)
-			batch.TotalMediaCount = 0
-			ctx.JSON(http.StatusOK, batch)
-
-			return
-		}
-
-		scores = wlslices.Map(scoredMedia, func(m media_service.ScoreWrapper) float64 { return m.Score })
-
-		ctx.Log().Trace().Msgf("Search query '%s' got %d matching scored media", search, len(scores))
-	}
-
-	batch := reshape.NewMediaBatchInfo(media, reshape.MediaBatchOptions{Scores: scores})
-	batch.TotalMediaCount = totalMediaCount
-	ctx.JSON(http.StatusOK, batch)
-}
-
-func getMediaByIDs(ctx ctxservice.RequestContext, mediaIDs []string) {
-	var medias []*media_model.Media
-
-	for _, mID := range mediaIDs {
-		m, err := media_model.GetMediaByContentID(ctx, mID)
-		if err != nil {
-			ctx.Log().Error().Stack().Err(err).Msg("Failed to get media by id")
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		// Verify the requester has access to view media of at least one backing file
-		if _, err := auth.RequireAnyFileAccess(ctx, m.GetFiles(), share.SharePermissionViewMedia); err != nil {
-			return
-		}
-
-		medias = append(medias, m)
-	}
-
-	batch := reshape.NewMediaBatchInfo(medias)
-	batch.TotalMediaCount = len(medias)
-	ctx.JSON(http.StatusOK, batch)
-}
-
-func getMediaPaginated(ctx ctxservice.RequestContext, sort string, raw, hidden bool, page, limit int) {
-	var mediaFilter []media_model.ContentID
-
-	ms, err := media_model.GetMedia(ctx, ctx.Requester.Username, sort, 1, mediaFilter, raw, hidden)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	start := page * limit
-	if start > len(ms) {
-		start = len(ms)
-	}
-
-	end := start + limit
-	if end > len(ms) {
-		end = len(ms)
-	}
-
-	batch := reshape.NewMediaBatchInfo(ms[start:end])
-
-	ctx.JSON(http.StatusOK, batch)
-}
-
 // GetMediaTypes godoc
 //
 //	@ID			GetMediaTypes
@@ -408,106 +295,6 @@ func GetMediaImage(ctx ctxservice.RequestContext) {
 	getProcessedMedia(ctx, quality, format)
 }
 
-func streamVideo(ctx ctxservice.RequestContext) {
-	chunkName := ctx.Path("chunkName")
-
-	ctx.Log().Debug().Msgf("Streaming video %s", chunkName)
-
-	mediaID := ctx.Path("mediaID")
-
-	m, err := media_model.GetMediaByContentID(ctx, mediaID)
-	if err != nil {
-		ctx.Error(http.StatusNotFound, err)
-
-		return
-	} else if !media_model.ParseMime(m.MimeType).IsVideo {
-		ctx.Error(http.StatusBadRequest, wlerrors.New("media is not of type video"))
-
-		return
-	}
-
-	streamer, err := media_service.StreamVideo(ctx, m)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	if chunkName != "" {
-		ctx.SetContentType(mime.TypeByExtension(".mp4"))
-
-		// Set headers to ensure caching, but require revalidation
-		ctx.W.Header().Add("Cache-Control", "no-cache")
-
-		modified, err := streamer.GetChunkModified(chunkName)
-		if err == nil {
-			modified = modified.Truncate(time.Second)
-			ctx.SetLastModified(modified)
-
-			modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
-
-			// If the client has sent an If-Modified-Since header, check if the chunk has been modified since then
-			if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
-				ctx.Status(http.StatusNotModified)
-
-				return
-			}
-		} else if !wlerrors.Is(err, media_model.ErrChunkNotFound) {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		chunkFile, err := streamer.GetChunk(chunkName)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-
-			return
-		}
-
-		defer chunkFile.Close() //nolint:errcheck
-
-		_, err = io.Copy(ctx, chunkFile)
-		if err != nil {
-			ctx.Error(http.StatusInternalServerError, err)
-		}
-
-		return
-	}
-
-	listFile, modified, err := streamer.GetListFile()
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-
-	ctx.SetContentType(mime.TypeByExtension(".m3u8"))
-	ctx.W.Header().Add("Cache-Control", "no-cache")
-
-	modified = modified.Truncate(time.Second)
-	ctx.SetLastModified(modified)
-	modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
-
-	if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
-		ctx.Status(http.StatusNotModified)
-
-		return
-	}
-
-	// Players resolve chunk names without the query of the playlist URL, so every entry repeats the share ID.
-	if ctx.Share != nil {
-		listFile = bytes.ReplaceAll(listFile, []byte(".ts\n"), []byte(".ts?shareID="+ctx.Share.ID().Hex()+"\n"))
-	}
-
-	_, err = ctx.Write(listFile)
-	if err != nil {
-		ctx.Error(http.StatusInternalServerError, err)
-
-		return
-	}
-}
-
 // HideMedia godoc
 //
 //	@ID			SetMediaVisibility
@@ -681,6 +468,219 @@ func GetRandomMedia(ctx ctxservice.RequestContext) {
 	ctx.JSON(http.StatusOK, batch)
 }
 
+func getMediaByFolders(ctx ctxservice.RequestContext, folderIDs []string, search string, sortDirection, page, limit int, raw bool) {
+	if _, err := auth.RequireFileAccess(ctx, folderIDs, share.SharePermissionViewMedia); err != nil {
+		return
+	}
+
+	if sortDirection == 0 {
+		sortDirection = -1
+	}
+
+	if search != "" {
+		page = 0
+		limit = maxSearchResults
+	}
+
+	media, totalMediaCount, err := getMediaInFolders(ctx, folderIDs, limit, page, sortDirection, raw)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	if totalMediaCount == 0 {
+		batch := reshape.NewMediaBatchInfo(nil)
+		batch.TotalMediaCount = 0
+		ctx.JSON(http.StatusOK, batch)
+
+		return
+	}
+
+	ctx.Log().Trace().Msgf("Got %d media in folder(s) %+v", len(media), folderIDs)
+
+	scores := []float64{}
+
+	if search != "" {
+		// 0.30 raw-cosine floor: image-noise tops ~0.27, real matches start ~0.34.
+		scoredMedia, err := media_service.SortMediaByTextSimilarity(ctx.AppContext, search, media, 0.30)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		media = wlslices.Map(scoredMedia, func(m media_service.ScoreWrapper) *media_model.Media { return m.Media })
+		totalMediaCount = len(media)
+
+		if totalMediaCount == 0 {
+			batch := reshape.NewMediaBatchInfo(nil)
+			batch.TotalMediaCount = 0
+			ctx.JSON(http.StatusOK, batch)
+
+			return
+		}
+
+		scores = wlslices.Map(scoredMedia, func(m media_service.ScoreWrapper) float64 { return m.Score })
+
+		ctx.Log().Trace().Msgf("Search query '%s' got %d matching scored media", search, len(scores))
+	}
+
+	batch := reshape.NewMediaBatchInfo(media, reshape.MediaBatchOptions{Scores: scores})
+	batch.TotalMediaCount = totalMediaCount
+	ctx.JSON(http.StatusOK, batch)
+}
+
+func getMediaByIDs(ctx ctxservice.RequestContext, mediaIDs []string) {
+	var medias []*media_model.Media
+
+	for _, mID := range mediaIDs {
+		m, err := media_model.GetMediaByContentID(ctx, mID)
+		if err != nil {
+			ctx.Log().Error().Stack().Err(err).Msg("Failed to get media by id")
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		// Verify the requester has access to view media of at least one backing file
+		if _, err := auth.RequireAnyFileAccess(ctx, m.GetFiles(), share.SharePermissionViewMedia); err != nil {
+			return
+		}
+
+		medias = append(medias, m)
+	}
+
+	batch := reshape.NewMediaBatchInfo(medias)
+	batch.TotalMediaCount = len(medias)
+	ctx.JSON(http.StatusOK, batch)
+}
+
+func getMediaPaginated(ctx ctxservice.RequestContext, sort string, raw, hidden bool, page, limit int) {
+	var mediaFilter []media_model.ContentID
+
+	ms, err := media_model.GetMedia(ctx, ctx.Requester.Username, sort, 1, mediaFilter, raw, hidden)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	start := page * limit
+	if start > len(ms) {
+		start = len(ms)
+	}
+
+	end := start + limit
+	if end > len(ms) {
+		end = len(ms)
+	}
+
+	batch := reshape.NewMediaBatchInfo(ms[start:end])
+
+	ctx.JSON(http.StatusOK, batch)
+}
+
+func streamVideo(ctx ctxservice.RequestContext) {
+	chunkName := ctx.Path("chunkName")
+
+	ctx.Log().Debug().Msgf("Streaming video %s", chunkName)
+
+	mediaID := ctx.Path("mediaID")
+
+	m, err := media_model.GetMediaByContentID(ctx, mediaID)
+	if err != nil {
+		ctx.Error(http.StatusNotFound, err)
+
+		return
+	} else if !media_model.ParseMime(m.MimeType).IsVideo {
+		ctx.Error(http.StatusBadRequest, wlerrors.New("media is not of type video"))
+
+		return
+	}
+
+	streamer, err := media_service.StreamVideo(ctx, m)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	if chunkName != "" {
+		ctx.SetContentType(mime.TypeByExtension(".mp4"))
+
+		// Set headers to ensure caching, but require revalidation
+		ctx.W.Header().Add("Cache-Control", "no-cache")
+
+		modified, err := streamer.GetChunkModified(chunkName)
+		if err == nil {
+			modified = modified.Truncate(time.Second)
+			ctx.SetLastModified(modified)
+
+			modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
+
+			// If the client has sent an If-Modified-Since header, check if the chunk has been modified since then
+			if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
+				ctx.Status(http.StatusNotModified)
+
+				return
+			}
+		} else if !wlerrors.Is(err, media_model.ErrChunkNotFound) {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		chunkFile, err := streamer.GetChunk(chunkName)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+
+			return
+		}
+
+		defer chunkFile.Close() //nolint:errcheck
+
+		_, err = io.Copy(ctx, chunkFile)
+		if err != nil {
+			ctx.Error(http.StatusInternalServerError, err)
+		}
+
+		return
+	}
+
+	listFile, modified, err := streamer.GetListFile()
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+
+	ctx.SetContentType(mime.TypeByExtension(".m3u8"))
+	ctx.W.Header().Add("Cache-Control", "no-cache")
+
+	modified = modified.Truncate(time.Second)
+	ctx.SetLastModified(modified)
+	modifiedSince, hasModifiedHeader := ctx.IfModifiedSince()
+
+	if hasModifiedHeader && (modified.Equal(modifiedSince) || modified.Truncate(time.Second).Before(modifiedSince)) {
+		ctx.Status(http.StatusNotModified)
+
+		return
+	}
+
+	// Players resolve chunk names without the query of the playlist URL, so every entry repeats the share ID.
+	if ctx.Share != nil {
+		listFile = bytes.ReplaceAll(listFile, []byte(".ts\n"), []byte(".ts?shareID="+ctx.Share.ID().Hex()+"\n"))
+	}
+
+	_, err = ctx.Write(listFile)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, err)
+
+		return
+	}
+}
+
 // Helper function
 func getMediaInFolders(ctx ctxservice.RequestContext, folderIDs []string, limit, page, sortDirection int, includeRaw bool) ([]*media_model.Media, int, error) {
 	allContentIDs := []string{}
@@ -786,10 +786,6 @@ func getProcessedMedia(ctx ctxservice.RequestContext, q media_model.Quality, for
 		if err != nil {
 			ctx.Error(http.StatusNotFound, err)
 
-			return
-		}
-
-		if _, err := auth.RequireFileAccessOne(ctx, f.ID(), share.SharePermissionViewMedia); err != nil {
 			return
 		}
 

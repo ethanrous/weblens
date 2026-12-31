@@ -33,17 +33,6 @@ type WsAuthorize struct {
 	Auth string `json:"auth"`
 }
 
-// isLoopback returns true if the host is a loopback address (localhost, 127.0.0.1, ::1).
-func isLoopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-
-	ip := net.ParseIP(host)
-
-	return ip != nil && ip.IsLoopback()
-}
-
 var upgrader = gorilla.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
@@ -113,6 +102,17 @@ func Connect(ctx context_service.RequestContext) {
 	}
 
 	go wsMain(ctx, client)
+}
+
+// isLoopback returns true if the host is a loopback address (localhost, 127.0.0.1, ::1).
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
 }
 
 func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
@@ -380,7 +380,7 @@ func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsR
 		return nil
 	}
 
-	jobs.NotifyOwner(ctx.AppContext, websocket_mod.WsResponseInfo{
+	ctx.ClientService.NotifyOwner(ctx, websocket_mod.WsResponseInfo{
 		EventTag: msg.EventTag,
 		Content: websocket_mod.WsData{
 			"backupServerID":   ctx.Remote.TowerID,
@@ -427,13 +427,14 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 		return nil
 	}
 
-	for _, backupTask := range ctx.TaskService.GetTasksByJobName(job.BackupTask) {
+	backupTasks := ctx.TaskService.GetTasksByJobName(job.BackupTask)
+	for _, backupTask := range append(backupTasks, ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask)...) {
 		// Finished backup tasks stay in the task map. The owner sees the result of a complete one in the list of servers.
 		if _, status := backupTask.Status(); status == task_model.TaskSuccess || len(backupTask.GetResults()) == 0 {
 			continue
 		}
 
-		err := c.Send(jobs.NewBackupStateNotification(backupTask))
+		err := c.Send(notify.NewBackupStateNotification(backupTask, false))
 		if err != nil {
 			return err
 		}

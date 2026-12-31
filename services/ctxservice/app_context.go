@@ -185,6 +185,13 @@ func (c AppContext) GetFileService() file.Service {
 	return c.FileService
 }
 
+// WithTowerID returns a copy of AppContext for a local tower with this ID.
+func (c AppContext) WithTowerID(towerID string) AppContext {
+	c.LocalTowerID = towerID
+
+	return c.WithValue("towerID", towerID)
+}
+
 // GetTowerID returns the ID of the local tower.
 func (c AppContext) GetTowerID() string {
 	return c.LocalTowerID

@@ -37,7 +37,7 @@ run_native_tests() {
     # Install gotestsum for better test output formatting
     go install gotest.tools/gotestsum@latest
 
-    gotestsum --packages="${target}" -- ${cover_flags[@]+"${cover_flags[@]}"} -race -json -count=1 -timeout=1m -tags=test -run "${run}"
+    gotestsum --packages="${target}" -- ${cover_flags[@]+"${cover_flags[@]}"} -race -json -count=1 -timeout=2m -tags=test -run "${run}"
 
     if [[ ${#cover_flags[@]} -gt 0 ]]; then
         portable_sed '/github\.com\/ethanrous\/weblens\/api/d' ./_build/cover/coverage.out

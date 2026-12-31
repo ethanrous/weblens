@@ -58,6 +58,9 @@ var ErrDirectoryAlreadyExists = wlerrors.Statusf(http.StatusConflict, "directory
 // ErrFileAlreadyExists is returned when attempting to create a file that already exists.
 var ErrFileAlreadyExists = wlerrors.Statusf(http.StatusConflict, "file already exists")
 
+// ErrInvalidFilename is returned if Weblens or the disk refuses to give a file this name.
+var ErrInvalidFilename = wlerrors.Statusf(http.StatusBadRequest, "invalid filename")
+
 // ErrFileHistoryMissing is returned when file history is missing for a requested operation, but the file exists on the filesystem.
 // Notably this should only be used in the case that history will not be created automatically.
 var ErrFileHistoryMissing = wlerrors.New("file exists on filesystem but no history found")
@@ -236,13 +239,13 @@ func (f *WeblensFileImpl) WithLock(fn func() error) error {
 }
 
 // Readable returns a reader for the file contents.
-func (f *WeblensFileImpl) Readable() (io.Reader, error) {
+func (f *WeblensFileImpl) Readable() (io.ReadCloser, error) {
 	if f.IsDir() {
 		return nil, fmt.Errorf("attempt to read from directory")
 	}
 
 	if f.memOnly {
-		return bytes.NewBuffer(f.buffer), nil
+		return io.NopCloser(bytes.NewBuffer(f.buffer)), nil
 	}
 
 	return f.open(os.O_RDONLY)
