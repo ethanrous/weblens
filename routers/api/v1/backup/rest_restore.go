@@ -24,15 +24,15 @@ import (
 //
 //	@ID			RestoreCore
 //
-//	@Summary	Restore a core from its backup on a new server
+//	@Summary	Restore a core from its backup on a new tower
 //	@Tags		Towers
 //	@Accept		json
 //
 //	@Security	SessionAuth[owner]
 //	@Security	ApiKeyAuth[owner]
 //
-//	@Param		serverID	path	string						true	"Server ID of the core"
-//	@Param		request		body	wlstructs.RestoreCoreParams	true	"The new server"
+//	@Param		serverID	path	string						true	"Tower ID of the core"
+//	@Param		request		body	wlstructs.RestoreCoreParams	true	"The new tower"
 //	@Success	202
 //	@Failure	400
 //	@Failure	401
@@ -61,13 +61,13 @@ func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCorePara
 //
 //	@Security
 //
-//	@Summary	Make a blank server wait for a restore
+//	@Summary	Make a blank tower wait for a restore
 //	@Tags		Towers
 //	@Produce	plain
 //
-//	@Success	201	{string}	string	"One-time code for the backup server"
+//	@Success	201	{string}	string	"One-time code for the backup tower"
 //	@Failure	403	{object}	wlstructs.WeblensErrorInfo	"Setup is only allowed from a private network"
-//	@Failure	409	{object}	wlstructs.WeblensErrorInfo	"The server has data, or a restore has already started"
+//	@Failure	409	{object}	wlstructs.WeblensErrorInfo	"The tower has data, or a restore has already started"
 //	@Failure	500
 //	@Router		/tower/restore [post]
 func StartRestore(ctx ctxservice.RequestContext) {
@@ -77,7 +77,7 @@ func StartRestore(ctx ctxservice.RequestContext) {
 
 	err = cmp.Or(err, usersErr, filesErr)
 	if err == nil && (len(users) != 0 || slices.ContainsFunc(files, (*file_model.WeblensFileImpl).Exists)) {
-		err = wlerrors.Statusf(http.StatusConflict, "this server has users or files, a restore needs one with an empty database and an empty data folder")
+		err = wlerrors.Statusf(http.StatusConflict, "this tower has users or files, a restore needs one with an empty database and an empty data folder")
 	}
 
 	if err == nil {
@@ -133,7 +133,7 @@ func GetRestoreContents(ctx ctxservice.RequestContext) {
 //
 //	@ID				SaveRestoreContent
 //
-//	@Summary		Send a content of the lost server to the new one
+//	@Summary		Send a content of the lost tower to the new one
 //	@Description	The body is the content.
 //	@Tags			Towers
 //	@Accept			octet-stream
@@ -165,7 +165,7 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 //
 //	@ID				SaveRestoreDocuments
 //
-//	@Summary		Send all documents of the lost server to the new one, which becomes the lost one
+//	@Summary		Send all documents of the lost tower to the new one, which becomes the lost one
 //	@Description	The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 //	@Tags			Towers
 //	@Accept			json
@@ -191,7 +191,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 
 	missing, err := tower_service.LinkRestoredFiles(ctx.AppContext)
 	if err == nil {
-		// This gives the server its role, its ID and its keys, so everything that a new request repeats comes before
+		// This gives the tower its role, its ID and its keys, so everything that a new request repeats comes before
 		err = tower_model.ReplaceLocal(ctx, lost)
 	}
 
@@ -212,7 +212,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	}
 
 	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first"))
+		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new tower has all data, but could not finish the restore. Restart it and restore again from the same backup tower. For another one, empty its database and its data folder first"))
 
 		return
 	}

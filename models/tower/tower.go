@@ -25,11 +25,11 @@ const TowerCollectionKey = "towers"
 // Tower role constants.
 const (
 	RoleUninitialized Role = "init"
-	// RoleCore is the role of each initialized server, and of a remote that this server backs up.
+	// RoleCore is the role of each initialized tower, and of a remote that this tower backs up.
 	RoleCore Role = "core"
-	// RoleBackup is the role of a remote that backs up this server.
+	// RoleBackup is the role of a remote that backs up this tower.
 	RoleBackup Role = "backup"
-	// RoleRestore is the role of a blank server that waits for the data of a lost one. Its IncomingKey is the code for that.
+	// RoleRestore is the role of a blank tower that waits for the data of a lost one. Its IncomingKey is the code for that.
 	RoleRestore Role = "restore"
 )
 
@@ -37,7 +37,7 @@ const (
 var ErrTowerNotFound = wlerrors.Statusf(http.StatusNotFound, "no tower found")
 
 // ErrTowerAlreadyInitialized is returned when attempting to initialize an already initialized tower.
-var ErrTowerAlreadyInitialized = wlerrors.Statusf(http.StatusConflict, "the server is already set up, or waits for a restore")
+var ErrTowerAlreadyInitialized = wlerrors.Statusf(http.StatusConflict, "tower is already initialized")
 
 // Instance represents a Weblens tower: the local one, or a remote. A tower that the local one backs up, and that backs it up too, has a remote for each role.
 type Instance struct {
@@ -60,13 +60,13 @@ type Instance struct {
 	// Where the next backup of the documents of a core continues, only the core can read it
 	BackupPosition string `bson:"backupPosition"`
 
-	// The version of this server that made the latest backup
+	// The version of this tower that made the latest backup
 	BackupVersion string `bson:"backupVersion"`
 
 	// The private ID of the tower only in the local database
 	DbID primitive.ObjectID `bson:"_id,omitempty"`
 
-	// The API key of this tower that a backup server uses
+	// The API key of this tower that a backup tower uses
 	IncomingKey string `bson:"incomingKey"`
 	// The API key of a core that this tower uses
 	OutgoingKey string `bson:"outgoingKey"`
@@ -184,7 +184,7 @@ func GetLocal(ctx context.Context) (t Instance, err error) {
 		return t, wlerrors.WithStack(err)
 	}
 
-	// Older versions have a role of its own for a server that backs up others
+	// Older versions have a role of its own for a tower that backs up others
 	if tower.Role == RoleBackup {
 		tower.Role = RoleCore
 	}
@@ -210,7 +210,7 @@ func SetLastBackup(ctx context.Context, tower Instance, lastBackup time.Time, ba
 	return nil
 }
 
-// SetBackupPosition saves where the next backup of a core continues, and the version of this server. It fails if the core was added again since it was read.
+// SetBackupPosition saves where the next backup of a core continues, and the version of this tower. It fails if the core was added again since it was read.
 func SetBackupPosition(ctx context.Context, core Instance, position, version string) error {
 	col, err := db.GetCollection[Instance](ctx, TowerCollectionKey)
 	if err != nil {
@@ -241,7 +241,7 @@ func InitializeLocal(ctx context.Context, tower *Instance) error {
 	return nil
 }
 
-// ReplaceRemotes replaces all remotes with those of another server. The copies that it had of its cores are lost.
+// ReplaceRemotes replaces all remotes with those of another tower. The copies that it had of its cores are lost.
 func ReplaceRemotes(ctx context.Context, remotes []*Instance) error {
 	for _, remote := range remotes {
 		if remote.IsCore() {
@@ -252,7 +252,7 @@ func ReplaceRemotes(ctx context.Context, remotes []*Instance) error {
 	return replace(ctx, bson.M{"isThisTower": false}, remotes)
 }
 
-// ReplaceLocal replaces the local tower, so this server becomes another one.
+// ReplaceLocal replaces the local tower, so this tower becomes another one.
 func ReplaceLocal(ctx context.Context, tower *Instance) error {
 	return replace(ctx, bson.M{"isThisTower": true}, []*Instance{tower})
 }

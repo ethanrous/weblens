@@ -26,7 +26,7 @@ func DownloadContentFromCore(ctx context.Context, core tower_model.Instance, con
 	})
 }
 
-// getContentFolder returns the folder for the contents of a core that this server backs up, or for those of this server if coreID is empty.
+// getContentFolder returns the folder for the contents of a core that this tower backs up, or for those of this tower if coreID is empty.
 func getContentFolder(ctx context_service.AppContext, coreID string) (*file_model.WeblensFileImpl, error) {
 	root, err := ctx.FileService.GetFileByID(ctx, file_model.RestoreTreeKey)
 	if err != nil || coreID == "" {
@@ -41,7 +41,7 @@ func getContentFolder(ctx context_service.AppContext, coreID string) (*file_mode
 	return folder, err
 }
 
-// SaveContent saves a content of a core, or of this server if coreID is empty, under its content ID. If it gets another content, the error is ErrFileNotFound.
+// SaveContent saves a content of a core, or of this tower if coreID is empty, under its content ID. If it gets another content, the error is ErrFileNotFound.
 func SaveContent(ctx context_service.AppContext, coreID, contentID string, write func(dest io.Writer) error) error {
 	folder, err := getContentFolder(ctx, coreID)
 	if err != nil {
@@ -91,7 +91,7 @@ func SaveContent(ctx context_service.AppContext, coreID, contentID string, write
 	return nil
 }
 
-// stream makes a request with a client that does not read the bodies into memory. If the other server does not have the content, the error is ErrFileNotFound.
+// stream makes a request with a client that does not read the bodies into memory. If the other tower does not have the content, the error is ErrFileNotFound.
 func stream(ctx context.Context, tower tower_model.Instance, transport streamTransport, request func(client *api.APIClient) (*http.Response, error)) error {
 	client, err := getAPIClient(ctx, tower)
 	if err != nil {

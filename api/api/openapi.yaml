@@ -2146,7 +2146,7 @@ paths:
             text/plain:
               schema:
                 type: string
-          description: One-time code for the backup server
+          description: One-time code for the backup tower
         "403":
           content:
             text/plain:
@@ -2158,12 +2158,12 @@ paths:
             text/plain:
               schema:
                 $ref: "#/components/schemas/WeblensErrorInfo"
-          description: "The server has data, or a restore has already started"
+          description: "The tower has data, or a restore has already started"
         "500":
           content: {}
           description: Internal Server Error
       security: []
-      summary: Make a blank server wait for a restore
+      summary: Make a blank tower wait for a restore
       tags:
       - Towers
   /tower/restore/content:
@@ -2218,7 +2218,7 @@ paths:
           description: Internal Server Error
       security:
       - ApiKeyAuth: []
-      summary: Send a content of the lost server to the new one
+      summary: Send a content of the lost tower to the new one
       tags:
       - Towers
   /tower/restore/documents:
@@ -2250,7 +2250,7 @@ paths:
           description: Internal Server Error
       security:
       - ApiKeyAuth: []
-      summary: "Send all documents of the lost server to the new one, which becomes\
+      summary: "Send all documents of the lost tower to the new one, which becomes\
         \ the lost one"
       tags:
       - Towers
@@ -2372,7 +2372,7 @@ paths:
     post:
       operationId: RestoreCore
       parameters:
-      - description: Server ID of the core
+      - description: Tower ID of the core
         in: path
         name: serverID
         required: true
@@ -2383,7 +2383,7 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RestoreCoreParams"
-        description: The new server
+        description: The new tower
         required: true
       responses:
         "202":
@@ -2406,7 +2406,7 @@ paths:
         - owner
       - ApiKeyAuth:
         - owner
-      summary: Restore a core from its backup on a new server
+      summary: Restore a core from its backup on a new tower
       tags:
       - Towers
       x-codegen-request-body-name: request

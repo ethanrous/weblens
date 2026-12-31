@@ -206,7 +206,7 @@ func RequirePrivateSetup(allowPublic bool) func(next Handler) Handler {
 	}
 }
 
-// RequireRestoreCode only accepts requests with the code from the setup page as bearer token, while this server waits for a restore.
+// RequireRestoreCode only accepts requests with the code from the setup page as bearer token, while this tower waits for a restore.
 func RequireRestoreCode(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {
 		local, err := tower_model.GetLocal(ctx)
@@ -215,7 +215,7 @@ func RequireRestoreCode(next Handler) Handler {
 		}
 
 		if err == nil {
-			// The data of a server takes longer than this one waits for other requests
+			// The data of a tower takes longer than this one waits for other requests
 			err = http.NewResponseController(ctx.W).SetReadDeadline(time.Time{})
 		}
 
@@ -264,7 +264,7 @@ func WeblensAuth(next Handler) Handler {
 
 		ctx.AppContext = ctx.WithTowerID(local.TowerID)
 
-		// Nobody has a login on a server that is not set up, or that waits for a restore
+		// Nobody has a login on a tower that is not set up, or that waits for a restore
 		if local.Role != tower_model.RoleCore {
 			next.ServeHTTP(ctx)
 

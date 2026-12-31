@@ -238,11 +238,11 @@ func (m BackupMeta) Verify() error {
 type RestoreCoreMeta struct {
 	Core tower.Instance
 
-	// Target is the new server, with the code of the restore as key
+	// Target is the new tower, with the code of the restore as key
 	Target tower.Instance
 }
 
-// MetaString returns a string that is the same for a restore of the same core to the same server.
+// MetaString returns a string that is the same for a restore of the same core to the same tower.
 func (m RestoreCoreMeta) MetaString() string {
 	return fmt.Sprint(RestoreCoreTask, m.Core.TowerID, m.Target.Address)
 }

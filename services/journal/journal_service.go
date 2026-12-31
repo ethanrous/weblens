@@ -22,12 +22,12 @@ const SkipKey = "skipJournal"
 
 type restoredFileKey struct{}
 
-// WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole server is restored.
+// WithRestoredFile returns a context in which a new file counts as the restore of a past one. It gets the same ID if the whole tower is restored.
 func WithRestoredFile(ctx context.Context, pastFileID string) context.Context {
 	return context.WithValue(ctx, restoredFileKey{}, pastFileID)
 }
 
-// RecordNewFile adds a new file to the history of this server, and gives the file its ID.
+// RecordNewFile adds a new file to the history of this tower, and gives the file its ID.
 func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error {
 	// Only the files of users have a history
 	if file.GetPortablePath().RootName() != file_model.UsersTreeKey {
@@ -43,7 +43,7 @@ func RecordNewFile(ctx context.Context, file *file_model.WeblensFileImpl) error 
 
 	pastFileID, isRestored := ctx.Value(restoredFileKey{}).(string)
 
-	// The history of the lost server has all of its files already
+	// The history of the lost tower has all of its files already
 	if local.Role == tower_model.RoleRestore {
 		file.SetID(pastFileID)
 

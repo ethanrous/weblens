@@ -46,14 +46,14 @@ var backupCollections = []backupCollection{
 type backupCollection struct {
 	name string
 
-	// load returns the documents of a core that have the given IDs, by ID, as Extended JSON of MongoDB. They are those of this server if coreID is empty.
+	// load returns the documents of a core that have the given IDs, by ID, as Extended JSON of MongoDB. They are those of this tower if coreID is empty.
 	load func(ctx context.Context, coreID string, ids []string) (json.RawMessage, error)
 
-	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has. It stores them as those of this server if coreID is empty.
+	// save stores the documents that a core returned for the given IDs, and deletes those that it no longer has. It stores them as those of this tower if coreID is empty.
 	save func(ctx context.Context, coreID string, ids []string, documents json.RawMessage) error
 }
 
-// GetContentFile returns the file for a content of a core that this server backs up. It does not have to exist.
+// GetContentFile returns the file for a content of a core that this tower backs up. It does not have to exist.
 func GetContentFile(coreID, contentID string) *file_model.WeblensFileImpl {
 	return file_model.NewWeblensFile(file_model.NewFileOptions{Path: file_model.RestoreDirPath.Child(coreID, true).Child(contentID, false)})
 }

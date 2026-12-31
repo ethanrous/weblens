@@ -2955,11 +2955,11 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Make a blank server wait for a restore",
+                "summary": "Make a blank tower wait for a restore",
                 "operationId": "StartRestore",
                 "responses": {
                     "201": {
-                        "description": "One-time code for the backup server",
+                        "description": "One-time code for the backup tower",
                         "schema": {
                             "type": "string"
                         }
@@ -2971,7 +2971,7 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "The server has data, or a restore has already started",
+                        "description": "The tower has data, or a restore has already started",
                         "schema": {
                             "$ref": "#/definitions/WeblensErrorInfo"
                         }
@@ -3030,7 +3030,7 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Send a content of the lost server to the new one",
+                "summary": "Send a content of the lost tower to the new one",
                 "operationId": "SaveRestoreContent",
                 "parameters": [
                     {
@@ -3077,7 +3077,7 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Send all documents of the lost server to the new one, which becomes the lost one",
+                "summary": "Send all documents of the lost tower to the new one, which becomes the lost one",
                 "operationId": "SaveRestoreDocuments",
                 "responses": {
                     "200": {
@@ -3298,18 +3298,18 @@ const docTemplate = `{
                 "tags": [
                     "Towers"
                 ],
-                "summary": "Restore a core from its backup on a new server",
+                "summary": "Restore a core from its backup on a new tower",
                 "operationId": "RestoreCore",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Server ID of the core",
+                        "description": "Tower ID of the core",
                         "name": "serverID",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "The new server",
+                        "description": "The new tower",
                         "name": "request",
                         "in": "body",
                         "required": true,

@@ -175,7 +175,7 @@ test.describe('Settings Page', () => {
         }
 
         await add('http://localhost:1', 'key')
-        await expect(page.getByText('no Weblens server answers')).toBeVisible()
+        await expect(page.getByText('no tower answers')).toBeVisible()
 
         const core = await startTestBackend(testInfo.parallelIndex + 100, `${testInfo.retry}_core_to_back_up`)
         try {

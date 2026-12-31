@@ -42,8 +42,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// newBlankServer starts a server that is not set up. The servers of a test share the restore tree, so it gets a link to the backup of the core.
-func newBlankServer(t *testing.T, coreSetup, backupSetup setupResult) setupResult {
+// newBlankTower starts a tower that is not set up. The towers of a test share the restore tree, so it gets a link to the backup of the core.
+func newBlankTower(t *testing.T, coreSetup, backupSetup setupResult) setupResult {
 	t.Helper()
 
 	blank, err := setupTestServer(t.Context(), t.Name()+"-new", config.Provider{})
@@ -56,7 +56,7 @@ func newBlankServer(t *testing.T, coreSetup, backupSetup setupResult) setupResul
 	return blank
 }
 
-// startRestore returns the code that a blank server shows.
+// startRestore returns the code that a blank tower shows.
 func startRestore(t *testing.T, blank setupResult) string {
 	t.Helper()
 
@@ -66,7 +66,7 @@ func startRestore(t *testing.T, blank setupResult) string {
 	return code
 }
 
-// restoreCore makes a backup server restore a core, and returns the finished task.
+// restoreCore makes a backup tower restore a core, and returns the finished task.
 func restoreCore(t *testing.T, coreSetup, backupSetup, target setupResult, code string) *task.Task {
 	t.Helper()
 
@@ -83,8 +83,8 @@ func restoreCore(t *testing.T, coreSetup, backupSetup, target setupResult, code 
 	return tasks[0]
 }
 
-// getDocuments returns all documents of a server that are in a backup, by collection.
-func getDocuments(t *testing.T, server setupResult) map[string][]bson.M {
+// getDocuments returns all documents of a tower that are in a backup, by collection.
+func getDocuments(t *testing.T, setup setupResult) map[string][]bson.M {
 	t.Helper()
 
 	documents := map[string][]bson.M{}
@@ -93,7 +93,7 @@ func getDocuments(t *testing.T, server setupResult) map[string][]bson.M {
 		usermodel.UserCollectionKey, auth.TokenCollectionKey, history.FileHistoryCollectionKey, share.ShareCollectionKey, tag.TagCollectionKey,
 		cover.CoverPhotoCollectionKey, media.MediaCollectionKey, featureflags.FeatureFlagCollectionKey, tower.TowerCollectionKey,
 	} {
-		cursor, err := server.ctx.DB.Collection(collection).Find(t.Context(), bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
+		cursor, err := setup.ctx.DB.Collection(collection).Find(t.Context(), bson.M{}, options.Find().SetSort(bson.M{"_id": 1}))
 		require.NoError(t, err)
 
 		found := []bson.M{}
@@ -104,20 +104,20 @@ func getDocuments(t *testing.T, server setupResult) map[string][]bson.M {
 	}
 
 	// These say when a backup was made, which the backup does not know yet
-	for _, server := range documents[tower.TowerCollectionKey] {
-		delete(server, "lastBackup")
-		delete(server, "lastBackupSizeBytes")
+	for _, document := range documents[tower.TowerCollectionKey] {
+		delete(document, "lastBackup")
+		delete(document, "lastBackupSizeBytes")
 	}
 
 	return documents
 }
 
 // getFiles returns the ID, content ID and content of each file and folder of the users, by path.
-func getFiles(t *testing.T, server setupResult) map[string][3]string {
+func getFiles(t *testing.T, setup setupResult) map[string][3]string {
 	t.Helper()
 
 	files := map[string][3]string{}
-	users := filepath.Join(server.cnf.DataPath, "users")
+	users := filepath.Join(setup.cnf.DataPath, "users")
 
 	require.NoError(t, filepath.WalkDir(users, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || path == users {
@@ -127,7 +127,7 @@ func getFiles(t *testing.T, server setupResult) map[string][3]string {
 		relative, err := filepath.Rel(users, path)
 		require.NoError(t, err)
 
-		f, err := server.ctx.FileService.GetFileByFilepath(server.ctx, file.UsersRootPath.Child(relative, entry.IsDir()))
+		f, err := setup.ctx.FileService.GetFileByFilepath(setup.ctx, file.UsersRootPath.Child(relative, entry.IsDir()))
 		require.NoError(t, err)
 
 		content := []byte{}
@@ -189,7 +189,7 @@ func TestRestoreCore(t *testing.T) {
 	// A file on the disk has replaced a folder
 	require.NoError(t, os.WriteFile(home.GetPortablePath().Child("replaced", false).ToAbsolute(), []byte("photo"), 0o600))
 
-	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this server backed up
+	// An upload that did not end, a path that leads out of the folder, and a file of a core that an older version of this tower backed up
 	for name, action := range map[string]history.FileAction{
 		"unfinished":     {TowerID: coreSetup.ctx.LocalTowerID, Size: 1},
 		"../../outside":  {TowerID: coreSetup.ctx.LocalTowerID, ContentID: photo.GetContentID()},
@@ -219,7 +219,7 @@ func TestRestoreCore(t *testing.T) {
 	key, err := auth.GenerateNewToken(coreSetup.ctx, "key", alice.Username)
 	require.NoError(t, err)
 
-	// The lost server backed up this one, which gets the ID of each server that connects
+	// The lost tower backed up this one, which gets the ID of each tower that connects
 	connectedIDs := make(chan string, 1)
 
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +243,7 @@ func TestRestoreCore(t *testing.T) {
 	delete(wantFiles, "alice/lost")
 	delete(wantFiles, "alice/damaged")
 
-	blank := newBlankServer(t, coreSetup, backupSetup)
+	blank := newBlankTower(t, coreSetup, backupSetup)
 	blankID := blank.ctx.LocalTowerID
 	code := startRestore(t, blank)
 
@@ -265,10 +265,10 @@ func TestRestoreCore(t *testing.T) {
 		}
 	}
 
-	// It is the lost server now, and does not copy anything of the other core before a full comparison
-	for _, server := range wantDocuments[tower.TowerCollectionKey] {
-		if server["towerID"] == otherCore.TowerID {
-			server["backupPosition"] = ""
+	// It is the lost tower now, and does not copy anything of the other core before a full comparison
+	for _, document := range wantDocuments[tower.TowerCollectionKey] {
+		if document["towerID"] == otherCore.TowerID {
+			document["backupPosition"] = ""
 		}
 	}
 
@@ -303,7 +303,7 @@ func TestRestoreCore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, sharedFolder.Children, 1)
 
-	// The backup server goes on with the restored one, and only asks for the content that both do not have
+	// The backup tower goes on with the restored one, and only asks for the content that both do not have
 	awaitConnection(t, blank)
 
 	copies := launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks()
@@ -311,19 +311,19 @@ func TestRestoreCore(t *testing.T) {
 	assert.ElementsMatch(t, []string{lost.GetContentID(), damaged.GetContentID(), "replaced-content"}, contentIDs)
 	requireSameDocuments[history.FileAction](t, blank, backupSetup, history.FileHistoryCollectionKey)
 
-	for _, server := range []setupResult{blank, backupSetup} {
-		logs, err := os.ReadFile(server.cnf.LogPath)
+	for _, setup := range []setupResult{blank, backupSetup} {
+		logs, err := os.ReadFile(setup.cnf.LogPath)
 		require.NoError(t, err)
 		assert.False(t, strings.Contains(string(logs), code))
 	}
 }
 
-// setValidator makes the database of a server refuse documents that do not match, until it is empty.
-func setValidator(t *testing.T, server setupResult, collection string, validator bson.M) {
+// setValidator makes the database of a tower refuse documents that do not match, until it is empty.
+func setValidator(t *testing.T, setup setupResult, collection string, validator bson.M) {
 	t.Helper()
 
 	command := bson.D{{Key: "collMod", Value: collection}, {Key: "validator", Value: validator}}
-	require.NoError(t, server.ctx.DB.RunCommand(t.Context(), command).Err())
+	require.NoError(t, setup.ctx.DB.RunCommand(t.Context(), command).Err())
 }
 
 // bodyTransport is a transport that sends this body.
@@ -336,10 +336,10 @@ func (b bodyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // sendDocuments sends the body of the last request of a restore.
-func sendDocuments(t *testing.T, server setupResult, code string, body io.Reader) (*http.Response, error) {
+func sendDocuments(t *testing.T, setup setupResult, code string, body io.Reader) (*http.Response, error) {
 	t.Helper()
 
-	client := getAPIClientFromConfig(server.cnf, code)
+	client := getAPIClientFromConfig(setup.cnf, code)
 	client.GetConfig().HTTPClient = &http.Client{Transport: bodyTransport{body}}
 	_, resp, err := client.TowersAPI.SaveRestoreDocuments(t.Context()).Execute()
 
@@ -356,7 +356,7 @@ func TestRestoreInterrupted(t *testing.T) {
 	launchBackupAndWait(t, backupSetup)
 
 	wantFiles := getFiles(t, coreSetup)
-	blank := newBlankServer(t, coreSetup, backupSetup)
+	blank := newBlankTower(t, coreSetup, backupSetup)
 
 	requireRole := func(role tower.Role) {
 		t.Helper()
@@ -373,7 +373,7 @@ func TestRestoreInterrupted(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// A server with files is not blank
+	// A tower with files is not blank
 	newFile := filepath.Join(blank.cnf.DataPath, "users", "file")
 	require.NoError(t, os.WriteFile(newFile, []byte("new"), 0o600))
 
@@ -383,7 +383,7 @@ func TestRestoreInterrupted(t *testing.T) {
 
 	require.NoError(t, os.Remove(newFile))
 
-	// A restart without any documents ends the code, and the server can be set up or restored
+	// A restart without any documents ends the code, and the tower can be set up or restored
 	code := startRestore(t, blank)
 
 	restart()
@@ -479,7 +479,7 @@ func TestRestoreInterrupted(t *testing.T) {
 	assert.Equal(t, []string{"admin"}, getUsers())
 	assert.Equal(t, wantFiles, getFiles(t, blank))
 
-	// If the answer was lost, the backup server only adds the core again
+	// If the answer was lost, the backup tower only adds the core again
 	restore = restoreCore(t, coreSetup, backupSetup, blank, newCode)
 	require.NoError(t, restore.ReadError())
 	assert.Nil(t, restore.GetChildTaskPool())
@@ -488,7 +488,7 @@ func TestRestoreInterrupted(t *testing.T) {
 
 func TestRestoreIsRefused(t *testing.T) {
 	coreSetup, backupSetup := newCoreAndBackup(t)
-	blank := newBlankServer(t, coreSetup, backupSetup)
+	blank := newBlankTower(t, coreSetup, backupSetup)
 
 	outside := getAPIClientFromConfig(blank.cnf, "")
 	outside.GetConfig().AddDefaultHeader("X-Forwarded-For", "203.0.113.7")
@@ -497,10 +497,10 @@ func TestRestoreIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode)
 
-	callAll := func(server setupResult, code string, status int) {
+	callAll := func(setup setupResult, code string, status int) {
 		t.Helper()
 
-		towers := getAPIClientFromConfig(server.cnf, code).TowersAPI
+		towers := getAPIClientFromConfig(setup.cnf, code).TowersAPI
 		_, contents, _ := towers.GetRestoreContents(t.Context()).Execute()
 		content, _ := towers.SaveRestoreContent(t.Context(), "content").Execute()
 		_, documents, _ := towers.SaveRestoreDocuments(t.Context()).Execute()
@@ -519,12 +519,12 @@ func TestRestoreIsRefused(t *testing.T) {
 	callAll(blank, coreSetup.token, http.StatusUnauthorized)
 	callAll(coreSetup, coreSetup.token, http.StatusUnauthorized)
 
-	// Nobody gets another code, or sets up the server
+	// Nobody gets another code, or sets up the tower
 	_, resp, err = towers.StartRestore(t.Context()).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
-	_, resp, err = towers.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{Name: "server", Username: "admin", Password: "adminadmin1"}).Execute()
+	_, resp, err = towers.InitializeTower(t.Context()).Request(openapi.WlstructsInitServerParams{Name: "tower", Username: "admin", Password: "adminadmin1"}).Execute()
 	require.Error(t, err)
 	assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
@@ -535,10 +535,10 @@ func TestRestoreIsRefused(t *testing.T) {
 	defer otherVersion.Close()
 
 	for reason, target := range map[string]setupResult{
-		"no Weblens server": {address: "http://localhost:1"},
-		"not an address":    {address: "localhost"},
-		"does not wait":     backupSetup,
-		"has the version":   {address: otherVersion.URL},
+		"no tower":        {address: "http://localhost:1"},
+		"not an address":  {address: "localhost"},
+		"does not wait":   backupSetup,
+		"has the version": {address: otherVersion.URL},
 	} {
 		require.ErrorContains(t, restoreCore(t, coreSetup, backupSetup, target, code).ReadError(), reason)
 	}
@@ -549,7 +549,7 @@ func TestRestoreIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 
-	// The backup server can only send collections of a backup, and needs the server itself
+	// The backup tower can only send collections of a backup, and needs the tower itself
 	for _, body := range []string{`{"collection": "sessions", "documents": {"session": {}}}`, `{"collection": "users"`, `{"collection": "towers", "documents": {}}`} {
 		resp, err = sendDocuments(t, blank, code, strings.NewReader(body))
 		require.Error(t, err)

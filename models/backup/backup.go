@@ -1,4 +1,4 @@
-// Package backup reads the documents of this server for a backup, and stores those of the cores that it backs up.
+// Package backup reads the documents of this tower for a backup, and stores those of the cores that it backs up.
 package backup
 
 import (
@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// Row is a document of a core that this server backs up.
+// Row is a document of a core that this tower backs up.
 type Row[T any] struct {
 	// The ID of the core that the document comes from
 	TowerID string `bson:"towerID"`
@@ -38,7 +38,7 @@ func CollectionKey(collection string) string {
 	return "backup." + collection
 }
 
-// Save saves the rows of a core and deletes those IDs that have no row. If towerID is empty, it saves the documents of this server and deletes none.
+// Save saves the rows of a core and deletes those IDs that have no row. If towerID is empty, it saves the documents of this tower and deletes none.
 func Save[T any](ctx context.Context, collection, towerID string, ids []string, rows map[string]*T) error {
 	if towerID == "" {
 		return saveLocal(ctx, collection, rows)
@@ -66,7 +66,7 @@ func Save[T any](ctx context.Context, collection, towerID string, ids []string, 
 	})
 }
 
-// saveLocal saves documents of this server under the IDs that GetByIDs returns for them, also those of a model without an ID.
+// saveLocal saves documents of this tower under the IDs that GetByIDs returns for them, also those of a model without an ID.
 func saveLocal[T any](ctx context.Context, collection string, documents map[string]*T) error {
 	col, err := db.GetCollection[T](ctx, collection)
 	if err != nil {
@@ -83,7 +83,7 @@ func saveLocal[T any](ctx context.Context, collection string, documents map[stri
 	return db.WrapError(err, "failed to save documents of collection [%s]", collection)
 }
 
-// Clear deletes all documents of this server in a collection.
+// Clear deletes all documents of this tower in a collection.
 func Clear(ctx context.Context, collection string) error {
 	col, err := db.GetCollection[struct{}](ctx, collection)
 	if err == nil {
@@ -93,14 +93,14 @@ func Clear(ctx context.Context, collection string) error {
 	return db.WrapError(err, "failed to delete the documents of collection [%s]", collection)
 }
 
-// GetIDs returns the IDs of the documents of a core. If towerID is empty, they are those of this server. An ObjectID becomes its hex form.
+// GetIDs returns the IDs of the documents of a core. If towerID is empty, they are those of this tower. An ObjectID becomes its hex form.
 func GetIDs(ctx context.Context, collection, towerID string) ([]string, error) {
 	rows, err := find[struct{}](ctx, collection, towerID, nil)
 
 	return wlslices.Map(rows, func(r Row[*struct{}]) string { return r.ID }), err
 }
 
-// GetByIDs returns the documents of a core that have one of the given IDs, by ID. If towerID is empty, they are those of this server.
+// GetByIDs returns the documents of a core that have one of the given IDs, by ID. If towerID is empty, they are those of this tower.
 func GetByIDs[T any](ctx context.Context, collection, towerID string, ids []string) (map[string]*T, error) {
 	keys := make(bson.A, 0, len(ids))
 	for _, id := range ids {

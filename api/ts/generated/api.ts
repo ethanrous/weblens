@@ -5530,9 +5530,9 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
-         * @summary Restore a core from its backup on a new server
-         * @param {string} serverID Server ID of the core
-         * @param {RestoreCoreParams} request The new server
+         * @summary Restore a core from its backup on a new tower
+         * @param {string} serverID Tower ID of the core
+         * @param {RestoreCoreParams} request The new tower
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -5568,7 +5568,7 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * The body is the content.
-         * @summary Send a content of the lost server to the new one
+         * @summary Send a content of the lost tower to the new one
          * @param {string} contentID Content ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5602,7 +5602,7 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-         * @summary Send all documents of the lost server to the new one, which becomes the lost one
+         * @summary Send all documents of the lost tower to the new one, which becomes the lost one
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -5632,7 +5632,7 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
-         * @summary Make a blank server wait for a restore
+         * @summary Make a blank tower wait for a restore
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -5877,9 +5877,9 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Restore a core from its backup on a new server
-         * @param {string} serverID Server ID of the core
-         * @param {RestoreCoreParams} request The new server
+         * @summary Restore a core from its backup on a new tower
+         * @param {string} serverID Tower ID of the core
+         * @param {RestoreCoreParams} request The new tower
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -5891,7 +5891,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * The body is the content.
-         * @summary Send a content of the lost server to the new one
+         * @summary Send a content of the lost tower to the new one
          * @param {string} contentID Content ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5904,7 +5904,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-         * @summary Send all documents of the lost server to the new one, which becomes the lost one
+         * @summary Send all documents of the lost tower to the new one, which becomes the lost one
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -5916,7 +5916,7 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Make a blank server wait for a restore
+         * @summary Make a blank tower wait for a restore
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -6095,9 +6095,9 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * 
-         * @summary Restore a core from its backup on a new server
-         * @param {string} serverID Server ID of the core
-         * @param {RestoreCoreParams} request The new server
+         * @summary Restore a core from its backup on a new tower
+         * @param {string} serverID Tower ID of the core
+         * @param {RestoreCoreParams} request The new tower
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -6106,7 +6106,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * The body is the content.
-         * @summary Send a content of the lost server to the new one
+         * @summary Send a content of the lost tower to the new one
          * @param {string} contentID Content ID
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -6116,7 +6116,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-         * @summary Send all documents of the lost server to the new one, which becomes the lost one
+         * @summary Send all documents of the lost tower to the new one, which becomes the lost one
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -6125,7 +6125,7 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
         },
         /**
          * 
-         * @summary Make a blank server wait for a restore
+         * @summary Make a blank tower wait for a restore
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -6315,9 +6315,9 @@ export class TowersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Restore a core from its backup on a new server
-     * @param {string} serverID Server ID of the core
-     * @param {RestoreCoreParams} request The new server
+     * @summary Restore a core from its backup on a new tower
+     * @param {string} serverID Tower ID of the core
+     * @param {RestoreCoreParams} request The new tower
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -6327,7 +6327,7 @@ export class TowersApi extends BaseAPI {
 
     /**
      * The body is the content.
-     * @summary Send a content of the lost server to the new one
+     * @summary Send a content of the lost tower to the new one
      * @param {string} contentID Content ID
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -6338,7 +6338,7 @@ export class TowersApi extends BaseAPI {
 
     /**
      * The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
-     * @summary Send all documents of the lost server to the new one, which becomes the lost one
+     * @summary Send all documents of the lost tower to the new one, which becomes the lost one
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
@@ -6348,7 +6348,7 @@ export class TowersApi extends BaseAPI {
 
     /**
      * 
-     * @summary Make a blank server wait for a restore
+     * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */

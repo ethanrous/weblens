@@ -21,7 +21,7 @@ type Service interface {
 	// CreateFile creates a new file
 	CreateFile(ctx context.Context, parent *WeblensFileImpl, filename string, data ...[]byte) (*WeblensFileImpl, error)
 
-	// LinkContent creates a new file with a content that the server already has
+	// LinkContent creates a new file with a content that the tower already has
 	LinkContent(ctx context.Context, parent *WeblensFileImpl, filename, contentID string) (*WeblensFileImpl, error)
 
 	// CreateFolder creates a new folder

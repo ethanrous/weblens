@@ -11,7 +11,7 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
-// CopyFileFromCore copies a content of a core to its restore folder on the backup, or from there to a new server. Content that is lost is not an error.
+// CopyFileFromCore copies a content of a core to its restore folder on the backup, or from there to a new tower. Content that is lost is not an error.
 func CopyFileFromCore(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.BackupCoreFileMeta)
 

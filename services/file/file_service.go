@@ -246,7 +246,7 @@ func (fs *ServiceImpl) CreateFolder(ctx context.Context, parent *file_model.Webl
 	})
 }
 
-// LinkContent creates a new file in the specified parent directory, as a hard link to a content that this server already has.
+// LinkContent creates a new file in the specified parent directory, as a hard link to a content that this tower already has.
 func (fs *ServiceImpl) LinkContent(ctx context.Context, parent *file_model.WeblensFileImpl, filename, contentID string) (*file_model.WeblensFileImpl, error) {
 	if err := cryptography.ValidateFilename(filename); err != nil {
 		return nil, wlerrors.Errorf("%w: %w", file_model.ErrUnusableFilename, err)

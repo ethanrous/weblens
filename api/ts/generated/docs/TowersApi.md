@@ -20,10 +20,10 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**initializeTower**](#initializetower) | **POST** /tower/init | Initialize the target server|
 |[**launchBackup**](#launchbackup) | **POST** /tower/{serverID}/backup | Launch backup on a tower|
 |[**resetTower**](#resettower) | **POST** /tower/reset | Reset tower|
-|[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new server|
-|[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost server to the new one|
-|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Send all documents of the lost server to the new one, which becomes the lost one|
-|[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank server wait for a restore|
+|[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new tower|
+|[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one|
+|[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Send all documents of the lost tower to the new one, which becomes the lost one|
+|[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank tower wait for a restore|
 
 # **createRemote**
 > TowerInfo createRemote(request)
@@ -833,8 +833,8 @@ import {
 const configuration = new Configuration();
 const apiInstance = new TowersApi(configuration);
 
-let serverID: string; //Server ID of the core (default to undefined)
-let request: RestoreCoreParams; //The new server
+let serverID: string; //Tower ID of the core (default to undefined)
+let request: RestoreCoreParams; //The new tower
 
 const { status, data } = await apiInstance.restoreCore(
     serverID,
@@ -846,8 +846,8 @@ const { status, data } = await apiInstance.restoreCore(
 
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
-| **request** | **RestoreCoreParams**| The new server | |
-| **serverID** | [**string**] | Server ID of the core | defaults to undefined|
+| **request** | **RestoreCoreParams**| The new tower | |
+| **serverID** | [**string**] | Tower ID of the core | defaults to undefined|
 
 
 ### Return type
@@ -1016,9 +1016,9 @@ No authorization required
 ### HTTP response details
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
-|**201** | One-time code for the backup server |  -  |
+|**201** | One-time code for the backup tower |  -  |
 |**403** | Setup is only allowed from a private network |  -  |
-|**409** | The server has data, or a restore has already started |  -  |
+|**409** | The tower has data, or a restore has already started |  -  |
 |**500** | Internal Server Error |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

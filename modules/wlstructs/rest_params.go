@@ -152,7 +152,7 @@ type RestoreFilesParams struct {
 	Timestamp   int64    `json:"timestamp" format:"int64"`
 } //	@name	RestoreFilesBody
 
-// RestoreCoreParams names the new server for a restore, and the code that it shows.
+// RestoreCoreParams names the new tower for a restore, and the code that it shows.
 type RestoreCoreParams struct {
 	Address string `json:"address" validate:"required"`
 	Code    string `json:"code" validate:"required"`

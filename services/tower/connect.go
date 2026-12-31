@@ -56,17 +56,17 @@ func readResponse[T any](ctx context.Context, resp *http.Response, respErr error
 	return body, wlerrors.Wrap(err, "failed to read the response")
 }
 
-// getServerInfo returns what the server at address says about itself, and a client for it. Its error is for the user.
-func getServerInfo(ctx context.Context, address string) (*api.APIClient, *api.TowerInfo, error) {
+// getTowerInfo returns what the tower at address says about itself, and a client for it. Its error is for the user.
+func getTowerInfo(ctx context.Context, address string) (*api.APIClient, *api.TowerInfo, error) {
 	client, err := getAPIClient(ctx, tower_model.Instance{Address: address})
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// Without a key, a server that answers and a key that it refuses are two different errors
+	// Without a key, a tower that answers and a key that it refuses are two different errors
 	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
 	if err != nil {
-		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
+		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no tower answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
 	}
 
 	return client, info, nil
@@ -86,7 +86,7 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 		return core, err
 	}
 
-	client, info, err := getServerInfo(ctx, address)
+	client, info, err := getTowerInfo(ctx, address)
 	if err != nil {
 		return core, err
 	}

@@ -33,7 +33,7 @@ func ConnectToCores(ctx context_service.AppContext) {
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
 
-		// A restore changes the ID of this server
+		// A restore changes the ID of this tower
 		local, localErr := tower_model.GetLocal(ctx)
 		connections, disconnect := context.WithCancel(ctx.WithTowerID(local.TowerID))
 

@@ -20,10 +20,10 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-// WriteDocuments replaces the documents of this server with those from readDocuments, and can be repeated.
-// It returns the lost server itself without saving it, because that turns this server into the lost one.
+// WriteDocuments replaces the documents of this tower with those from readDocuments, and can be repeated.
+// It returns the lost tower itself without saving it, because that turns this tower into the lost one.
 func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Instance, err error) {
-	// The users leave last and come first, because a restart without users makes this server blank
+	// The users leave last and come first, because a restart without users makes this tower blank
 	for _, c := range slices.Backward(backupCollections) {
 		if c.name != tower_model.TowerCollectionKey {
 			err = backup_model.Clear(ctx, c.name)
@@ -66,7 +66,7 @@ func WriteDocuments(ctx context.Context, src io.Reader) (local *tower_model.Inst
 
 	i := slices.IndexFunc(remotes, func(t *tower_model.Instance) bool { return t.IsThisTower })
 	if i == -1 {
-		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the server are not complete")
+		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the tower are not complete")
 	}
 
 	local = remotes[i]

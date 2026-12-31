@@ -20,10 +20,10 @@ Method | HTTP request | Description
 [**InitializeTower**](TowersAPI.md#InitializeTower) | **Post** /tower/init | Initialize the target server
 [**LaunchBackup**](TowersAPI.md#LaunchBackup) | **Post** /tower/{serverID}/backup | Launch backup on a tower
 [**ResetTower**](TowersAPI.md#ResetTower) | **Post** /tower/reset | Reset tower
-[**RestoreCore**](TowersAPI.md#RestoreCore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new server
-[**SaveRestoreContent**](TowersAPI.md#SaveRestoreContent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost server to the new one
-[**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/documents | Send all documents of the lost server to the new one, which becomes the lost one
-[**StartRestore**](TowersAPI.md#StartRestore) | **Post** /tower/restore | Make a blank server wait for a restore
+[**RestoreCore**](TowersAPI.md#RestoreCore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new tower
+[**SaveRestoreContent**](TowersAPI.md#SaveRestoreContent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one
+[**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/documents | Send all documents of the lost tower to the new one, which becomes the lost one
+[**StartRestore**](TowersAPI.md#StartRestore) | **Post** /tower/restore | Make a blank tower wait for a restore
 
 
 
@@ -1034,7 +1034,7 @@ No authorization required
 
 > RestoreCore(ctx, serverID).Request(request).Execute()
 
-Restore a core from its backup on a new server
+Restore a core from its backup on a new tower
 
 ### Example
 
@@ -1049,8 +1049,8 @@ import (
 )
 
 func main() {
-	serverID := "serverID_example" // string | Server ID of the core
-	request := *openapiclient.NewRestoreCoreParams("Address_example", "Code_example") // RestoreCoreParams | The new server
+	serverID := "serverID_example" // string | Tower ID of the core
+	request := *openapiclient.NewRestoreCoreParams("Address_example", "Code_example") // RestoreCoreParams | The new tower
 
 	configuration := openapiclient.NewConfiguration()
 	apiClient := openapiclient.NewAPIClient(configuration)
@@ -1068,7 +1068,7 @@ func main() {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 **ctx** | **context.Context** | context for authentication, logging, cancellation, deadlines, tracing, etc.
-**serverID** | **string** | Server ID of the core | 
+**serverID** | **string** | Tower ID of the core | 
 
 ### Other Parameters
 
@@ -1078,7 +1078,7 @@ Other parameters are passed through a pointer to a apiRestoreCoreRequest struct 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
 
- **request** | [**RestoreCoreParams**](RestoreCoreParams.md) | The new server | 
+ **request** | [**RestoreCoreParams**](RestoreCoreParams.md) | The new tower | 
 
 ### Return type
 
@@ -1102,7 +1102,7 @@ No authorization required
 
 > SaveRestoreContent(ctx, contentID).Execute()
 
-Send a content of the lost server to the new one
+Send a content of the lost tower to the new one
 
 
 
@@ -1170,7 +1170,7 @@ No authorization required
 
 > []string SaveRestoreDocuments(ctx).Execute()
 
-Send all documents of the lost server to the new one, which becomes the lost one
+Send all documents of the lost tower to the new one, which becomes the lost one
 
 
 
@@ -1231,7 +1231,7 @@ No authorization required
 
 > string StartRestore(ctx).Execute()
 
-Make a blank server wait for a restore
+Make a blank tower wait for a restore
 
 ### Example
 

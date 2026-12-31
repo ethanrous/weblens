@@ -21,7 +21,7 @@ Self-hosted file management and photo server.
 | Background jobs and the task system (`models/task`) | `services/jobs/` |
 | Media rows, media types, thumbnails (`services/media`) | `models/media/` |
 | Semantic search (`models/embedding`) | `services/embed/`, `embed/` |
-| Server setup, servers that back up others | `services/tower/` |
+| Tower setup, towers that back up others | `services/tower/` |
 | Routes, access checks, Swagger (`routers/router`, `services/auth`) | `routers/api/v1/` |
 | Websocket messages (`services/notify`) | `routers/api/v1/websocket/` |
 | Portable paths, errors, configuration | `modules/wlfs/`, `modules/wlerrors/`, `modules/config/` |
@@ -62,6 +62,7 @@ Dev servers: frontend `:3000` (proxies the API), backend `:8080`. Servers of oth
 ## Rules for all code
 
 - All MongoDB access lives in `models/`. If a service or a route needs a query, add a function to the model package that owns the collection. Do not use `db.GetCollection` or `bson` filters in `services/` or `routers/`. Tests may use them for setup when no model function fits.
+- A Weblens server is a "tower" in names, comments, texts and docs. "Server" is only the HTTP server.
 - Never add startup hooks that migrate, backfill or clean up stored data. New code has to cope with old documents.
 - Errors and responses for the client contain only portable paths, built with `wlfs.Filepath`. No string replacement on paths.
 - Do not add singletons or other changing state in package variables. State belongs to a service in the `AppContext` or to the database. First check if a service already knows it. For example, `TaskService` knows all running tasks, and gives the same task to two requests for the same work.

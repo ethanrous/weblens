@@ -12,7 +12,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// GetChangedIDs returns the IDs of the documents of this server that changed after position, by collection, and the position to continue from.
+// GetChangedIDs returns the IDs of the documents of this tower that changed after position, by collection, and the position to continue from.
 // If position is empty or not usable, isFull is true and ids has every document.
 func GetChangedIDs(ctx context.Context, position string, collections []string) (ids map[string][]string, next string, isFull bool, err error) {
 	// The default is to wait a second for new changes

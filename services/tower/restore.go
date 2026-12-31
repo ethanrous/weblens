@@ -25,9 +25,9 @@ type documentChunk struct {
 	Documents  json.RawMessage `json:"documents"`
 }
 
-// SendBackup sends the backup of a core to a blank server and makes it that core. It returns the paths of the files that the server cannot create.
+// SendBackup sends the backup of a core to a blank tower and makes it that core. It returns the paths of the files that the tower cannot create.
 func SendBackup(ctx context_service.AppContext, core, target tower_model.Instance, sendContents func(contents []history.Content) error) (missing []string, err error) {
-	_, info, err := getServerInfo(ctx, target.Address)
+	_, info, err := getTowerInfo(ctx, target.Address)
 	if err != nil {
 		return nil, err
 	}
@@ -37,9 +37,9 @@ func SendBackup(ctx context_service.AppContext, core, target tower_model.Instanc
 		// The answer of the last request of an earlier restore was lost
 		return nil, nil
 	case info.Role != string(tower_model.RoleRestore):
-		return nil, wlerrors.Statusf(http.StatusConflict, "the server at [%s] does not wait for a restore, look at its setup page", target.Address)
+		return nil, wlerrors.Statusf(http.StatusConflict, "the tower at [%s] does not wait for a restore, look at its setup page", target.Address)
 	case info.GetBuildVersion() != config.BuildVersion():
-		return nil, wlerrors.Statusf(http.StatusConflict, "the server at [%s] has the version [%s], a restore needs the version of this server [%s]", target.Address, info.GetBuildVersion(), config.BuildVersion())
+		return nil, wlerrors.Statusf(http.StatusConflict, "the tower at [%s] has the version [%s], a restore needs the version of this tower [%s]", target.Address, info.GetBuildVersion(), config.BuildVersion())
 	}
 
 	client, err := getAPIClient(ctx, target)
@@ -82,7 +82,7 @@ func SendBackup(ctx context_service.AppContext, core, target tower_model.Instanc
 	return missing, err
 }
 
-// SendContent streams a content of a core from its backup to a new server. If the backup has another content under this ID, the error is ErrFileNotFound.
+// SendContent streams a content of a core from its backup to a new tower. If the backup has another content under this ID, the error is ErrFileNotFound.
 func SendContent(ctx context.Context, core, target tower_model.Instance, contentID string) error {
 	content := GetContentFile(core.TowerID, contentID)
 	if !content.Exists() {

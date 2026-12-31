@@ -5,7 +5,7 @@ The file service: every change to a file goes through it, because it has to reac
 - Disk operations are in `file_system.go` (`touch`, `mkdir`, `rename`, `remove`, `exists`, `isTaken`, `getChildFilepaths`). Add new ones there, with a `wlfs.Filepath` as parameter.
 - Errors of the `os` package contain the absolute path. Return them with the portable one, as `touch` does.
 - `exists` follows symlinks. Use `isTaken` to find out if a name is free, it also sees a broken symlink.
-- Create files and folders with `CreateFile`, `CreateFolder` and `LinkContent`, which makes a file with a content that the server already has. Their common part `createIn` locks the parent, so a load of the folder sees the new file on disk and in memory, or not at all.
+- Create files and folders with `CreateFile`, `CreateFolder` and `LinkContent`, which makes a file with a content that the tower already has. Their common part `createIn` locks the parent, so a load of the folder sees the new file on disk and in memory, or not at all.
 - Pick a free name with `MakeUniqueChildName` while you hold the lock of the folder, and keep the lock until the name is used. A caller outside of this package has no lock: it creates the file, and tries the next name if that one is taken, as `restoreFile` in the REST handler does.
 - Load folders before you take a lock. `loadOneDirectory` takes the lock of the folder that it loads.
 - Only files in memory get a history entry. `RecursiveEnsureChildrenLoaded` loads everything below a folder.
@@ -15,9 +15,9 @@ The file service: every change to a file goes through it, because it has to reac
 - Deleted content stays in the `RESTORE` tree as a hard link. The name is the content ID. The content of a core that this server backs up is below a folder with the tower ID of the core.
 - Of the `CACHES` tree, only the zips are in memory. `GetMediaCacheByFilename` returns a file without a parent. `DeleteCacheFile` handles both.
 - Only the files in `USERS` have a history, an owner and events. For files of the other trees, `CreateFile`, `CreateFolder`, `DeleteFiles` and `GetChildren` only change the disk and the memory, and `RenameFile` and `MoveFiles` return an error. A folder in `RESTORE` can be loaded without a history. `CACHES` is not loaded that way, because it has every thumbnail, and zips that a crash left incomplete.
-- Of the files of a core, a backup server has only the content, no names or folders (`SaveContent` in `services/tower`).
-- `GetFileByContentID` finds any content of this server. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree. It reads the content if several files have it, because one of them can be changed on the disk.
+- Of the files of a core, a backup tower has only the content, no names or folders (`SaveContent` in `services/tower`).
+- `GetFileByContentID` finds any content of this tower. Deleted content is in the `RESTORE` tree, the content of other files only at their path in the `USERS` tree. It reads the content if several files have it, because one of them can be changed on the disk.
 - `linkToRestore` puts deleted content into the `RESTORE` tree on the disk only, so do not rely on the files that are in memory there.
-- The methods know nothing about restores, backups or cores. Their callers do: the handler `restoreFiles` for past files of a user, `LinkRestoredFiles` in `services/tower` for a whole server.
+- The methods know nothing about restores, backups or cores. Their callers do: the handler `restoreFiles` for past files of a user, `LinkRestoredFiles` in `services/tower` for a whole tower.
 - `journal.RecordNewFile` decides if a new file gets a history entry, which one, and its ID. A method here has no check of its own for that.
 - Tests: `newIntegrationTestContext` gives a file service with a database, temporary folders and a user. `reloadFileService` acts like a restart. These tests are in the package `file` itself.

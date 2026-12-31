@@ -21,7 +21,7 @@ func GetFileOwner(ctx context.Context, file *file_model.WeblensFileImpl) (*user_
 	return user_model.GetUserByUsername(ctx, username)
 }
 
-// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the server needs.
+// refuseUserDirectories returns an error if one of the files is the home or trash directory of a user, or a folder that the tower needs.
 func refuseUserDirectories(files ...*file_model.WeblensFileImpl) error {
 	for _, f := range files {
 		path := f.GetPortablePath()

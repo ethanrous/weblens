@@ -96,10 +96,10 @@ func DoBackup(tsk *task.Task) {
 	tsk.Success()
 }
 
-// maxMissingFiles is the number of paths in an event, because servers refuse large events.
+// maxMissingFiles is the number of paths in an event, because towers refuse large events.
 const maxMissingFiles = 1000
 
-// RestoreCore sends the backup of a core to a new server, which becomes the core, and goes on with the backups of it.
+// RestoreCore sends the backup of a core to a new tower, which becomes the core, and goes on with the backups of it.
 func RestoreCore(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.RestoreCoreMeta)
 

@@ -1686,7 +1686,7 @@ type ApiRestoreCoreRequest struct {
 	request *RestoreCoreParams
 }
 
-// The new server
+// The new tower
 func (r ApiRestoreCoreRequest) Request(request RestoreCoreParams) ApiRestoreCoreRequest {
 	r.request = &request
 	return r
@@ -1697,10 +1697,10 @@ func (r ApiRestoreCoreRequest) Execute() (*http.Response, error) {
 }
 
 /*
-RestoreCore Restore a core from its backup on a new server
+RestoreCore Restore a core from its backup on a new tower
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
- @param serverID Server ID of the core
+ @param serverID Tower ID of the core
  @return ApiRestoreCoreRequest
 */
 func (a *TowersAPIService) RestoreCore(ctx context.Context, serverID string) ApiRestoreCoreRequest {
@@ -1792,7 +1792,7 @@ func (r ApiSaveRestoreContentRequest) Execute() (*http.Response, error) {
 }
 
 /*
-SaveRestoreContent Send a content of the lost server to the new one
+SaveRestoreContent Send a content of the lost tower to the new one
 
 The body is the content.
 
@@ -1894,7 +1894,7 @@ func (r ApiSaveRestoreDocumentsRequest) Execute() ([]string, *http.Response, err
 }
 
 /*
-SaveRestoreDocuments Send all documents of the lost server to the new one, which becomes the lost one
+SaveRestoreDocuments Send all documents of the lost tower to the new one, which becomes the lost one
 
 The contents have to be there already. The body is a stream of JSON values. Each one has the name of a collection and some of its documents by ID, as Extended JSON of MongoDB.
 
@@ -1993,7 +1993,7 @@ func (r ApiStartRestoreRequest) Execute() (string, *http.Response, error) {
 }
 
 /*
-StartRestore Make a blank server wait for a restore
+StartRestore Make a blank tower wait for a restore
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @return ApiStartRestoreRequest

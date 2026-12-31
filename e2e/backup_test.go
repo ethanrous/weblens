@@ -344,7 +344,7 @@ func TestBackupFiles(t *testing.T) {
 }
 
 func TestSaveContent(t *testing.T) {
-	server, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore)})
+	setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleCore)})
 	require.NoError(t, err)
 
 	contentHash := sha256.New()
@@ -353,7 +353,7 @@ func TestSaveContent(t *testing.T) {
 
 	errInterrupted := wlerrors.New("interrupted")
 
-	// The contents of a core have a folder, and those of the server itself are next to it
+	// The contents of a core have a folder, and those of the tower itself are next to it
 	for _, coreID := range []string{"core", ""} {
 		// These downloads run at the same time. One of them ends early, and one has other content.
 		var started, done sync.WaitGroup
@@ -361,7 +361,7 @@ func TestSaveContent(t *testing.T) {
 		for i, wantErr := range []error{nil, errInterrupted, file.ErrFileNotFound, nil, nil} {
 			started.Add(1)
 			done.Go(func() {
-				err := tower_service.SaveContent(server.ctx, coreID, contentID, func(dest io.Writer) error {
+				err := tower_service.SaveContent(setup.ctx, coreID, contentID, func(dest io.Writer) error {
 					_, err := io.WriteString(dest, "first half, ")
 					assert.NoError(t, err)
 
@@ -806,7 +806,7 @@ func TestAddAndRemoveCore(t *testing.T) {
 	for name, core := range map[string]struct{ address, key, reason string }{
 		"no address":           {"", coreSetup.token, "not an address"},
 		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token, "not an address"},
-		"no server":            {"http://localhost:1", coreSetup.token, "no Weblens server"},
+		"no tower":             {"http://localhost:1", coreSetup.token, "no tower"},
 		"malformed key":        {coreSetup.address, "wrong", "API key"},
 		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup), "API key"},
 		"key of another admin": {coreSetup.address, adminKey.GetToken(), "API key"},
