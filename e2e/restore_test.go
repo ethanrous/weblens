@@ -119,12 +119,12 @@ func TestRestoreCore(t *testing.T) {
 	key, err := auth.GenerateNewToken(coreSetup.ctx, "key", alice.Username)
 	require.NoError(t, err)
 
-	// The lost tower backed up this one, which gets the ID of each tower that connects
-	connectedIDs := make(chan string, 1)
+	// The lost tower backed up this one, which gets the ID of the first tower that connects, and of the first one that makes a backup
+	requesterIDs := map[string]chan string{"/api/v1/ws": make(chan string, 1), "/api/v1/tower/backup/changes": make(chan string, 1)}
 
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
-		case connectedIDs <- r.Header.Get(tower_service.TowerIDHeader):
+		case requesterIDs[r.URL.Path] <- r.Header.Get(tower_service.TowerIDHeader):
 		default:
 		}
 
@@ -179,7 +179,9 @@ func TestRestoreCore(t *testing.T) {
 	assert.Equal(t, wantDocuments, getDocuments(t, blank))
 	assert.Equal(t, wantFiles, getFiles(t, blank))
 
-	assert.Equal(t, coreSetup.ctx.LocalTowerID, <-connectedIDs)
+	for path, ids := range requesterIDs {
+		assert.Equal(t, coreSetup.ctx.LocalTowerID, <-ids, path)
+	}
 
 	// Passwords, API keys, shares and past files work
 	signIn(t, blank.cnf, alice.Username, "AlicePass1")
@@ -234,6 +236,7 @@ func TestRestoreInterrupted(t *testing.T) {
 	require.NoError(t, err)
 	_, err = coreSetup.ctx.FileService.CreateFile(coreSetup.ctx, home, "file", []byte("content"))
 	require.NoError(t, err)
+	require.NoError(t, tower.SaveTower(coreSetup.ctx, &tower.Instance{TowerID: "othercore", Name: "other", Role: tower.RoleCore, Address: "http://localhost:1", OutgoingKey: "key"}))
 	launchBackupAndWait(t, backupSetup)
 
 	wantFiles := getFiles(t, coreSetup)
@@ -321,7 +324,7 @@ func TestRestoreInterrupted(t *testing.T) {
 	assert.Empty(t, getUsers())
 
 	// The last write fails, and the documents and files that are there stay unused after a restart
-	setValidator(t, blank, tower.TowerCollectionKey, bson.M{"towerRole": bson.M{"$ne": tower.RoleCore}})
+	setValidator(t, blank, tower.TowerCollectionKey, bson.M{"$nor": bson.A{bson.M{"isThisTower": true, "towerRole": tower.RoleCore}}})
 
 	setupPage := openSetupPage(t, blank)
 	require.Error(t, restoreCore(t, coreSetup, backupSetup, blank, newCode).ReadError())
@@ -331,6 +334,7 @@ func TestRestoreInterrupted(t *testing.T) {
 	restart()
 	requireRole(tower.RoleRestore)
 	assert.Equal(t, []string{"admin"}, getUsers())
+	assert.Empty(t, blank.ctx.TaskService.GetTasksByJobName(job.BackupTask))
 
 	_, resp, err = signIn(t, blank.cnf, "admin", "adminadmin1").UsersAPI.GetUser(t.Context()).Execute()
 	require.Error(t, err)
@@ -484,7 +488,7 @@ func TestRestoreIsRefused(t *testing.T) {
 func newBlankTower(t *testing.T, coreSetup, backupSetup setupResult) setupResult {
 	t.Helper()
 
-	blank, err := setupTestServer(t.Context(), t.Name()+"-new", config.Provider{})
+	blank, err := setupTestServer(t.Context(), t.Name()+"-new", config.Provider{DoAutomaticBackup: true, BackupInterval: 50 * time.Millisecond})
 	require.NoError(t, err)
 	require.NoError(t, os.Symlink(
 		filepath.Join(backupSetup.cnf.DataPath, ".restore", coreSetup.ctx.LocalTowerID),

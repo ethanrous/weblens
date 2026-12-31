@@ -18,7 +18,8 @@ Setup and reset of a tower, and requests between towers. A tower is a Weblens se
 - Core and backup can run different versions, so new response fields have to be optional. The generated Go client ignores fields that it does not know, `scripts/swaggo.bash` takes the check out.
 - Decode a response into the `wlstructs` type that the other tower encodes, with `readResponse`.
 - The generated client reads every request and response into memory. `stream` sends and receives without that.
-- A setup that fails has to leave no owner and an uninitialized tower, so that it can run again (`Initialize`).
+- A setup that fails has to leave all accounts as they were and an uninitialized tower, so that it can run again (`Initialize`).
+- Only a tower without users sets itself up from the config (`initTower`).
 - `ResetTower` ends every session, API key, websocket and connection to a remote. A new kind of login has to end there too. The tower keeps its ID.
 - A backup copies the documents, and then each content of the stored history that its restore folder does not have (`services/jobs/backup_core.go`). It asks for content by ID, so it does not matter if a file was moved or deleted. The next backup completes one that failed.
 - A file that was changed on the disk of the core has another content than its history. If the backup has the old content, it does not notice the change. If not, each backup downloads the new one and throws it away, because nothing refers to it. It has to be fixed on the core.
