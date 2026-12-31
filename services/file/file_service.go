@@ -146,6 +146,10 @@ func (fs *ServiceImpl) GetFileByFilepath(ctx context.Context, filepath file_syst
 			continue
 		}
 
+		if !childFile.IsDir() {
+			return nil, wlerrors.Errorf("%w: [%s] is not a folder", file_model.ErrFileNotFound, childFile.GetPortablePath())
+		}
+
 		if !childFile.ChildrenLoaded() && shouldLoadNew {
 			_, err = loadOneDirectory(appCtx, childFile)
 			if err != nil {
