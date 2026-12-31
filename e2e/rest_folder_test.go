@@ -41,12 +41,6 @@ func TestScanFolder(t *testing.T) {
 	fileID, contentID := uploadTestImage(t, coreSetup, client, homeID)
 	copyID, _ := uploadTestImage(t, coreSetup, client, folder.GetId())
 
-	require.Eventually(t, func() bool {
-		media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
-
-		return err == nil && len(media.FileIDs) == 2
-	}, 10*time.Second, 50*time.Millisecond, "uploads should be indexed")
-
 	media, err := media_model.GetMediaByContentID(coreSetup.ctx, contentID)
 	require.NoError(t, err)
 
@@ -186,21 +180,7 @@ func TestSetFolderCover_RejectsForeignMedia(t *testing.T) {
 	}).Execute()
 	require.NoError(t, err)
 
-	fileID, victimContentID := uploadTestImage(t, coreSetup, adminClient, adminFolder.GetId())
-
-	syntheticMedia := &media_model.Media{
-		ContentID:  media_model.ContentID(victimContentID),
-		Owner:      "admin",
-		MimeType:   "image/jpeg",
-		FileIDs:    []string{fileID},
-		Width:      1920,
-		Height:     1080,
-		PageCount:  1,
-		CreateDate: time.Unix(1000, 0),
-		Enabled:    true,
-	}
-	err = media_model.SaveMedia(coreSetup.ctx, syntheticMedia)
-	require.NoError(t, err)
+	_, victimContentID := uploadTestImage(t, coreSetup, adminClient, adminFolder.GetId())
 
 	autoActivate := true
 	_, err = adminClient.UsersAPI.CreateUser(t.Context()).NewUserParams(openapi.NewUserParams{

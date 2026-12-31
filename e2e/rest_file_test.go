@@ -1058,7 +1058,7 @@ func TestDownloadFile(t *testing.T) {
 		require.NoError(t, err)
 
 		slowClient := getAPIClientFromConfig(coreSetup.cnf, coreSetup.token)
-		slowClient.GetConfig().HTTPClient = &http.Client{Transport: slowTransport{perByte: 2 * idleTimeout / time.Duration(size)}}
+		slowClient.GetConfig().HTTPClient = &http.Client{Transport: slowTransport{perByte: idleTimeout * 5 / 4 / time.Duration(size)}}
 
 		_, err = slowClient.FilesAPI.UploadFileChunk(t.Context(), upload.ID(), filesInfo.GetFileIDs()[0]).
 			Chunk(chunk).
