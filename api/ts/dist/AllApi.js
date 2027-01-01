@@ -3148,7 +3148,7 @@ var ShareApiAxiosParamCreator = function(configuration) {
       };
     },
     /**
-     * 
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -3316,7 +3316,7 @@ var ShareApiFp = function(configuration) {
       return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
     },
     /**
-     * 
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -3412,7 +3412,7 @@ var ShareApiFactory = function(configuration, basePath, axios) {
       return localVarFp.deleteFileShare(shareID, options).then((request) => request(axios, basePath));
     },
     /**
-     * 
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -3490,7 +3490,7 @@ var ShareApi = class extends BaseAPI {
     return ShareApiFp(this.configuration).deleteFileShare(shareID, options).then((request) => request(this.axios, this.basePath));
   }
   /**
-   * 
+   * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
    * @summary Get a file share
    * @param {string} shareID Share ID
    * @param {*} [options] Override http request option.

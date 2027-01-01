@@ -1,6 +1,7 @@
 package file
 
 import (
+	"maps"
 	"net/http"
 
 	"github.com/ethanrous/weblens/models/db"
@@ -155,13 +156,14 @@ func UpdateFileShare(ctx ctxservice.RequestContext, shareParams wlstructs.FileSh
 //
 //	@ID			GetFileShare
 //
-//	@Summary	Get a file share
-//	@Tags		Share
-//	@Produce	json
-//	@Param		shareID	path		string				true	"Share ID"
-//	@Success	200		{object}	wlstructs.ShareInfo	"File Share"
-//	@Failure	404
-//	@Router		/share/{shareID} [get]
+//	@Summary		Get a file share
+//	@Description	Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
+//	@Tags			Share
+//	@Produce		json
+//	@Param			shareID	path		string				true	"Share ID"
+//	@Success		200		{object}	wlstructs.ShareInfo	"File Share"
+//	@Failure		404
+//	@Router			/share/{shareID} [get]
 func GetFileShare(ctx ctxservice.RequestContext) {
 	shareID := share_model.IDFromString(ctx.Path("shareID"))
 
@@ -190,6 +192,10 @@ func GetFileShare(ctx ctxservice.RequestContext) {
 		ctx.Error(http.StatusNotFound, err)
 
 		return
+	}
+
+	if !auth.CanUserModifyShare(ctx.Requester, *share) {
+		limitShareToViewer(share, ctx.Requester.Username)
 	}
 
 	shareInfo := reshape.ShareToShareInfo(ctx, share, file.IsDir())
@@ -423,4 +429,14 @@ func DeleteShare(ctx ctxservice.RequestContext) {
 	ctx.Log().Debug().Msgf("Deleted share [%s]", shareID.Hex())
 
 	ctx.Status(http.StatusOK)
+}
+
+// limitShareToViewer removes the owner, the accessors and the permissions of others from a share.
+func limitShareToViewer(s *share_model.FileShare, username string) {
+	if s.GetUserPermissions(username) == nil {
+		username = user_model.PublicUserName
+	}
+
+	s.Owner, s.Accessors = "", nil
+	maps.DeleteFunc(s.Permissions, func(name string, _ *share_model.Permissions) bool { return name != username })
 }

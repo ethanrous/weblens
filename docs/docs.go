@@ -1795,6 +1795,7 @@ const docTemplate = `{
         },
         "/share/{shareID}": {
             "get": {
+                "description": "Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them",
                 "produces": [
                     "application/json"
                 ],

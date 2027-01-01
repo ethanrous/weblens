@@ -2161,7 +2161,7 @@ declare const ShareApiAxiosParamCreator: (configuration?: Configuration) => {
      */
     deleteFileShare: (shareID: string, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
-     *
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -2227,7 +2227,7 @@ declare const ShareApiFp: (configuration?: Configuration) => {
      */
     deleteFileShare(shareID: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
-     *
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -2293,7 +2293,7 @@ declare const ShareApiFactory: (configuration?: Configuration, basePath?: string
      */
     deleteFileShare(shareID: string, options?: RawAxiosRequestConfig): AxiosPromise<void>;
     /**
-     *
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.
@@ -2359,7 +2359,7 @@ declare class ShareApi extends BaseAPI {
      */
     deleteFileShare(shareID: string, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
-     *
+     * Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
      * @summary Get a file share
      * @param {string} shareID Share ID
      * @param {*} [options] Override http request option.

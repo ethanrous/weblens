@@ -348,6 +348,8 @@ func (r ApiGetFileShareRequest) Execute() (*ShareInfo, *http.Response, error) {
 /*
 GetFileShare Get a file share
 
+Only the share owner receives the owner, the accessors and all permissions. Other viewers receive only the permissions entry that applies to them
+
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @param shareID Share ID
  @return ApiGetFileShareRequest
