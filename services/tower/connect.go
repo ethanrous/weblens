@@ -23,7 +23,8 @@ import (
 // TowerIDHeader is the HTTP header name used to identify the source tower in requests.
 const TowerIDHeader = "Weblens-TowerID"
 
-const handshakeTimeout = time.Second * 10
+// connectTimeout is the longest wait for the first answer of another tower.
+const connectTimeout = time.Second * 10
 
 // AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
 func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
@@ -88,7 +89,7 @@ func Dial(ctx context_service.AppContext, remote tower_model.Instance) (*client_
 	header.Add("Authorization", "Bearer "+remote.OutgoingKey)
 	header.Add(TowerIDHeader, ctx.LocalTowerID)
 
-	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: handshakeTimeout}
+	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: connectTimeout}
 
 	conn, _, err := dialer.DialContext(ctx, address.String(), header)
 	if err != nil {
@@ -142,8 +143,11 @@ func getTowerInfo(ctx context.Context, address string) (*api.APIClient, *api.Tow
 		return nil, nil, err
 	}
 
+	timeout, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+
 	// Without a key, a tower that answers and a key that it refuses are two different errors
-	info, resp, err := client.TowersAPI.GetServerInfo(ctx).Execute()
+	info, resp, err := client.TowersAPI.GetServerInfo(timeout).Execute()
 	if err != nil {
 		return nil, nil, wlerrors.Statusf(http.StatusBadRequest, "no Weblens server answers at [%s]: %w", address, netwrk.ReadError(ctx, resp, err))
 	}
