@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"sync/atomic"
 	"time"
 
 	"github.com/ethanrous/weblens/modules/wlerrors"
@@ -47,17 +46,18 @@ func WithTransaction(ctx context.Context, fn func(ctx context.Context) error) er
 
 	defer session.EndSession(ctx)
 
-	// Other queries see the writes of the transaction only after its end
-	defer generations.Range(func(_, count any) bool {
-		count.(*atomic.Uint64).Add(1)
+	writes := []func(){}
 
-		return true
-	})
+	defer func() {
+		for _, logAgain := range writes {
+			logAgain()
+		}
+	}()
 
 	l.Trace().CallerSkipFrame(1).Msg("Starting transaction")
 
 	_, err = session.WithTransaction(ctx, func(sessCtx mongo.SessionContext) (any, error) {
-		var ctx context.Context = sessCtx
+		ctx := context.WithValue(sessCtx, transactionWritesKey{}, &writes)
 
 		for _, hook := range transactionHooks {
 			ctx = hook(ctx)

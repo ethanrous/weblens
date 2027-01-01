@@ -8,6 +8,8 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - `FindOne` caches the result if the filter is a `bson.M` with one field, outside of a transaction. The cache key does not contain the options, so do not use the same filter with different options.
 - `FindOneAs` never uses the cache. Sessions and API keys are read with it, so that a deleted one ends at once.
 - Write through the methods of the collection. They clear the query cache, the driver collection from `col.GetCollection()` does not.
+- A write keeps the cached documents that its filter cannot match. This needs a top-level field with a string or an `ObjectID` in the filter, such as `_id`. Any other filter, `BulkWrite` and `Drop` clear all results of the collection.
+- A cached "not found", and the result of a query with options, ends at any write to the collection.
 - Tests run with the cache off. Use `db.SetupTestDBWithCache` in place of `db.SetupTestDB` to test with it.
 - `UpdateOne` returns an error if no document matches. `ReplaceOne`, `UpdateMany` and `DeleteOne` do not, so check the counts, as `tower.InitializeLocal` does.
 - Pass driver errors to `db.WrapError`. A missing document becomes a `db.NotFoundError` with the status 404. Callers check it with `db.IsNotFound`.
