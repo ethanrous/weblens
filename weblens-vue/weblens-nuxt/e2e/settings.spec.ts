@@ -322,11 +322,16 @@ test.describe('Settings Page', () => {
         await expect(page.getByText('No running tasks')).toBeVisible()
     })
 
-    test('should log out', async ({ page }) => {
+    test('should log out in all tabs', async ({ page, context }) => {
+        const otherTab = await context.newPage()
+        await otherTab.goto('/settings/backups')
+        await expect(otherTab.getByPlaceholder('Server Address')).toBeVisible()
+
         await page.getByRole('button', { name: 'Log Out' }).click()
 
         // Should redirect to login page
         await page.waitForURL('**/login')
         await expect(page).toHaveURL(/\/login$/)
+        await otherTab.waitForURL('**/login')
     })
 })

@@ -8,6 +8,7 @@ import (
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -18,8 +19,11 @@ const maxMissingFiles = 1000
 func RestoreCore(tsk *task.Task) {
 	meta := tsk.GetMeta().(job.RestoreCoreMeta)
 
-	connectTarget(tsk, meta.Target)
 	withEvents(tsk, meta.Core, func(ctx context_service.AppContext, core tower_model.Instance) error {
+		connectTarget(ctx, tsk, meta.Target)
+		// The new tower was not connected for the first event
+		notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, false))
+
 		missing, err := tower_service.SendBackup(ctx, core, meta.Target, func(contents []history_model.Content) error {
 			return copyContents(ctx, tsk, contents, func(c history_model.Content) task.Metadata {
 				return job.RestoreCoreFileMeta{Core: core, Target: meta.Target, Content: c}
@@ -42,9 +46,7 @@ func RestoreCore(tsk *task.Task) {
 }
 
 // connectTarget opens a websocket to the new tower until the task ends. It gets the events of the restore as the core does for a backup, and the restore also works without it.
-func connectTarget(tsk *task.Task, target tower_model.Instance) {
-	ctx, _ := context_service.FromContext(tsk.Ctx)
-
+func connectTarget(ctx context_service.AppContext, tsk *task.Task, target tower_model.Instance) {
 	client, err := tower_service.Dial(ctx, target, "/api/v1/ws/restore")
 	if err != nil {
 		tsk.Log().Warn().Err(err).Msgf("The server at [%s] does not show the progress of its restore", target.Address)

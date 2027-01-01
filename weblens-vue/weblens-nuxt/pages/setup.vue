@@ -244,9 +244,9 @@ useWebSocket(websocketURL, {
         }
     },
     // The server closes it at the end of the restore, or when it restarts
-    onDisconnected() {
+    async onDisconnected() {
+        await towerStore.refreshTowerInfo()
         restore.value = undefined
-        towerStore.refreshTowerInfo()
     },
 })
 

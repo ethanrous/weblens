@@ -64,11 +64,5 @@ async function addCore() {
 }
 
 // Events tell about every later change, but they are lost while the websocket is closed
-watch(
-    () => websocketStore.status,
-    async (status) => {
-        if (status !== 'CONNECTING') await remotesStore.refreshRemotes()
-    },
-    { immediate: true },
-)
+watch(() => websocketStore.status === 'OPEN', remotesStore.refreshRemotes, { immediate: true })
 </script>
