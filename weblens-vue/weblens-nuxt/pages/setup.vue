@@ -92,7 +92,7 @@
             :class="{ 'flex w-150 flex-col gap-3 rounded border p-4 text-sm': true }"
         >
             <h4>Restore from a backup</h4>
-            <template v-if="restore">
+            <template v-if="restore && !restore.ended">
                 <BackupProgress
                     :backup="restore"
                     label="Restoring this server"
@@ -133,10 +133,10 @@
                     database and its data folder.
                 </span>
                 <span
-                    v-if="restoreError"
+                    v-if="restoreError || restore?.error"
                     :class="{ 'text-danger wrap-anywhere': true }"
                 >
-                    {{ restoreError }}
+                    {{ restoreError || `The restore failed: ${restore?.error}` }}
                 </span>
             </template>
         </div>
@@ -150,16 +150,13 @@ import WeblensButton from '~/components/atom/WeblensButton.vue'
 import BackupProgress from '~/components/molecule/BackupProgress.vue'
 import CopyBox from '~/components/molecule/CopyBox.vue'
 import { IconArrowRight } from '@tabler/icons-vue'
-import { useWebSocket } from '@vueuse/core'
 import { useWeblensAPI } from '~/api/AllApi'
-import { API_WS_ENDPOINT } from '~/api/ApiEndpoint'
 import useLocationStore from '~/stores/location'
-import { backupFromWsMsg, type Backup } from '~/types/backupTypes'
-import { WsEvent, type WsMessage } from '~/types/websocket'
 import { WLError } from '~/types/wlError'
 import type { AxiosError } from 'axios'
 
 const towerStore = useTowerStore()
+const remotesStore = useRemotesStore()
 
 // Hook into location store to ensure redirects work
 // properly before and after setup
@@ -180,7 +177,7 @@ const usernameSetManually = ref(false)
 
 const showRestore = ref(false)
 const showSetup = computed(() => isBlank.value && !showRestore.value)
-const restore = shallowRef<Backup>()
+const restore = computed(() => remotesStore.backups.get(TowerRole.RESTORE))
 const restoreError = ref('')
 
 const canSubmit = computed(
@@ -223,32 +220,6 @@ async function startRestore() {
         restoreError.value = new WLError(err as AxiosError).message ?? 'Failed to start the restore.'
     }
 }
-
-// Nobody can sign in before the end of the restore, so this page has its own websocket
-const websocketURL = computed(() => (role.value === TowerRole.RESTORE ? API_WS_ENDPOINT : undefined))
-
-useWebSocket(websocketURL, {
-    autoReconnect: { delay: 3000 },
-    onMessage(_, event) {
-        const msg: WsMessage = JSON.parse(event.data)
-
-        if (msg.eventTag === WsEvent.RestoreProgressEvent) {
-            restore.value = backupFromWsMsg(msg)
-            restoreError.value = ''
-        } else if (msg.eventTag === WsEvent.RestoreFailedEvent) {
-            restore.value = undefined
-            restoreError.value = `The restore failed: ${msg.content.error}`
-        } else if (msg.eventTag === WsEvent.RemoteConnectionChangedEvent && !msg.content.online && restore.value) {
-            restore.value = undefined
-            restoreError.value = 'The connection to the backup server was lost.'
-        }
-    },
-    // The server closes it at the end of the restore, or when it restarts
-    async onDisconnected() {
-        await towerStore.refreshTowerInfo()
-        restore.value = undefined
-    },
-})
 
 watchEffect(() => {
     if (ownerDisplayName.value.length > 0 && !usernameSetManually.value) {

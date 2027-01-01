@@ -9,7 +9,11 @@ import { useReconnectListener } from '~/composables/useReconnectListener'
 
 const useWebsocketStore = defineStore('websocket', () => {
     const userStore = useUserStore()
-    const url = computed(() => (userStore.loggedIn ? API_WS_ENDPOINT : undefined))
+    const towerStore = useTowerStore()
+
+    // Nobody has a login on a server that waits for a restore, but its setup page gets the progress
+    const canConnect = computed(() => userStore.loggedIn || towerStore.towerInfo?.role === TowerRole.RESTORE)
+    const url = computed(() => (canConnect.value ? API_WS_ENDPOINT : undefined))
 
     const {
         status,
@@ -17,9 +21,10 @@ const useWebsocketStore = defineStore('websocket', () => {
         send: sendRaw,
     } = useWebSocket(url, {
         autoReconnect: { delay: 3000 },
-        // If the page did not close the websocket, the session may have ended, and only a request can tell
-        onDisconnected(_, { wasClean }) {
-            if (wasClean) return
+        // The page closes with the code 1000. Otherwise the session or the restore may have ended, and only a request can tell
+        onDisconnected(_, { code }) {
+            if (code === 1000) return
+            if (!userStore.loggedIn) return towerStore.refreshTowerInfo()
 
             useWeblensAPI()
                 .UsersAPI.getUser()
@@ -35,11 +40,9 @@ const useWebsocketStore = defineStore('websocket', () => {
     })
 
     watch(status, (newStatus) => {
-        if (newStatus !== 'OPEN') {
-            // Without events, the progress stands still. After a reconnect, the server sends the state of its own backups again.
-            useRemotesStore().backups.clear()
-            return
-        }
+        // Without events, the progress stands still. After a reconnect, the server sends the state of its own backups again.
+        if (newStatus === 'CONNECTING') useRemotesStore().backups.clear()
+        if (newStatus !== 'OPEN') return
 
         if (hasConnected.value) {
             console.debug('WebSocket reconnected, replaying subscriptions')

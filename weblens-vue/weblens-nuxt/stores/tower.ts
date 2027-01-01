@@ -49,7 +49,7 @@ export const useRemotesStore = defineStore('remotes', () => {
     // A server is here twice if the two servers back up each other, once with each role
     const remotes = shallowRef<TowerInfo[]>([])
 
-    // The newest backup of each remote, and the newest restore under the role `restore`. The key is the role and the ID, because two servers can back up each other.
+    // The newest backup of each remote, and the newest restore under the role `restore`. The key is the role and the ID, because two servers can back up each other. The restore of this server has no ID.
     const backups = reactive(new Map<string, Backup>())
 
     async function refreshRemotes() {

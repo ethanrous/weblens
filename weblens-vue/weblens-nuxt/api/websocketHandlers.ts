@@ -168,7 +168,14 @@ export function handleWebsocketMessage(msg: WsMessage) {
 
             // Its next event brings the progress back, if the backup still runs
             if (msg.content.role === TowerRole.BACKUP && !msg.content.online) {
-                useRemotesStore().backups.delete(TowerRole.BACKUP + msg.content.towerID)
+                const { backups } = useRemotesStore()
+                backups.delete(TowerRole.BACKUP + msg.content.towerID)
+
+                const restore = backups.get(TowerRole.RESTORE)
+                if (restore && !restore.ended) {
+                    restore.ended = true
+                    restore.error = 'The connection to the backup server was lost.'
+                }
             }
 
             break
@@ -191,7 +198,8 @@ export function handleWebsocketMessage(msg: WsMessage) {
         case WsEvent.RestoreProgressEvent:
         case WsEvent.RestoreFailedEvent:
         case WsEvent.RestoreCompleteEvent:
-            useRemotesStore().backups.set(TowerRole.RESTORE + msg.content.coreID, backupFromWsMsg(msg))
+            // Without a core, it is the restore of this server
+            useRemotesStore().backups.set(TowerRole.RESTORE + (msg.content.coreID ?? ''), backupFromWsMsg(msg))
             break
 
         default:
