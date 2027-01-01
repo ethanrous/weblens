@@ -10,27 +10,16 @@ import (
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	tower_service "github.com/ethanrous/weblens/services/tower"
+	gorilla "github.com/gorilla/websocket"
 )
 
-// ConnectRestore connects the backup tower that restores this one. Its events go to the setup pages.
-func ConnectRestore(ctx context_service.RequestContext) {
-	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
-	if err != nil {
-		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
+// connectForRestore connects a client without a login, which RequireSocketAccess only lets in while this tower waits for a restore.
+func connectForRestore(ctx context_service.RequestContext, conn *gorilla.Conn) {
+	// Only the backup tower has the code. Its events go to the setup pages
+	if ctx.Header("Authorization") != "" {
+		ctx.Remote = tower_model.Instance{TowerID: ctx.Header(tower_service.TowerIDHeader), Role: tower_model.RoleBackup}
 
-		return
-	}
-
-	ctx.Remote = tower_model.Instance{TowerID: ctx.Header(tower_service.TowerIDHeader), Role: tower_model.RoleBackup}
-
-	go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, client_model.Login{}), requireRestore, handleRestoreEvent)
-}
-
-// ConnectSetupPage connects the setup page of a tower that waits for a restore. It has no login, so its messages are ignored.
-func ConnectSetupPage(ctx context_service.RequestContext) {
-	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
-	if err != nil {
-		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, client_model.Login{}), requireRestore, handleRestoreEvent)
 
 		return
 	}
@@ -42,6 +31,7 @@ func ConnectSetupPage(ctx context_service.RequestContext) {
 		return
 	}
 
+	// The messages of a setup page are ignored
 	go wsMain(ctx, client, requireRestore, func(context_service.RequestContext, []byte, *client_model.WsClient) error { return nil })
 }
 

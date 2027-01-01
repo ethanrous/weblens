@@ -387,26 +387,47 @@ func TestRestoreIsRefused(t *testing.T) {
 	callAll := func(setup setupResult, code string, status int) {
 		t.Helper()
 
-		_, socket, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws/restore", http.Header{"Authorization": {"Bearer " + code}})
-		require.Error(t, err)
-
 		towers := getAPIClientFromConfig(setup.cnf, code).TowersAPI
 		_, contents, _ := towers.GetRestoreContents(t.Context()).Execute()
 		content, _ := towers.SaveRestoreContent(t.Context(), "content").Execute()
 		_, documents, _ := towers.SaveRestoreDocuments(t.Context()).Execute()
 
-		for _, resp := range []*http.Response{socket, contents, content, documents} {
+		for _, resp := range []*http.Response{contents, content, documents} {
 			assert.Equal(t, status, resp.StatusCode, resp.Request.URL.Path)
 		}
 	}
 
-	callAll(blank, "", http.StatusUnauthorized)
+	// Without a login, a websocket only connects to a tower that waits for a restore
+	dialAll := func(setup setupResult, code string, page, publicPage, backupTower int) {
+		t.Helper()
 
-	// Only a tower that waits for a restore sends events without a login
-	requireClosed(t, openSetupPage(t, blank))
-	requireClosed(t, openSetupPage(t, coreSetup))
+		for _, call := range []struct {
+			token, address string
+			status         int
+		}{
+			{"", "127.0.0.1", page},
+			{"", "203.0.113.7", publicPage},
+			{"Bearer " + code, "127.0.0.1", backupTower},
+			{"Bearer " + code, "203.0.113.7", backupTower},
+			{"Bearer wrong", "127.0.0.1", http.StatusUnauthorized},
+		} {
+			header := http.Header{"X-Forwarded-For": {call.address}}
+			if call.token != "" {
+				header.Set("Authorization", call.token)
+			}
+
+			_, resp, _ := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws", header)
+			assert.Equal(t, call.status, resp.StatusCode, "%s from %s", call.token, call.address)
+		}
+	}
+	refused, connected := http.StatusUnauthorized, http.StatusSwitchingProtocols
+
+	callAll(blank, "", http.StatusUnauthorized)
+	dialAll(blank, "code", refused, refused, refused)
 
 	code := startRestore(t, blank)
+	dialAll(blank, code, connected, http.StatusForbidden, connected)
+	dialAll(coreSetup, code, refused, refused, refused)
 	towers := getAPIClientFromConfig(blank.cnf, code).TowersAPI
 
 	callAll(blank, "", http.StatusUnauthorized)
@@ -453,6 +474,7 @@ func TestRestoreIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
+	dialAll(blank, code, refused, refused, refused)
 }
 
 // newBlankTower starts a tower that is not set up. The towers of a test share the restore tree, so it gets a link to the backup of the core.
@@ -483,7 +505,7 @@ func startRestore(t *testing.T, blank setupResult) string {
 func openSetupPage(t *testing.T, setup setupResult) *websocket.Conn {
 	t.Helper()
 
-	return openSocketAt(t, "localhost:"+setup.cnf.Port+"/api/v1/ws/setup", getAPIClientFromConfig(setup.cnf, ""))
+	return openSocket(t, "localhost:"+setup.cnf.Port, getAPIClientFromConfig(setup.cnf, ""))
 }
 
 // requireClosed reads the events that are left, until the tower closes the connection.

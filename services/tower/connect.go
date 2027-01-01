@@ -74,7 +74,7 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 }
 
 // Dial opens a websocket to another tower. The caller has to read from it, and to disconnect it at the end.
-func Dial(ctx context_service.AppContext, remote tower_model.Instance, path string) (*client_model.WsClient, error) {
+func Dial(ctx context_service.AppContext, remote tower_model.Instance) (*client_model.WsClient, error) {
 	address, err := url.Parse(remote.Address)
 	if err != nil {
 		return nil, wlerrors.WithStack(err)
@@ -82,7 +82,7 @@ func Dial(ctx context_service.AppContext, remote tower_model.Instance, path stri
 
 	// http becomes ws, and https becomes wss
 	address.Scheme = strings.Replace(address.Scheme, "http", "ws", 1)
-	address.Path = path
+	address.Path = "/api/v1/ws"
 
 	header := http.Header{}
 	header.Add("Authorization", "Bearer "+remote.OutgoingKey)

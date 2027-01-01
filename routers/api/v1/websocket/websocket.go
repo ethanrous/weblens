@@ -84,6 +84,12 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
+	if !ctx.IsLoggedIn {
+		connectForRestore(ctx, conn)
+
+		return
+	}
+
 	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
 
 	// Towers authenticate with the token of the owner

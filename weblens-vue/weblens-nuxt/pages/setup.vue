@@ -225,7 +225,7 @@ async function startRestore() {
 }
 
 // Nobody can sign in before the end of the restore, so this page has its own websocket
-const websocketURL = computed(() => (role.value === TowerRole.RESTORE ? `${API_WS_ENDPOINT}/setup` : undefined))
+const websocketURL = computed(() => (role.value === TowerRole.RESTORE ? API_WS_ENDPOINT : undefined))
 
 useWebSocket(websocketURL, {
     autoReconnect: { delay: 3000 },

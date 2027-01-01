@@ -52,9 +52,7 @@ func Routes(cnf config.Provider) *router.Router {
 
 	r.Get("/health", tower_api.GetServerHealthStatus)
 	r.Get("/info", tower_api.GetServerInfo)
-	r.Get("/ws", router.RequireSignIn, websocket.Connect)
-	r.Get("/ws/setup", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), websocket.ConnectSetupPage)
-	r.Get("/ws/restore", router.RequireRestoreCode, websocket.ConnectRestore)
+	r.Get("/ws", router.RequireSocketAccess(cnf.AllowPublicConnectionSetup), websocket.Connect)
 
 	// Media
 	r.Group("/media", func() {

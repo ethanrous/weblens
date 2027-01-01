@@ -59,7 +59,7 @@ func connectToCore(c context.Context, core tower_model.Instance) {
 	wait := retryInterval
 
 	for {
-		client, err := tower_service.Dial(ctx, core, "/api/v1/ws")
+		client, err := tower_service.Dial(ctx, core)
 		if err == nil {
 			ctx.Log().Debug().Msgf("Connected to core [%s] at [%s]", core.Name, core.Address)
 

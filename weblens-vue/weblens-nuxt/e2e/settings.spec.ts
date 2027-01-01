@@ -222,7 +222,7 @@ test.describe('Settings Page', () => {
             const code = await newPage.getByText(/^[A-Z2-7]{26,}$/).textContent()
 
             // The new server shows the progress that the backup server sends
-            const sender = new WebSocket(`${newServer.baseURL.replace('http', 'ws')}/api/v1/ws/restore`, {
+            const sender = new WebSocket(`${newServer.baseURL.replace('http', 'ws')}/api/v1/ws`, {
                 headers: { Authorization: `Bearer ${code}` },
             } as never)
             await new Promise((resolve) => sender.addEventListener('open', resolve))

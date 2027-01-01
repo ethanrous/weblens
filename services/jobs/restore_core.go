@@ -47,7 +47,7 @@ func RestoreCore(tsk *task.Task) {
 
 // connectTarget opens a websocket to the new tower until the task ends. It gets the events of the restore as the core does for a backup, and the restore also works without it.
 func connectTarget(ctx context_service.AppContext, tsk *task.Task, target tower_model.Instance) {
-	client, err := tower_service.Dial(ctx, target, "/api/v1/ws/restore")
+	client, err := tower_service.Dial(ctx, target)
 	if err != nil {
 		tsk.Log().Warn().Err(err).Msgf("The server at [%s] does not show the progress of its restore", target.Address)
 
