@@ -150,15 +150,10 @@ func TestRestoreCore(t *testing.T) {
 	setupPage := openSetupPage(t, blank)
 	conn := openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
-	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 
 	// The backups go on after the restore
 	for _, event := range []websocket_mod.WsEvent{websocket_mod.RestoreProgressEvent, websocket_mod.RestoreCompleteEvent, websocket_mod.BackupCompleteEvent} {
-		msg := websocket_mod.WsResponseInfo{}
-		for msg.EventTag != event {
-			require.NoError(t, conn.ReadJSON(&msg))
-		}
-
+		msg := awaitEvent(t, conn, event)
 		assert.Equal(t, coreSetup.ctx.LocalTowerID, msg.Content["coreID"])
 
 		if event == websocket_mod.RestoreCompleteEvent {
@@ -167,9 +162,7 @@ func TestRestoreCore(t *testing.T) {
 	}
 
 	// The setup page follows the restore too, until its connection ends
-	progress := websocket_mod.WsResponseInfo{}
-	require.NoError(t, setupPage.ReadJSON(&progress))
-	assert.Equal(t, websocket_mod.RestoreProgressEvent, progress.EventTag)
+	awaitEvent(t, setupPage, websocket_mod.RestoreProgressEvent)
 	requireClosed(t, setupPage)
 
 	// It is the lost tower now, and does not copy anything of the other core before a full comparison
@@ -329,7 +322,11 @@ func TestRestoreInterrupted(t *testing.T) {
 
 	// The last write fails, and the documents and files that are there stay unused after a restart
 	setValidator(t, blank, tower.TowerCollectionKey, bson.M{"towerRole": bson.M{"$ne": tower.RoleCore}})
+
+	setupPage := openSetupPage(t, blank)
 	require.Error(t, restoreCore(t, coreSetup, backupSetup, blank, newCode).ReadError())
+	assert.NotEmpty(t, awaitEvent(t, setupPage, websocket_mod.RestoreFailedEvent).Content["error"])
+	assert.Equal(t, false, awaitEvent(t, setupPage, websocket_mod.RemoteConnectionChangedEvent).Content["online"])
 	setValidator(t, blank, tower.TowerCollectionKey, bson.M{})
 	restart()
 	requireRole(tower.RoleRestore)
@@ -390,13 +387,15 @@ func TestRestoreIsRefused(t *testing.T) {
 	callAll := func(setup setupResult, code string, status int) {
 		t.Helper()
 
+		_, socket, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws/restore", http.Header{"Authorization": {"Bearer " + code}})
+		require.Error(t, err)
+
 		towers := getAPIClientFromConfig(setup.cnf, code).TowersAPI
 		_, contents, _ := towers.GetRestoreContents(t.Context()).Execute()
 		content, _ := towers.SaveRestoreContent(t.Context(), "content").Execute()
-		progress, _ := towers.ShowRestoreProgress(t.Context()).Request(openapi.RestoreProgressParams{}).Execute()
 		_, documents, _ := towers.SaveRestoreDocuments(t.Context()).Execute()
 
-		for _, resp := range []*http.Response{contents, content, progress, documents} {
+		for _, resp := range []*http.Response{socket, contents, content, documents} {
 			assert.Equal(t, status, resp.StatusCode, resp.Request.URL.Path)
 		}
 	}
@@ -484,7 +483,7 @@ func startRestore(t *testing.T, blank setupResult) string {
 func openSetupPage(t *testing.T, setup setupResult) *websocket.Conn {
 	t.Helper()
 
-	return openSocketAt(t, "localhost:"+setup.cnf.Port+"/api/v1/ws/restore", getAPIClientFromConfig(setup.cnf, ""))
+	return openSocketAt(t, "localhost:"+setup.cnf.Port+"/api/v1/ws/setup", getAPIClientFromConfig(setup.cnf, ""))
 }
 
 // requireClosed reads the events that are left, until the tower closes the connection.

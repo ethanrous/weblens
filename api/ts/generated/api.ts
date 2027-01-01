@@ -272,18 +272,6 @@ export interface RestoreFilesBody {
 export interface RestoreFilesInfo {
     'newParentID'?: string;
 }
-export interface RestoreProgressParams {
-    'bytesCopied': number;
-    'bytesTotal': number;
-    /**
-     * Milliseconds since the start of the restore
-     */
-    'duration': number;
-    /**
-     * Why the restore failed, empty while it runs
-     */
-    'error'?: string;
-}
 export interface SearchResult {
     'file'?: FileInfo;
     'matchKind'?: Array<string>;
@@ -5644,40 +5632,6 @@ export const TowersApiAxiosParamCreator = function (configuration?: Configuratio
         },
         /**
          * 
-         * @summary Show the progress of a restore on the setup page of the new tower
-         * @param {RestoreProgressParams} request The progress
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        showRestoreProgress: async (request: RestoreProgressParams, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'request' is not null or undefined
-            assertParamExists('showRestoreProgress', 'request', request)
-            const localVarPath = `/tower/restore/progress`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'PUT', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @summary Make a blank tower wait for a restore
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -5962,19 +5916,6 @@ export const TowersApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @summary Show the progress of a restore on the setup page of the new tower
-         * @param {RestoreProgressParams} request The progress
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.showRestoreProgress(request, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['TowersApi.showRestoreProgress']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
          * @summary Make a blank tower wait for a restore
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -6181,16 +6122,6 @@ export const TowersApiFactory = function (configuration?: Configuration, basePat
          */
         saveRestoreDocuments(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>> {
             return localVarFp.saveRestoreDocuments(options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Show the progress of a restore on the setup page of the new tower
-         * @param {RestoreProgressParams} request The progress
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.showRestoreProgress(request, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -6413,17 +6344,6 @@ export class TowersApi extends BaseAPI {
      */
     public saveRestoreDocuments(options?: RawAxiosRequestConfig) {
         return TowersApiFp(this.configuration).saveRestoreDocuments(options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @summary Show the progress of a restore on the setup page of the new tower
-     * @param {RestoreProgressParams} request The progress
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig) {
-        return TowersApiFp(this.configuration).showRestoreProgress(request, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

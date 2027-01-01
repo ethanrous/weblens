@@ -120,7 +120,7 @@ func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_
 	tsk.SetErrorCleanup(
 		func(errTsk *task.Task) {
 			errCtx, _ := context_service.FromContext(errTsk.Ctx)
-			notifyBackup(errCtx, errTsk, core, false)
+			notifyBackup(errCtx, core, notify.NewBackupStateNotification(errTsk, false))
 		},
 	)
 
@@ -135,7 +135,7 @@ func withEvents(tsk *task.Task, core tower_model.Instance, run func(ctx context_
 	}
 
 	stopProgress()
-	notifyBackup(ctx, tsk, core, true)
+	notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, true))
 }
 
 // sendProgress sends the state of a backup at once and then every second. It sends nothing after stop returns.
@@ -145,7 +145,7 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 
 	sender.Go(func() {
 		for running.Err() == nil {
-			notifyBackup(ctx, tsk, core, false)
+			notifyBackup(ctx, core, notify.NewBackupStateNotification(tsk, false))
 
 			select {
 			case <-running.Done():
@@ -160,17 +160,9 @@ func sendProgress(ctx context_service.AppContext, tsk *task.Task, core tower_mod
 	}
 }
 
-// notifyBackup sends the state of a backup or a restore to the owner of this server, and to the other server, which shows it too.
-func notifyBackup(ctx context_service.AppContext, tsk *task.Task, core tower_model.Instance, isComplete bool) {
-	notif := notify.NewBackupStateNotification(tsk, isComplete)
+// notifyBackup sends an event of a backup to the owner of this server, and to the core, which passes it on to its owner.
+func notifyBackup(ctx context_service.AppContext, core tower_model.Instance, notif websocket_mod.WsResponseInfo) {
 	ctx.ClientService.NotifyOwner(ctx, notif)
-
-	// A tower that waits for a restore has no connection for events
-	if meta, isRestore := tsk.GetMeta().(job.RestoreCoreMeta); isRestore {
-		tower_service.SendRestoreProgress(ctx, meta.Target, notif)
-
-		return
-	}
 
 	notif.BroadcastType, notif.SubscribeKey = websocket_mod.TowerSubscribe, core.TowerID
 	ctx.Notify(ctx, notif)

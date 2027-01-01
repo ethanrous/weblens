@@ -26,6 +26,7 @@ import (
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
 	"github.com/ethanrous/weblens/services/reshape"
+	tower_service "github.com/ethanrous/weblens/services/tower"
 	gorilla "github.com/gorilla/websocket"
 	"github.com/rs/zerolog"
 )
@@ -44,16 +45,21 @@ var upgrader = gorilla.Upgrader{
 			return true // Non-browser clients don't send Origin
 		}
 
+		originURL, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+
+		// A page that was opened at the address of this server, also if there is a proxy
+		if originURL.Host == r.Host {
+			return true
+		}
+
 		proxyAddr := config.GetConfig().ProxyAddress
 		if proxyAddr == "" {
 			// No proxy configured - allow same-host origins.
 			// Also allow localhost origins on any port for dev mode
 			// where the frontend proxy runs on a different port.
-			originURL, err := url.Parse(origin)
-			if err != nil {
-				return false
-			}
-
 			hostOnly := r.Host
 			if h, _, err := net.SplitHostPort(r.Host); err == nil {
 				hostOnly = h
@@ -62,11 +68,6 @@ var upgrader = gorilla.Upgrader{
 			originHost := originURL.Hostname()
 
 			return originHost == hostOnly || isLoopback(originHost) && isLoopback(hostOnly)
-		}
-
-		originURL, err := url.Parse(origin)
-		if err != nil {
-			return false
 		}
 
 		proxyURL, err := url.Parse(proxyAddr)
@@ -106,6 +107,20 @@ func Connect(ctx context_service.RequestContext) {
 	go wsMain(ctx, client, onWebConnect, wsWebClientSwitchboard)
 }
 
+// ConnectRestore connects the backup tower that restores this one. Its events go to the setup pages.
+func ConnectRestore(ctx context_service.RequestContext) {
+	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
+	if err != nil {
+		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
+
+		return
+	}
+
+	ctx.Remote = tower_model.Instance{TowerID: ctx.Header(tower_service.TowerIDHeader), Role: tower_model.RoleBackup}
+
+	go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, client_model.Login{}), requireRestore, handleRestoreEvent)
+}
+
 // ConnectSetupPage connects the setup page of a tower that waits for a restore. It has no login, so its messages are ignored.
 func ConnectSetupPage(ctx context_service.RequestContext) {
 	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
@@ -122,7 +137,7 @@ func ConnectSetupPage(ctx context_service.RequestContext) {
 		return
 	}
 
-	go wsMain(ctx, client, onSetupConnect, func(context_service.RequestContext, []byte, *client_model.WsClient) error { return nil })
+	go wsMain(ctx, client, requireRestore, func(context_service.RequestContext, []byte, *client_model.WsClient) error { return nil })
 }
 
 // isLoopback returns true if the host is a loopback address (localhost, 127.0.0.1, ::1).
@@ -407,7 +422,32 @@ func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsR
 		return nil
 	}
 
-	ctx.ClientService.NotifyOwner(ctx, websocket_mod.WsResponseInfo{
+	ctx.ClientService.NotifyOwner(ctx, newPageEvent(ctx, msg))
+
+	return nil
+}
+
+// handleRestoreEvent passes an event about the restore of this tower on to the setup pages.
+func handleRestoreEvent(ctx context_service.RequestContext, msgBuf []byte, _ *client_model.WsClient) error {
+	var msg websocket_mod.WsResponseInfo
+
+	err := json.Unmarshal(msgBuf, &msg)
+	if err != nil {
+		return wlerrors.WithStack(err)
+	}
+
+	if msg.EventTag == websocket_mod.RestoreProgressEvent || msg.EventTag == websocket_mod.RestoreFailedEvent {
+		notif := newPageEvent(ctx, msg)
+		notif.BroadcastType, notif.SubscribeKey = websocket_mod.UserSubscribe, user_model.PublicUserName
+		ctx.Notify(ctx, notif)
+	}
+
+	return nil
+}
+
+// newPageEvent returns an event of a backup tower with only the fields that the pages of this tower show.
+func newPageEvent(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) websocket_mod.WsResponseInfo {
+	return websocket_mod.WsResponseInfo{
 		EventTag: msg.EventTag,
 		Content: websocket_mod.WsData{
 			"backupServerID":   ctx.Remote.TowerID,
@@ -417,9 +457,7 @@ func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsR
 		},
 		// The clock of the backup server can be different
 		TaskStartTime: time.Now().UnixMilli() - (msg.ConstructedTime - msg.TaskStartTime),
-	})
-
-	return nil
+	}
 }
 
 // recordBackup stores the time of a finished backup on both the backup tower that made it and the local core.
@@ -478,8 +516,8 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 	return nil
 }
 
-// onSetupConnect runs after the client is registered, because the end of a restore only disconnects those.
-func onSetupConnect(ctx context_service.RequestContext, _ *client_model.WsClient) error {
+// requireRestore runs after the client is registered, because the end of a restore only disconnects those.
+func requireRestore(ctx context_service.RequestContext, _ *client_model.WsClient) error {
 	local, err := tower_model.GetLocal(ctx)
 	if err == nil && local.Role != tower_model.RoleRestore {
 		return wlerrors.New("this tower does not wait for a restore")

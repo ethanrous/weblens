@@ -13,5 +13,5 @@ Both ends of the websocket. `websocket.go` handles messages from browsers and fr
 - `ConnectToCores` opens the connections to the cores and runs once in each server. After a change of the cores, call `ClientService.ReconnectCores`. It ends all of these connections, and connects to the cores in the database.
 - A handshake that was already on its way still arrives at the core, and is closed then. So a core can see several connections of a backup server for a short time, in any order. `services/notify` keeps all that are open, and uses the newest one.
 - All web clients of the owner get the events of a backup, without a subscription (`ClientService.NotifyOwner`). The backup server also sends them to the core (`TowerSubscribe`), which passes on the fields that its own owner needs (`handleBackupEvent`).
-- The setup page has a websocket without a login, `/ws/restore`, only while the tower waits for a restore. Its messages are ignored, and the end of the restore closes it (`ConnectSetupPage`).
+- While a tower waits for a restore, nobody has a login. Its setup pages connect to `/ws/setup`, which ignores their messages, and the backup tower connects to `/ws/restore` with the code. The end of the restore closes both.
 - A handler returns an error to send it to the client as an `error` event.

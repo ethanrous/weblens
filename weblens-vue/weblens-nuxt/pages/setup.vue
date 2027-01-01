@@ -92,7 +92,7 @@
             :class="{ 'flex w-150 flex-col gap-3 rounded border p-4 text-sm': true }"
         >
             <h4>Restore from a backup</h4>
-            <template v-if="restore && !restore.ended">
+            <template v-if="restore">
                 <BackupProgress
                     :backup="restore"
                     label="Restoring this server"
@@ -110,7 +110,7 @@
                 </ol>
                 <span v-else>The restore code is only shown once. To get a new one, restart this server.</span>
                 <CopyBox
-                    v-if="towerStore.restoreCode"
+                    v-if="!isBlank && towerStore.restoreCode"
                     :text="towerStore.restoreCode"
                 />
                 <span>When the restore finishes, you'll be redirected to the sign-in page.</span>
@@ -155,7 +155,7 @@ import { useWeblensAPI } from '~/api/AllApi'
 import { API_WS_ENDPOINT } from '~/api/ApiEndpoint'
 import useLocationStore from '~/stores/location'
 import { backupFromWsMsg, type Backup } from '~/types/backupTypes'
-import { WsEvent } from '~/types/websocket'
+import { WsEvent, type WsMessage } from '~/types/websocket'
 import { WLError } from '~/types/wlError'
 import type { AxiosError } from 'axios'
 
@@ -225,15 +225,23 @@ async function startRestore() {
 }
 
 // Nobody can sign in before the end of the restore, so this page has its own websocket
-const { open, close } = useWebSocket(`${API_WS_ENDPOINT}/restore`, {
-    immediate: false,
-    autoReconnect: { retries: 3, delay: 1000 },
-    onMessage(_, event) {
-        const msg = JSON.parse(event.data)
-        if (msg.eventTag !== WsEvent.RestoreProgressEvent && msg.eventTag !== WsEvent.RestoreFailedEvent) return
+const websocketURL = computed(() => (role.value === TowerRole.RESTORE ? `${API_WS_ENDPOINT}/setup` : undefined))
 
-        restore.value = backupFromWsMsg(msg)
-        restoreError.value = restore.value.error ? `The restore failed: ${restore.value.error}` : ''
+useWebSocket(websocketURL, {
+    autoReconnect: { delay: 3000 },
+    onMessage(_, event) {
+        const msg: WsMessage = JSON.parse(event.data)
+
+        if (msg.eventTag === WsEvent.RestoreProgressEvent) {
+            restore.value = backupFromWsMsg(msg)
+            restoreError.value = ''
+        } else if (msg.eventTag === WsEvent.RestoreFailedEvent) {
+            restore.value = undefined
+            restoreError.value = `The restore failed: ${msg.content.error}`
+        } else if (msg.eventTag === WsEvent.RemoteConnectionChangedEvent && !msg.content.online && restore.value) {
+            restore.value = undefined
+            restoreError.value = 'The connection to the backup server was lost.'
+        }
     },
     // The server closes it at the end of the restore, or when it restarts
     onDisconnected() {
@@ -241,8 +249,6 @@ const { open, close } = useWebSocket(`${API_WS_ENDPOINT}/restore`, {
         towerStore.refreshTowerInfo()
     },
 })
-
-watch(role, () => (role.value === TowerRole.RESTORE ? open() : close()), { immediate: true })
 
 watchEffect(() => {
     if (ownerDisplayName.value.length > 0 && !usernameSetManually.value) {

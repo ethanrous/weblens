@@ -17,13 +17,7 @@ const useWebsocketStore = defineStore('websocket', () => {
         close,
     } = useWebSocket(API_WS_ENDPOINT, {
         immediate: userStore.user.isLoggedIn.get({ default: false }),
-        autoReconnect: {
-            retries: 3,
-            delay: 1000,
-            onFailed() {
-                console.error('WebSocket connection failed after 3 retries')
-            },
-        },
+        autoReconnect: { delay: 3000 },
     })
 
     const hasConnected = ref(false)

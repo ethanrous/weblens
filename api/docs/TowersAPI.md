@@ -23,7 +23,6 @@ Method | HTTP request | Description
 [**RestoreCore**](TowersAPI.md#RestoreCore) | **Post** /tower/{serverID}/restore | Restore a core from its backup on a new tower
 [**SaveRestoreContent**](TowersAPI.md#SaveRestoreContent) | **Put** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one
 [**SaveRestoreDocuments**](TowersAPI.md#SaveRestoreDocuments) | **Put** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one
-[**ShowRestoreProgress**](TowersAPI.md#ShowRestoreProgress) | **Put** /tower/restore/progress | Show the progress of a restore on the setup page of the new tower
 [**StartRestore**](TowersAPI.md#StartRestore) | **Post** /tower/restore | Make a blank tower wait for a restore
 
 
@@ -1222,68 +1221,6 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: application/json
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
-[[Back to Model list]](../README.md#documentation-for-models)
-[[Back to README]](../README.md)
-
-
-## ShowRestoreProgress
-
-> ShowRestoreProgress(ctx).Request(request).Execute()
-
-Show the progress of a restore on the setup page of the new tower
-
-### Example
-
-```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"os"
-	openapiclient "github.com/ethanrous/weblens/api"
-)
-
-func main() {
-	request := *openapiclient.NewRestoreProgressParams(int64(123), int64(123), int64(123)) // RestoreProgressParams | The progress
-
-	configuration := openapiclient.NewConfiguration()
-	apiClient := openapiclient.NewAPIClient(configuration)
-	r, err := apiClient.TowersAPI.ShowRestoreProgress(context.Background()).Request(request).Execute()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error when calling `TowersAPI.ShowRestoreProgress``: %v\n", err)
-		fmt.Fprintf(os.Stderr, "Full HTTP response: %v\n", r)
-	}
-}
-```
-
-### Path Parameters
-
-
-
-### Other Parameters
-
-Other parameters are passed through a pointer to a apiShowRestoreProgressRequest struct via the builder pattern
-
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **request** | [**RestoreProgressParams**](RestoreProgressParams.md) | The progress | 
-
-### Return type
-
- (empty response body)
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
-- **Content-Type**: application/json
-- **Accept**: Not defined
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints)
 [[Back to Model list]](../README.md#documentation-for-models)

@@ -12,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/cryptography"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	websocket_api "github.com/ethanrous/weblens/routers/api/v1/websocket"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	tower_service "github.com/ethanrous/weblens/services/tower"
@@ -58,6 +59,19 @@ func openSocketAt(t *testing.T, address string, client *openapi.APIClient) *webs
 	t.Cleanup(func() { _ = conn.Close() })
 
 	return conn
+}
+
+// awaitEvent reads events until this one arrives.
+func awaitEvent(t *testing.T, conn *websocket.Conn, event websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
+	t.Helper()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	for msg.EventTag != event {
+		require.NoError(t, conn.ReadJSON(&msg))
+		require.False(t, event == websocket_mod.ServerGoingDownEvent && strings.HasPrefix(string(msg.EventTag), "backup"))
+	}
+
+	return msg
 }
 
 // openSockets opens a websocket for each client and waits until the server has registered them.

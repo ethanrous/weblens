@@ -1,5 +1,3 @@
-import { TowersApiFactory } from '@ethanrous/weblens-api'
-import axios from 'axios'
 import { startTestBackend, stopTestBackend } from './backend-manager'
 import { test, expect, adminAPI, createUser, login, DEFAULT_ADMIN_USERNAME } from './fixtures'
 
@@ -224,19 +222,26 @@ test.describe('Settings Page', () => {
             const code = await newPage.getByText(/^[A-Z2-7]{26,}$/).textContent()
 
             // The new server shows the progress that the backup server sends
-            const towers = TowersApiFactory(
-                undefined,
-                `${newServer.baseURL}/api/v1`,
-                axios.create({ headers: { Authorization: `Bearer ${code}` } }),
-            )
-            const progress = { bytesCopied: 1000, bytesTotal: 2000, duration: 1000 }
-            await expect(async () => {
-                await towers.showRestoreProgress(progress)
-                await expect(newPage.getByText('1.0kB of 2.0kB')).toBeVisible({ timeout: 500 })
-            }).toPass()
+            const sender = new WebSocket(`${newServer.baseURL.replace('http', 'ws')}/api/v1/ws/restore`, {
+                headers: { Authorization: `Bearer ${code}` },
+            } as never)
+            await new Promise((resolve) => sender.addEventListener('open', resolve))
+            const send = (eventTag: string, error?: string) =>
+                sender.send(
+                    JSON.stringify({ eventTag, content: { totalBytesCopied: 1000, totalBytesToCopy: 2000, error } }),
+                )
+
+            send('restoreProgress')
+            await expect(newPage.getByText('1.0kB of 2.0kB')).toBeVisible()
             await expect(newPage.getByText(code!)).not.toBeVisible()
-            await towers.showRestoreProgress({ ...progress, error: 'disk full' })
+            send('restoreFailed', 'disk full')
             await expect(newPage.getByText('disk full')).toBeVisible()
+            await expect(newPage.getByText(code!)).toBeVisible()
+
+            // The backup server is gone in the middle of a restore
+            send('restoreProgress')
+            await expect(newPage.getByText(code!)).not.toBeVisible()
+            sender.close()
             await expect(newPage.getByText(code!)).toBeVisible()
 
             await newPage.reload()

@@ -7,17 +7,23 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
+	"time"
 
 	api "github.com/ethanrous/weblens/api"
+	client_model "github.com/ethanrous/weblens/models/client"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/netwrk"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/gorilla/websocket"
 )
 
 // TowerIDHeader is the HTTP header name used to identify the source tower in requests.
 const TowerIDHeader = "Weblens-TowerID"
+
+const handshakeTimeout = time.Second * 10
 
 // AddCore registers this server as a backup server of the core at address, saves the core and connects to it. Its errors are for the user.
 func AddCore(ctx context.Context, address, key string) (core tower_model.Instance, err error) {
@@ -65,6 +71,31 @@ func AddCore(ctx context.Context, address, key string) (core tower_model.Instanc
 	appCtx.ClientService.ReconnectCores()
 
 	return core, nil
+}
+
+// Dial opens a websocket to another tower. The caller has to read from it, and to disconnect it at the end.
+func Dial(ctx context_service.AppContext, remote tower_model.Instance, path string) (*client_model.WsClient, error) {
+	address, err := url.Parse(remote.Address)
+	if err != nil {
+		return nil, wlerrors.WithStack(err)
+	}
+
+	// http becomes ws, and https becomes wss
+	address.Scheme = strings.Replace(address.Scheme, "http", "ws", 1)
+	address.Path = path
+
+	header := http.Header{}
+	header.Add("Authorization", "Bearer "+remote.OutgoingKey)
+	header.Add(TowerIDHeader, ctx.LocalTowerID)
+
+	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: handshakeTimeout}
+
+	conn, _, err := dialer.DialContext(ctx, address.String(), header)
+	if err != nil {
+		return nil, wlerrors.WithStack(err)
+	}
+
+	return ctx.ClientService.RemoteConnect(ctx, conn, &remote, client_model.Login{}), nil
 }
 
 // getAPIClient returns a client for another server. A core without an ID does not know this server yet, so it gets no header with the ID of this one.

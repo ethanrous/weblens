@@ -450,26 +450,6 @@ definitions:
       newParentID:
         type: string
     type: object
-  RestoreProgressParams:
-    properties:
-      bytesCopied:
-        format: int64
-        type: integer
-      bytesTotal:
-        format: int64
-        type: integer
-      duration:
-        description: Milliseconds since the start of the restore
-        format: int64
-        type: integer
-      error:
-        description: Why the restore failed, empty while it runs
-        type: string
-    required:
-    - bytesCopied
-    - bytesTotal
-    - duration
-    type: object
   SearchResult:
     properties:
       file:
@@ -2832,30 +2812,6 @@ paths:
       - ApiKeyAuth: []
       summary: Last step of the restore process. Send all documents of the lost tower
         to the new one, which becomes the lost one
-      tags:
-      - Towers
-  /tower/restore/progress:
-    put:
-      consumes:
-      - application/json
-      operationId: ShowRestoreProgress
-      parameters:
-      - description: The progress
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/RestoreProgressParams'
-      responses:
-        "200":
-          description: OK
-        "400":
-          description: Bad Request
-        "401":
-          description: Unauthorized
-      security:
-      - ApiKeyAuth: []
-      summary: Show the progress of a restore on the setup page of the new tower
       tags:
       - Towers
   /tower/tasks:

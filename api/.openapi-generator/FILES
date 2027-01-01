@@ -54,7 +54,6 @@ docs/PermissionsParams.md
 docs/RestoreCoreParams.md
 docs/RestoreFilesBody.md
 docs/RestoreFilesInfo.md
-docs/RestoreProgressParams.md
 docs/SearchResult.md
 docs/ShareAPI.md
 docs/ShareInfo.md
@@ -111,7 +110,6 @@ model_permissions_params.go
 model_restore_core_params.go
 model_restore_files_body.go
 model_restore_files_info.go
-model_restore_progress_params.go
 model_search_result.go
 model_share_info.go
 model_takeout_info.go

@@ -2255,32 +2255,6 @@ paths:
         \ to the new one, which becomes the lost one"
       tags:
       - Towers
-  /tower/restore/progress:
-    put:
-      operationId: ShowRestoreProgress
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RestoreProgressParams"
-        description: The progress
-        required: true
-      responses:
-        "200":
-          content: {}
-          description: OK
-        "400":
-          content: {}
-          description: Bad Request
-        "401":
-          content: {}
-          description: Unauthorized
-      security:
-      - ApiKeyAuth: []
-      summary: Show the progress of a restore on the setup page of the new tower
-      tags:
-      - Towers
-      x-codegen-request-body-name: request
   /tower/tasks:
     get:
       operationId: GetRunningTasks
@@ -3948,31 +3922,6 @@ components:
       properties:
         newParentID:
           type: string
-      type: object
-    RestoreProgressParams:
-      example:
-        duration: 1
-        bytesCopied: 0
-        error: error
-        bytesTotal: 6
-      properties:
-        bytesCopied:
-          format: int64
-          type: integer
-        bytesTotal:
-          format: int64
-          type: integer
-        duration:
-          description: Milliseconds since the start of the restore
-          format: int64
-          type: integer
-        error:
-          description: "Why the restore failed, empty while it runs"
-          type: string
-      required:
-      - bytesCopied
-      - bytesTotal
-      - duration
       type: object
     SearchResult:
       example:
