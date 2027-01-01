@@ -202,8 +202,7 @@ const MediaTypeJSON = `{
         "FriendlyName": "MP4",
         "FileExtension": [
             "MP4",
-            "mp4",
-            "MOV"
+            "mp4"
         ],
         "IsDisplayable": true,
         "IsRaw": false,

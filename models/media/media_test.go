@@ -412,6 +412,16 @@ func TestAddFileToMedia(t *testing.T) {
 	})
 }
 
+func TestParseExtension(t *testing.T) {
+	mimes, _ := media.GetMaps()
+
+	for mime, mediaType := range mimes {
+		for _, ext := range mediaType.Extensions {
+			assert.Equal(t, mime, media.ParseExtension(ext).Mime, ext)
+		}
+	}
+}
+
 func TestIsSufficentlyProcessed(t *testing.T) {
 	newMedia := func(mime string) *media.Media {
 		return &media.Media{
