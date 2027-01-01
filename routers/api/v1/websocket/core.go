@@ -5,9 +5,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
 	client_model "github.com/ethanrous/weblens/models/client"
@@ -17,16 +14,12 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 	"github.com/ethanrous/weblens/services/jobs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
-	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog"
 )
 
 // retryInterval defines the duration to wait between websocket connection retry attempts.
 const retryInterval = time.Second
 const maxRetryInterval = time.Minute * 5
-
-// timeout specifies the maximum duration for the websocket handshake to complete.
-const timeout = time.Second * 10
 
 // ConnectToCores is the only loop that connects to cores. It keeps a websocket connection to each one open, and opens new ones after a change of the cores.
 func ConnectToCores(ctx context_service.AppContext) {
@@ -66,7 +59,7 @@ func connectToCore(c context.Context, core tower_model.Instance) {
 	wait := retryInterval
 
 	for {
-		client, err := dial(ctx, core)
+		client, err := tower_service.Dial(ctx, core)
 		if err == nil {
 			ctx.Log().Debug().Msgf("Connected to core [%s] at [%s]", core.Name, core.Address)
 
@@ -87,30 +80,6 @@ func connectToCore(c context.Context, core tower_model.Instance) {
 			wait = min(wait*2, maxRetryInterval)
 		}
 	}
-}
-
-func dial(ctx context_service.AppContext, core tower_model.Instance) (*client_model.WsClient, error) {
-	address, err := url.Parse(core.Address)
-	if err != nil {
-		return nil, wlerrors.WithStack(err)
-	}
-
-	// http becomes ws, and https becomes wss
-	address.Scheme = strings.Replace(address.Scheme, "http", "ws", 1)
-	address.Path = "/api/v1/ws"
-
-	header := http.Header{}
-	header.Add("Authorization", "Bearer "+core.OutgoingKey)
-	header.Add(tower_service.TowerIDHeader, ctx.LocalTowerID)
-
-	dialer := websocket.Dialer{Proxy: http.ProxyFromEnvironment, HandshakeTimeout: timeout}
-
-	conn, _, err := dialer.DialContext(ctx, address.String(), header)
-	if err != nil {
-		return nil, wlerrors.WithStack(err)
-	}
-
-	return ctx.ClientService.RemoteConnect(ctx, conn, &core, client_model.Login{}), nil
 }
 
 func coreWsHandler(ctx context_service.AppContext, c *client_model.WsClient) error {

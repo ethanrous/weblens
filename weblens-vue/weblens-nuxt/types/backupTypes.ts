@@ -6,6 +6,8 @@ export interface Backup {
     startTime: number
     ended: boolean
     error?: string
+    // Paths that a restore could not create. Null if nothing was sent, because the server already was the core.
+    missingFiles?: string[] | null
 }
 
 export interface BackupWsMsg {
@@ -15,6 +17,7 @@ export interface BackupWsMsg {
     totalBytesCopied?: number
     totalBytesToCopy?: number
     error?: string
+    missingFiles?: string[] | null
 }
 
 export function backupFromWsMsg(msg: WsMessage<BackupWsMsg>): Backup {
@@ -22,7 +25,8 @@ export function backupFromWsMsg(msg: WsMessage<BackupWsMsg>): Backup {
         bytesCopied: msg.content.totalBytesCopied ?? 0,
         bytesTotal: msg.content.totalBytesToCopy ?? 0,
         startTime: msg.taskStartTime ?? 0,
-        ended: msg.eventTag === WsEvent.BackupCompleteEvent || msg.eventTag === WsEvent.BackupFailedEvent,
+        ended: msg.eventTag !== WsEvent.BackupProgressEvent && msg.eventTag !== WsEvent.RestoreProgressEvent,
         error: msg.content.error,
+        missingFiles: msg.content.missingFiles,
     }
 }

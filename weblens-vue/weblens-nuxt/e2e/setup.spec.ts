@@ -27,9 +27,6 @@ test.describe('Setup Page', () => {
         // Fill in the owner password
         await page.getByPlaceholder('Owner Password').fill('password123')
 
-        // There is only one kind of server
-        await expect(page.getByText(/core|backup/i)).toHaveCount(0)
-
         await page.getByRole('button', { name: 'Set up server' }).click()
 
         await page.waitForURL('**/files/home')

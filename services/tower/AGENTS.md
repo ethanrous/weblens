@@ -32,6 +32,7 @@ The backup tower sends its copy of a lost core to a blank tower, which becomes t
 - The local tower is the last write (`tower.ReplaceLocal`). It gives the tower the ID, the keys and the role of the core at once, so a tower that has only a part of the data is never in use.
 - Everything before it can be repeated, and each request with the documents starts from the beginning. The route lets in one request after the other (`ThrottleBacklog`).
 - A restart without users makes the tower blank again. With users it keeps the role and the code. So `WriteRestoreDBContent` deletes the users last and inserts them first.
+- The backup tower opens a websocket to the new tower during the restore, with the code (`connectTarget` in the job). It is the connected core then, so it gets the same events as a core that is backed up, and passes them on to its setup pages.
 - The remotes come before the files, because the history leaves out the files of other cores by their IDs.
 - What the backup tower sends is not trusted. It can only name the collections of a backup, a content is stored under its real ID, and a path or an ID that leads out of a folder has no absolute path (`modules/wlfs`), so its file is missing after the restore.
 - The copies that the core had of other towers are lost, so `ReplaceRemotes` removes their backup positions.

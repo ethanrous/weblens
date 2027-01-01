@@ -41,7 +41,7 @@ import (
 func RestoreCore(ctx ctxservice.RequestContext, params wlstructs.RestoreCoreParams) {
 	core, err := tower_model.GetRemote(ctx, ctx.Path("serverID"), tower_model.RoleCore)
 	if err == nil {
-		target := tower_model.Instance{TowerID: core.TowerID, Address: params.Address, OutgoingKey: params.Code}
+		target := tower_model.Instance{TowerID: core.TowerID, Role: core.Role, Address: params.Address, OutgoingKey: params.Code}
 		_, err = ctx.DispatchJob(job.RestoreCoreTask, job.RestoreCoreMeta{Core: core, Target: target}, nil)
 	}
 
@@ -92,7 +92,7 @@ func StartRestore(ctx ctxservice.RequestContext) {
 	}
 
 	if len(users) != 0 || slices.ContainsFunc(homes, (*file_model.WeblensFileImpl).Exists) {
-		ctx.Error(http.StatusConflict, wlerrors.New("this tower has users or files, a restore needs one with an empty database and an empty data folder"))
+		ctx.Error(http.StatusConflict, wlerrors.New("this server has users or files, a restore needs one with an empty database and an empty data folder"))
 
 		return
 	}
@@ -229,6 +229,8 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	if err == nil {
 		ctx.AppContext = ctx.WithTowerID(lost.TowerID)
 		err = startup.RunStartups(ctx, cnf)
+		// The connections for the restore have no login. The setup pages look at the tower again when theirs ends
+		_ = ctx.ClientService.DisconnectAll(ctx)
 	}
 
 	if err == nil {
@@ -243,7 +245,7 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	}
 
 	if err != nil {
-		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new tower has all data, but could not finish the restore. Restart it and restore again from the same backup tower. For another one, empty its database and its data folder first"))
+		ctx.Error(http.StatusInternalServerError, wlerrors.Wrap(err, "the new server has all data, but could not finish the restore. Restart it and restore again from the same backup server. For another one, empty its database and its data folder first"))
 
 		return
 	}

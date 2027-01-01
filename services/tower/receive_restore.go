@@ -66,7 +66,7 @@ func WriteRestoreDBContent(ctx context.Context, src io.Reader) (local *tower_mod
 
 	i := slices.IndexFunc(remotes, func(t *tower_model.Instance) bool { return t.IsThisTower })
 	if i == -1 {
-		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the tower are not complete")
+		return nil, wlerrors.Statusf(http.StatusBadRequest, "the documents of the server are not complete")
 	}
 
 	local = remotes[i]

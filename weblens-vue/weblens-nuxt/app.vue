@@ -82,8 +82,7 @@ const loaded = computed(() => {
     return towerStore.towerInfo && userStore.user.isLoggedIn.isSet()
 })
 
-// If the page becomes visible and the websocket is not connected, reload the page. If the page goes idle or the server
-// goes down while the user is away, the websocket will disconnect and won't reconnect until the page is reloaded.
+// If the page becomes visible and the websocket is not connected, reload the page, because the events of that time are lost.
 watch(isPageVisible, (visible) => {
     if (visible === 'visible' && websocketStore.status === 'CLOSED' && userStore.user.isLoggedIn.get() === true) {
         console.debug(

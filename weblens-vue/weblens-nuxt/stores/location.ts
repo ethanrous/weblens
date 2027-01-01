@@ -162,10 +162,10 @@ const useLocationStore = defineStore('location', () => {
         const isLoggedIn = userStore.user.isLoggedIn.get({ default: false })
         const towerRole = towerStore.towerInfo?.role
 
-        // If the tower is uninitialized, always redirect to setup page
-        if (route.value.path !== '/setup' && towerRole === TowerRole.UNINITIALIZED) {
+        // A tower that is not set up, or that waits for a restore, only has the setup page
+        if (route.value.path !== '/setup' && towerRole && towerRole !== TowerRole.CORE) {
             return navigateTo('/setup')
-        } else if (route.value.path === '/setup' && towerRole !== TowerRole.UNINITIALIZED) {
+        } else if (route.value.path === '/setup' && towerRole === TowerRole.CORE) {
             // If the tower is initialized, redirect away from setup page
             if (isLoggedIn) return homeOrReturnTo()
 

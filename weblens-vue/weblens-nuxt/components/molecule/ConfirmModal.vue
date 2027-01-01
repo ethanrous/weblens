@@ -12,8 +12,9 @@
                 }"
             >
                 <h2 :class="{ 'mb-4 text-xl font-semibold': true }">Are you sure?</h2>
-                <p :class="{ 'text-text-secondary mb-6 text-sm': true }">
+                <p :class="{ 'text-text-secondary mb-6 text-sm wrap-anywhere': true }">
                     Are you sure you want to {{ confirmDialog.verb }} {{ confirmDialog.itemName }}?
+                    {{ confirmDialog.note }}
                 </p>
                 <div :class="{ 'flex justify-end gap-4': true }">
                     <WeblensButton

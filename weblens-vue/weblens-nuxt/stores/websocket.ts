@@ -1,5 +1,7 @@
 import { useWebSocket } from '@vueuse/core'
+import type { AxiosError } from 'axios'
 import { defineStore } from 'pinia'
+import { useWeblensAPI } from '~/api/AllApi'
 import { API_WS_ENDPOINT } from '~/api/ApiEndpoint'
 import { handleWebsocketMessage } from '~/api/websocketHandlers'
 import type { WsMessage } from '~/types/websocket'
@@ -7,22 +9,32 @@ import { useReconnectListener } from '~/composables/useReconnectListener'
 
 const useWebsocketStore = defineStore('websocket', () => {
     const userStore = useUserStore()
-    const openedOnce = ref(false)
+    const towerStore = useTowerStore()
+
+    // Nobody has a login on a server that waits for a restore, but its setup page gets the progress
+    const canConnect = computed(() => userStore.loggedIn || towerStore.towerInfo?.role === TowerRole.RESTORE)
+    const url = computed(() => (canConnect.value ? API_WS_ENDPOINT : undefined))
 
     const {
         status,
         data,
         send: sendRaw,
-        open,
-        close,
-    } = useWebSocket(API_WS_ENDPOINT, {
-        immediate: userStore.user.isLoggedIn.get({ default: false }),
-        autoReconnect: {
-            retries: 3,
-            delay: 1000,
-            onFailed() {
-                console.error('WebSocket connection failed after 3 retries')
-            },
+    } = useWebSocket(url, {
+        autoReconnect: { delay: 3000 },
+        // The page closes with the code 1000. Otherwise the session or the restore may have ended, and only a request can tell
+        async onDisconnected(_, { code }) {
+            if (code === 1000) return
+
+            if (userStore.loggedIn) {
+                useWeblensAPI()
+                    .UsersAPI.getUser()
+                    .catch((err: AxiosError) => err.status === 401 && reloadNuxtApp({ force: true }))
+            } else {
+                await towerStore.refreshTowerInfo()
+            }
+
+            // Only events tell the progress. After a reconnect, the server sends the state of its own backups again.
+            useRemotesStore().backups.clear()
         },
     })
 
@@ -33,21 +45,8 @@ const useWebsocketStore = defineStore('websocket', () => {
         handleWebsocketMessage(msg)
     })
 
-    watchEffect(() => {
-        // Automatically open websocket when user logs in. This might not happen on initial load
-        // if the user store loads after the websocket store (likely).
-        if (userStore.user.isLoggedIn.get({ default: false }) && status.value !== 'OPEN' && !openedOnce.value) {
-            openedOnce.value = true
-            open()
-        }
-    })
-
     watch(status, (newStatus) => {
-        if (newStatus !== 'OPEN') {
-            // Without events, the progress stands still. After a reconnect, the server sends the state of its own backups again.
-            useRemotesStore().backups.clear()
-            return
-        }
+        if (newStatus !== 'OPEN') return
 
         if (hasConnected.value) {
             console.debug('WebSocket reconnected, replaying subscriptions')
@@ -64,7 +63,7 @@ const useWebsocketStore = defineStore('websocket', () => {
         console.debug('Sent websocket message:', data)
     }
 
-    return { status, data, send, open, close }
+    return { status, data, send }
 })
 
 export default useWebsocketStore

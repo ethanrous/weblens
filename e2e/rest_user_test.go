@@ -12,6 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/cryptography"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	websocket_api "github.com/ethanrous/weblens/routers/api/v1/websocket"
 	"github.com/ethanrous/weblens/services/ctxservice"
 	tower_service "github.com/ethanrous/weblens/services/tower"
@@ -52,6 +53,19 @@ func openSocket(t *testing.T, host string, client *openapi.APIClient) *websocket
 	t.Cleanup(func() { _ = conn.Close() })
 
 	return conn
+}
+
+// awaitEvent reads events until this one arrives.
+func awaitEvent(t *testing.T, conn *websocket.Conn, event websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
+	t.Helper()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	for msg.EventTag != event {
+		require.NoError(t, conn.ReadJSON(&msg))
+		require.False(t, event == websocket_mod.ServerGoingDownEvent && strings.HasPrefix(string(msg.EventTag), "backup"))
+	}
+
+	return msg
 }
 
 // openSockets opens a websocket for each client and waits until the server has registered them.
@@ -312,11 +326,12 @@ func TestSetUserAdmin(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
 
-	// A websocket is closed if the user lost their admin status or their session while it connected
+	// A websocket is closed if the user lost their admin status or their session while it connected, or if a restore ended and it has no login
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		websocket_api.Connect(ctxservice.RequestContext{
 			AppContext: coreSetup.ctx, Req: r, ReqCtx: r.Context(), W: w,
-			Requester: &usermodel.User{Username: "adminuser", UserPerms: usermodel.UserPermissionAdmin},
+			Requester:  &usermodel.User{Username: "adminuser", UserPerms: usermodel.UserPermissionAdmin},
+			IsLoggedIn: r.Header.Get("Cookie") != "",
 		})
 	}))
 	t.Cleanup(server.Close)
@@ -325,7 +340,7 @@ func TestSetUserAdmin(t *testing.T) {
 	_, err = signedOut.UsersAPI.LogoutUser(t.Context()).Execute()
 	require.NoError(t, err)
 
-	for _, staleClient := range []*openapi.APIClient{userClient, signedOut} {
+	for _, staleClient := range []*openapi.APIClient{userClient, signedOut, getAPIClientFromConfig(coreSetup.cnf, "")} {
 		conn := openSocket(t, server.Listener.Addr().String(), staleClient)
 		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 

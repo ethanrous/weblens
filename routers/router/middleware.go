@@ -234,6 +234,28 @@ func RequireRestoreCode(next Handler) Handler {
 	})
 }
 
+// RequireSocketAccess only accepts requests with a login. A tower that waits for a restore has no logins, so it accepts the backup tower with the code, and setup pages like RequirePrivateSetup.
+func RequireSocketAccess(allowPublicSetup bool) func(next Handler) Handler {
+	return func(next Handler) Handler {
+		login, backupTower, setupPage := RequireSignIn(next), RequireRestoreCode(next), RequirePrivateSetup(allowPublicSetup)(next)
+
+		return HandlerFunc(func(ctx context_service.RequestContext) {
+			local, err := tower_model.GetLocal(ctx)
+
+			switch {
+			case err != nil:
+				ctx.Error(http.StatusInternalServerError, err)
+			case local.Role != tower_model.RoleRestore:
+				login.ServeHTTP(ctx)
+			case ctx.Header("Authorization") != "":
+				backupTower.ServeHTTP(ctx)
+			default:
+				setupPage.ServeHTTP(ctx)
+			}
+		})
+	}
+}
+
 // ShareInjector returns a middleware that loads share information from the shareID query parameter into the request context.
 func ShareInjector(next Handler) Handler {
 	return HandlerFunc(func(ctx context_service.RequestContext) {

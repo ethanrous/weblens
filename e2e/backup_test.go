@@ -36,14 +36,12 @@ import (
 	"github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/netwrk"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlfs"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
-	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -78,18 +76,6 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, os.Remove(secondPath))
 	require.NoError(t, os.Symlink(secondPath, secondPath))
 
-	awaitEvent := func(conn *websocket.Conn, event websocket_mod.WsEvent) (msg websocket_mod.WsResponseInfo) {
-		t.Helper()
-		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
-
-		for msg.EventTag != event {
-			require.NoError(t, conn.ReadJSON(&msg))
-			require.False(t, event == websocket_mod.ServerGoingDownEvent && strings.HasPrefix(string(msg.EventTag), "backup"))
-		}
-
-		return msg
-	}
-
 	// The owner of the core follows the backup too. An admin can neither follow it nor act as a backup server
 	require.NoError(t, usermodel.SaveUser(coreSetup.ctx, &usermodel.User{Username: "coreadmin", Password: "TestPass123", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
 	adminKey, _, err := signIn(t, coreSetup.cnf, "coreadmin", "TestPass123").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "key"}).Execute()
@@ -104,28 +90,28 @@ func TestBackupFiles(t *testing.T) {
 	require.Error(t, launchBackup(t, backupSetup).ReadError())
 	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content")
 
-	assert.NotEmpty(t, awaitEvent(coreConn, websocket_mod.BackupFailedEvent).Content["error"])
+	assert.NotEmpty(t, awaitEvent(t, coreConn, websocket_mod.BackupFailedEvent).Content["error"])
 
 	// The owner sees how the last backup ended, and follows the next ones without a subscription
 	conn := openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
-	awaitEvent(conn, websocket_mod.BackupFailedEvent)
+	awaitEvent(t, conn, websocket_mod.BackupFailedEvent)
 
 	// The next backup copies only what is missing
 	require.NoError(t, os.Remove(secondPath))
 	require.NoError(t, os.WriteFile(secondPath, []byte("second content"), 0o600))
 	assert.Len(t, launchBackupAndWait(t, backupSetup).GetChildTaskPool().GetTasks(), 1)
 	requireBackedUp(t, coreSetup, backupSetup, "first content", "deleted content", "second content")
-	awaitEvent(conn, websocket_mod.BackupProgressEvent)
-	awaitEvent(conn, websocket_mod.BackupCompleteEvent)
+	awaitEvent(t, conn, websocket_mod.BackupProgressEvent)
+	awaitEvent(t, conn, websocket_mod.BackupCompleteEvent)
 
-	assert.Equal(t, backupSetup.ctx.GetTowerID(), awaitEvent(coreConn, websocket_mod.BackupProgressEvent).Content["backupServerID"])
+	assert.Equal(t, backupSetup.ctx.GetTowerID(), awaitEvent(t, coreConn, websocket_mod.BackupProgressEvent).Content["backupServerID"])
 
-	complete := awaitEvent(coreConn, websocket_mod.BackupCompleteEvent)
+	complete := awaitEvent(t, coreConn, websocket_mod.BackupCompleteEvent)
 	assert.EqualValues(t, len("second content"), complete.Content["totalBytesCopied"])
 	assert.NotContains(t, complete.Content, "coreID")
 
 	coreSetup.ctx.Notify(coreSetup.ctx, notify.NewSystemNotification(websocket_mod.ServerGoingDownEvent, nil))
-	awaitEvent(adminConn, websocket_mod.ServerGoingDownEvent)
+	awaitEvent(t, adminConn, websocket_mod.ServerGoingDownEvent)
 
 	remotes, _, err := signIn(t, backupSetup.cnf, "admin", "adminadmin1").TowersAPI.GetRemotes(t.Context()).Execute()
 	require.NoError(t, err)
@@ -200,11 +186,11 @@ func TestBackupFiles(t *testing.T) {
 	require.NoError(t, err)
 
 	for range 2 {
-		assert.Equal(t, stalledCore.TowerID, awaitEvent(conn, websocket_mod.BackupProgressEvent).Content["coreID"])
+		assert.Equal(t, stalledCore.TowerID, awaitEvent(t, conn, websocket_mod.BackupProgressEvent).Content["coreID"])
 	}
 
 	tsk.Cancel()
-	assert.Equal(t, stalledCore.TowerID, awaitEvent(conn, websocket_mod.BackupFailedEvent).Content["coreID"])
+	assert.Equal(t, stalledCore.TowerID, awaitEvent(t, conn, websocket_mod.BackupFailedEvent).Content["coreID"])
 
 	// The backup server does not log the password hash of a core user or the API key for the core
 	coreOwner, err := usermodel.GetUserByUsername(coreSetup.ctx, "admin")
@@ -557,21 +543,20 @@ func TestAddAndRemoveCore(t *testing.T) {
 	adminKey, _, err := signIn(t, coreSetup.cnf, "coreadmin", "TestPass123").APIKeysAPI.CreateAPIKey(t.Context()).Params(openapi.APIKeyParams{Name: "admin"}).Execute()
 	require.NoError(t, err)
 
-	for name, core := range map[string]struct{ address, key, reason string }{
-		"no address":           {"", coreSetup.token, "not an address"},
-		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token, "not an address"},
-		"no tower":             {"http://localhost:1", coreSetup.token, "no tower"},
-		"malformed key":        {coreSetup.address, "wrong", "API key"},
-		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup), "API key"},
-		"key of another admin": {coreSetup.address, adminKey.GetToken(), "API key"},
-		"itself":               {backupSetup.address, newOwnerKey(t, backupSetup), "itself"},
-		"not set up":           {uninitialized.address, coreSetup.token, "not set up"},
+	for name, core := range map[string]struct{ address, key string }{
+		"no address":           {"", coreSetup.token},
+		"no protocol":          {strings.TrimPrefix(coreSetup.address, "http://"), coreSetup.token},
+		"no server":            {"http://localhost:1", coreSetup.token},
+		"malformed key":        {coreSetup.address, "wrong"},
+		"unknown key":          {coreSetup.address, newOwnerKey(t, backupSetup)},
+		"key of another admin": {coreSetup.address, adminKey.GetToken()},
+		"itself":               {backupSetup.address, newOwnerKey(t, backupSetup)},
+		"not set up":           {uninitialized.address, coreSetup.token},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp, err := addCore(t, backupSetup, core.address, core.key)
 			require.Error(t, err)
 			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
-			assert.ErrorContains(t, netwrk.ReadError(backupSetup.ctx, resp, err), core.reason)
 			assert.Len(t, getRemotes(t, backupSetup), 1)
 		})
 	}

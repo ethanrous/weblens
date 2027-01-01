@@ -14,7 +14,6 @@ import (
 	media_model "github.com/ethanrous/weblens/models/media"
 	share_model "github.com/ethanrous/weblens/models/share"
 	task_model "github.com/ethanrous/weblens/models/task"
-	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
@@ -42,16 +41,21 @@ var upgrader = gorilla.Upgrader{
 			return true // Non-browser clients don't send Origin
 		}
 
+		originURL, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+
+		// A page that was opened at the address of this server, also if there is a proxy
+		if originURL.Host == r.Host {
+			return true
+		}
+
 		proxyAddr := config.GetConfig().ProxyAddress
 		if proxyAddr == "" {
 			// No proxy configured - allow same-host origins.
 			// Also allow localhost origins on any port for dev mode
 			// where the frontend proxy runs on a different port.
-			originURL, err := url.Parse(origin)
-			if err != nil {
-				return false
-			}
-
 			hostOnly := r.Host
 			if h, _, err := net.SplitHostPort(r.Host); err == nil {
 				hostOnly = h
@@ -60,11 +64,6 @@ var upgrader = gorilla.Upgrader{
 			originHost := originURL.Hostname()
 
 			return originHost == hostOnly || isLoopback(originHost) && isLoopback(hostOnly)
-		}
-
-		originURL, err := url.Parse(origin)
-		if err != nil {
-			return false
 		}
 
 		proxyURL, err := url.Parse(proxyAddr)
@@ -85,11 +84,17 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
+	if !ctx.IsLoggedIn {
+		connectForRestore(ctx, conn)
+
+		return
+	}
+
 	login := client_model.Login{Username: ctx.Requester.Username, CredentialID: ctx.CredentialID}
 
 	// Towers authenticate with the token of the owner
 	if ctx.Remote.TowerID != "" && ctx.Requester.IsOwner() {
-		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login), onWebConnect, wsWebClientSwitchboard)
 
 		return
 	}
@@ -101,7 +106,7 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
-	go wsMain(ctx, client)
+	go wsMain(ctx, client, onWebConnect, wsWebClientSwitchboard)
 }
 
 // isLoopback returns true if the host is a loopback address (localhost, 127.0.0.1, ::1).
@@ -115,11 +120,17 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
+// wsMain handles the messages of a client until the connection ends. An error of onConnect ends it at once.
+func wsMain(
+	ctx context_service.RequestContext,
+	c *client_model.WsClient,
+	onConnect func(ctx context_service.RequestContext, c *client_model.WsClient) error,
+	onMessage func(ctx context_service.RequestContext, msgBuf []byte, c *client_model.WsClient) error,
+) {
 	defer wsRecover(ctx, c)
 	defer ctx.ClientService.ClientDisconnect(ctx, c) //nolint:errcheck
 
-	err := onWebConnect(ctx, c)
+	err := onConnect(ctx, c)
 	if err != nil {
 		ctx.Log().Err(err).Msg("Failed to handle web client connect")
 
@@ -139,7 +150,7 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 			break
 		}
 
-		err = wsWebClientSwitchboard(ctx, buf, c)
+		err = onMessage(ctx, buf, c)
 		if err != nil {
 			c.Error(err)
 		}
@@ -367,53 +378,6 @@ func wsWebClientSwitchboard(ctx context_service.RequestContext, msgBuf []byte, c
 	return nil
 }
 
-// handleBackupEvent passes an event about a backup of this server on to the owner, and stores the time of a finished backup.
-func handleBackupEvent(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) error {
-	switch msg.EventTag {
-	case websocket_mod.BackupProgressEvent, websocket_mod.BackupFailedEvent:
-	case websocket_mod.BackupCompleteEvent:
-		err := recordBackup(ctx, msg)
-		if err != nil {
-			return err
-		}
-	default:
-		return nil
-	}
-
-	ctx.ClientService.NotifyOwner(ctx, websocket_mod.WsResponseInfo{
-		EventTag: msg.EventTag,
-		Content: websocket_mod.WsData{
-			"backupServerID":   ctx.Remote.TowerID,
-			"totalBytesCopied": msg.Content["totalBytesCopied"],
-			"totalBytesToCopy": msg.Content["totalBytesToCopy"],
-			"error":            msg.Content["error"],
-		},
-		// The clock of the backup server can be different
-		TaskStartTime: time.Now().UnixMilli() - (msg.ConstructedTime - msg.TaskStartTime),
-	})
-
-	return nil
-}
-
-// recordBackup stores the time of a finished backup on both the backup tower that made it and the local core.
-func recordBackup(ctx context_service.RequestContext, msg websocket_mod.WsResponseInfo) error {
-	backupSize, _ := msg.Content["backupSize"].(float64)
-
-	local, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	for _, tower := range []tower_model.Instance{ctx.Remote, local} {
-		err := tower_model.SetLastBackup(ctx, tower, time.Now(), int64(backupSize))
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) error {
 	// The access can end after the request authenticated, but before the client was registered.
 	user, _, err := auth.Authenticate(ctx)
@@ -427,20 +391,7 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 		return nil
 	}
 
-	backupTasks := ctx.TaskService.GetTasksByJobName(job.BackupTask)
-	for _, backupTask := range append(backupTasks, ctx.TaskService.GetTasksByJobName(job.RestoreCoreTask)...) {
-		// Finished backup tasks stay in the task map. The owner sees the result of a complete one in the list of servers.
-		if _, status := backupTask.Status(); status == task_model.TaskSuccess || len(backupTask.GetResults()) == 0 {
-			continue
-		}
-
-		err := c.Send(notify.NewBackupStateNotification(backupTask, false))
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return sendBackupStates(ctx, c)
 }
 
 func wsRecover(ctx context_mod.LoggerContext, c *client_model.WsClient) {
