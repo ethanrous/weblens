@@ -92,9 +92,7 @@ func TestIsCached(t *testing.T) {
 			_, err := appCtx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
 			require.NoError(t, err)
 
-			cached, err := media_service.IsCached(appCtx, m)
-			require.NoError(t, err)
-			require.Equal(t, want, cached)
+			require.Equal(t, want, media_service.IsCached(appCtx, m))
 		})
 	}
 }

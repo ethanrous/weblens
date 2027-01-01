@@ -2,8 +2,8 @@ package jobs
 
 import (
 	"os"
-	"slices"
 
+	"github.com/ethanrous/weblens/models/db"
 	"github.com/ethanrous/weblens/models/embedding"
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
@@ -52,36 +52,23 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 		return wlerrors.WithStack(media_model.ErrNotDisplayable)
 	}
 
-	existingMedia, err := media_model.GetMediaByContentID(ctx, meta.File.GetContentID())
-
-	if err == nil && !meta.ForceReIndex && existingMedia.IsSufficentlyProcessed(false, false) {
-		ctx.Log().Trace().Msgf("Media [%s] already sufficiently processed, skipping", existingMedia.ID())
-
-		if !slices.Contains(existingMedia.FileIDs, meta.File.ID()) {
-			err = existingMedia.AddFileToMedia(ctx, meta.File.ID())
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
+	media, err := media_model.GetMediaByContentID(ctx, meta.File.GetContentID())
+	if err != nil && !db.IsNotFound(err) {
+		return err
 	}
 
-	media := existingMedia
-	mediaIsNew := media == nil
-
-	if mediaIsNew || meta.ForceReIndex {
-		if meta.ForceReIndex && existingMedia != nil {
+	if media == nil || meta.ForceReIndex {
+		if media != nil {
 			// Drop the old media's stale embeddings and cache before rebuilding it fresh.
-			if err := embedding.DeleteAllForSources(ctx, []string{string(existingMedia.ContentID), meta.File.ID()}); err != nil {
+			if err := embedding.DeleteAllForSources(ctx, []string{string(media.ContentID), meta.File.ID()}); err != nil {
 				return wlerrors.Errorf("failed to delete existing embeddings for re-index: %w", err)
 			}
 
-			if err := media_service.PurgeCache(ctx, existingMedia); err != nil {
-				ctx.Log().Warn().Err(err).Msgf("Failed to purge cache for media %s during re-index", existingMedia.ContentID)
+			if err := media_service.PurgeCache(ctx, media); err != nil {
+				ctx.Log().Warn().Err(err).Msgf("Failed to purge cache for media %s during re-index", media.ContentID)
 			}
 
-			if err := removeMissingFiles(ctx, existingMedia); err != nil {
+			if err := removeMissingFiles(ctx, media); err != nil {
 				return err
 			}
 		}
@@ -94,12 +81,7 @@ func ScanFileTsk(ctx context_service.AppContext, meta job.IndexMeta) error {
 		media.AddFile(meta.File)
 
 		// Check if the media has thumbnails cached on the filesystem. If not, we need to regenerate them.
-		isCached, err := media_service.IsCached(ctx, media)
-		if err != nil {
-			return err
-		}
-
-		if !isCached {
+		if !media_service.IsCached(ctx, media) {
 			_, err = media_service.HandleCacheCreation(ctx, media, meta.File)
 			if err != nil {
 				return err

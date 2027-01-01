@@ -474,23 +474,3 @@ func RemoveFileFromMedia(ctx context.Context, media *Media, fileID string) error
 
 	return nil
 }
-
-// AddFileToMedia adds a file to this media's list of associated files in the database.
-func (m *Media) AddFileToMedia(ctx context.Context, fileID string) error {
-	col, err := db.GetCollection[any](ctx, MediaCollectionKey)
-	if err != nil {
-		return err
-	}
-
-	_, err = col.UpdateOne(ctx, bson.D{
-		{Key: "contentID", Value: m.ContentID},
-	}, bson.D{{Key: "$addToSet", Value: bson.D{{Key: "fileIDs", Value: fileID}}}})
-	if err != nil {
-		return wlerrors.WithStack(err)
-	}
-
-	// Make sure to also update the in-memory struct to keep it consistent with the database
-	m.FileIDs = append(m.FileIDs, fileID)
-
-	return nil
-}
