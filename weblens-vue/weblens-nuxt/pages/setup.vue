@@ -136,7 +136,7 @@
                     v-if="restoreError || restore?.error"
                     :class="{ 'text-danger wrap-anywhere': true }"
                 >
-                    {{ restoreError || `The restore failed: ${restore?.error}` }}
+                    {{ restoreError || restore?.error }}
                 </span>
             </template>
         </div>
@@ -177,7 +177,8 @@ const usernameSetManually = ref(false)
 
 const showRestore = ref(false)
 const showSetup = computed(() => isBlank.value && !showRestore.value)
-const restore = computed(() => remotesStore.backups.get(TowerRole.RESTORE))
+// A restart ends a restore, but the store still has its last state
+const restore = computed(() => (isBlank.value ? undefined : remotesStore.backups.get(TowerRole.RESTORE)))
 const restoreError = ref('')
 
 const canSubmit = computed(
