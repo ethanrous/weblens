@@ -1444,6 +1444,11 @@ func restoreFiles(ctx context_service.RequestContext, fileIDs []string, newParen
 			return err
 		}
 
+		err = moveShare(ctx, ctx.FileService, past.ID(), restored)
+		if err != nil {
+			return err
+		}
+
 		if i < len(fileIDs) {
 			changed = append(changed, restored)
 		}
@@ -1499,6 +1504,23 @@ func restoreFile(ctx context.Context, files file_model.Service, past, parent *fi
 
 		name = fmt.Sprintf("%s (%d)", past.Name(), i)
 	}
+}
+
+// moveShare gives the share of a past file to the restored one, unless the past file is still in use outside of the trash, or somebody else than the owner of the folder made the share.
+func moveShare(ctx context.Context, files file_model.Service, pastFileID string, restored *file_model.WeblensFileImpl) error {
+	original, err := files.GetFileByID(ctx, pastFileID)
+	if err == nil && original.ID() == pastFileID && !file_model.IsFileInTrash(original) {
+		return nil
+	} else if err != nil && !wlerrors.Is(err, file_model.ErrFileNotFound) {
+		return err
+	}
+
+	owner, err := file_model.GetFileOwnerName(ctx, restored)
+	if err != nil {
+		return err
+	}
+
+	return share_model.MoveShare(ctx, owner, pastFileID, restored.ID())
 }
 
 // getLaterContent returns the ID of the content that a file without content got outside of Weblens after the time, and adds it to the history.

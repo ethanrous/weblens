@@ -20,6 +20,7 @@ import (
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
 	"github.com/ethanrous/weblens/models/job"
+	"github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -652,9 +653,8 @@ func TestRestoreFiles(t *testing.T) {
 		require.NoError(t, files.DeleteFiles(ctx, folder))
 		require.NoError(t, os.Remove(file_model.RestoreDirPath.Child(lost.GetContentID(), false).ToAbsolute()))
 
-		// Another folder has the name
-		_, err = files.CreateFolder(ctx, home, "folder")
-		require.NoError(t, err)
+		// A file has the name
+		create(home, "folder")
 
 		conn := openSocket(t, "localhost:"+coreSetup.cnf.Port, client)
 		require.NoError(t, conn.WriteJSON(websocket_mod.WsResponseInfo{Action: websocket_mod.ActionSubscribe, BroadcastType: websocket_mod.FolderSubscribe, SubscribeKey: home.ID()}))
@@ -699,16 +699,28 @@ func TestRestoreFiles(t *testing.T) {
 	})
 
 	t.Run("files with a taken name", func(t *testing.T) {
+		trash, err := home.GetChild(file_model.UserTrashDirName)
+		require.NoError(t, err)
+
 		for name, test := range map[string]struct {
-			past    [][]byte
-			deleted bool
-			want    string
+			past       [][]byte
+			deleted    bool
+			trashed    bool
+			shareOwner string
+			keepsShare bool
+			want       string
 		}{
-			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, want: "original"},
-			"deleted-empty.txt": {deleted: true, want: ""},
-			"filled-empty.txt":  {want: "new content of " + "filled-empty.txt"},
+			"deleted.txt":       {past: [][]byte{[]byte("original")}, deleted: true, shareOwner: "admin", want: "original"},
+			"trashed.txt":       {past: [][]byte{[]byte("original")}, trashed: true, shareOwner: "admin", want: "original"},
+			"foreign-share.txt": {past: [][]byte{[]byte("original")}, deleted: true, shareOwner: "other", keepsShare: true, want: "original"},
+			"deleted-empty.txt": {deleted: true, shareOwner: "admin", want: ""},
+			"filled-empty.txt":  {shareOwner: "admin", keepsShare: true, want: "new content of " + "filled-empty.txt"},
 		} {
 			file := create(home, name, test.past...)
+
+			fileShare, err := share.NewFileShare(ctx, file.ID(), &user_model.User{Username: test.shareOwner}, nil, false, false, false)
+			require.NoError(t, err)
+			require.NoError(t, share.SaveFileShare(ctx, fileShare))
 
 			// The history can have the size from before a file had content
 			action, err := history.GetLastActionByFileIDBefore(ctx, file.ID(), time.Now())
@@ -719,9 +731,14 @@ func TestRestoreFiles(t *testing.T) {
 
 			before := now()
 
-			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
 			if test.deleted {
 				require.NoError(t, files.DeleteFiles(ctx, file))
+			} else if test.trashed {
+				require.NoError(t, files.MoveFiles(ctx, []*file_model.WeblensFileImpl{file}, trash))
+			}
+
+			// Either a new file takes the name of the past one, or the file is changed outside of Weblens
+			if test.deleted || test.trashed {
 				create(home, name, []byte("new content of "+name))
 			} else {
 				require.NoError(t, os.WriteFile(file.GetPortablePath().ToAbsolute(), []byte("new content of "+name), 0o600))
@@ -729,9 +746,20 @@ func TestRestoreFiles(t *testing.T) {
 
 			require.NoError(t, restore(before, file, home))
 
-			content, err := os.ReadFile(home.GetPortablePath().Child(name+" (1)", false).ToAbsolute())
+			restored, err := home.GetChild(name + " (1)")
+			require.NoError(t, err)
+			content, err := os.ReadFile(restored.GetPortablePath().ToAbsolute())
 			require.NoError(t, err)
 			assert.Equal(t, test.want, string(content))
+
+			sharedFile := restored
+			if test.keepsShare {
+				sharedFile = file
+			}
+
+			fileShare, err = share.GetShareByID(ctx, fileShare.ShareID)
+			require.NoError(t, err)
+			assert.Equal(t, sharedFile.ID(), fileShare.FileID)
 		}
 
 		// The history shows a restored empty file, which can be restored again

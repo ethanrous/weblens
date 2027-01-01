@@ -14,6 +14,7 @@ The REST API. `api.go` has the route table, each subdirectory has the handlers o
 - A handler with a JSON body takes it as its second argument, and `api.go` registers it with `router.WithBody`. A body that cannot be parsed gets a 400 there, before the handler runs.
 - `ctx.Path` returns an empty string for a parameter that is not a valid file name.
 - `ctx.QueryInt` refuses values above 32 bits. Read times in milliseconds with `ctxservice.TimestampFromCtx` or `strconv.ParseInt`.
+- `restoreFiles` makes new files with new IDs, and moves only their shares (`moveShare`). The cover of a folder and the tags stay with the past file.
 - Response types are in `modules/wlstructs`, and `services/reshape` makes them from the models.
 - A websocket keeps the permissions of its login. A handler that ends or changes them calls `ClientService.DisconnectUser` or `DisconnectCredential`.
 - A server has exactly one owner. `refuseOwner` guards the routes that change a user.

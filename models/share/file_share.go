@@ -181,6 +181,18 @@ func GetSharedWithUser(ctx context.Context, username string) ([]FileShare, error
 	return shares, nil
 }
 
+// MoveShare gives the share that a user made of a file to another file.
+func MoveShare(ctx context.Context, owner, fileID, newFileID string) error {
+	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
+	if err != nil {
+		return err
+	}
+
+	_, err = collection.UpdateMany(ctx, bson.M{"owner": owner, "fileID": fileID}, bson.M{"$set": bson.M{"fileID": newFileID}})
+
+	return db.WrapError(err, "failed to move the share of file [%s]", fileID)
+}
+
 // DeleteShare deletes a FileShare from the database.
 func DeleteShare(ctx context.Context, shareID primitive.ObjectID) error {
 	collection, err := db.GetCollection[*FileShare](ctx, ShareCollectionKey)
