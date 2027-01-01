@@ -5,6 +5,10 @@
     >
         <Loader />
     </div>
+    <ErrorCard
+        v-else-if="!locationStore.activeShare.isDir && filesStore.fileFetchError"
+        :error="filesStore.fileFetchError"
+    />
     <div
         v-else-if="!locationStore.activeShare.isDir"
         ref="presentationContainer"
@@ -28,6 +32,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import Loader from '~/components/atom/Loader.vue'
+import ErrorCard from '~/components/molecule/ErrorCard.vue'
 import PresentationFileInfo from '~/components/molecule/PresentationFileInfo.vue'
 import PresentationMediaContent from '~/components/molecule/PresentationMediaContent.vue'
 
