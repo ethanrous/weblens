@@ -82,44 +82,59 @@ func TestInitializeTowerFromPublicAddress(t *testing.T) {
 	}
 }
 
-func TestInitializeTowerSessionError(t *testing.T) {
-	setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized)})
+func TestInitializeTowerFails(t *testing.T) {
+	setup, err := setupTestServer(t.Context(), t.Name(), config.Provider{InitRole: string(tower.RoleUninitialized), GenerateAdminAPIToken: true})
 	require.NoError(t, err, "Failed to start test server")
-
-	setSessionValidator := func(validator bson.M) {
-		err := setup.ctx.DB.RunCommand(t.Context(), bson.D{{Key: "collMod", Value: session.CollectionKey}, {Key: "validator", Value: validator}}).Err()
-		require.NoError(t, err)
-	}
 
 	client := getAPIClientFromConfig(setup.cnf, "")
 	params := openapi.WlstructsInitServerParams{
-		Name:     "new server",
-		Username: "admin",
+		Name:     "new tower",
 		Password: "adminadmin1",
 	}
 
-	// Make Mongo reject every new session
-	setSessionValidator(bson.M{"never": true})
+	// An account from before a reset
+	require.NoError(t, usermodel.SaveUser(setup.ctx, &usermodel.User{Username: "admin", Password: "oldpassword1", Activated: true, UserPerms: usermodel.UserPermissionAdmin}))
 
+	require.NoError(t, setup.ctx.DB.CreateCollection(t.Context(), auth.TokenCollectionKey))
+
+	for collection, username := range map[string]string{session.CollectionKey: "new-admin", auth.TokenCollectionKey: "admin"} {
+		setValidator(t, setup, collection, bson.M{"never": true})
+
+		params.Username = username
+		_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+		require.Error(t, err)
+
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
+
+		// The failed setup leaves no login, and can run again
+		setValidator(t, setup, collection, bson.M{})
+
+		users, err := usermodel.GetAllUsers(setup.ctx)
+		require.NoError(t, err)
+		require.Len(t, users, 1)
+		assert.True(t, users[0].CheckLogin("oldpassword1"))
+
+		sessions, err := setup.ctx.DB.Collection(session.CollectionKey).CountDocuments(t.Context(), bson.M{})
+		require.NoError(t, err)
+		assert.Zero(t, sessions)
+	}
+
+	// The new owner replaces the account, and is signed in
+	params.Username = "admin"
 	_, resp, err := client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
-	require.Error(t, err)
-
-	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
-	assert.Truef(t, json.Valid(body), "the response must be a single error: %s", body)
-	assert.Contains(t, string(body), "session")
 
-	// The failed setup leaves nothing, so it can run again
-	setSessionValidator(bson.M{})
-
-	params.Username = "other-admin"
-	_, _, err = client.TowersAPI.InitializeTower(t.Context()).Request(params).Execute()
+	client.GetConfig().AddDefaultHeader("Cookie", resp.Cookies()[0].String())
+	_, _, err = client.UsersAPI.GetUser(t.Context()).Execute()
 	require.NoError(t, err)
 
 	users, err := usermodel.GetAllUsers(setup.ctx)
 	require.NoError(t, err)
 	require.Len(t, users, 1)
-	assert.Equal(t, params.Username, users[0].Username)
+	assert.True(t, users[0].CheckLogin(params.Password))
+	assert.True(t, users[0].IsOwner())
 }
 
 func TestGetRemotes(t *testing.T) {

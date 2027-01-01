@@ -27,6 +27,7 @@ import (
 	"github.com/ethanrous/weblens/routers/router"
 	"github.com/ethanrous/weblens/routers/web"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/embed"
 	file_service "github.com/ethanrous/weblens/services/file"
 	"github.com/ethanrous/weblens/services/jobs"
 	"github.com/ethanrous/weblens/services/notify"
@@ -216,6 +217,11 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 	}
 
 	go websocket.ConnectToCores(appCtx)
+	go embed.WatchHealth(appCtx)
+
+	if cnf.DoAutomaticBackup {
+		go jobs.BackupD(appCtx, cnf.BackupInterval)
+	}
 
 	// Install middlewares
 	r.Use(
@@ -237,13 +243,15 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 // loadLocalTower retrieves or initializes the local tower instance and ensures proper server state.
 func loadLocalTower(ctx context_service.AppContext) (local tower_model.Instance, err error) {
 	local, err = tower_model.GetLocal(ctx)
-	if err != nil {
+	if db.IsNotFound(err) {
 		ctx.Log().Info().Msgf("No local tower found, performing first-time setup")
 
 		local, err = tower_model.CreateLocal(ctx)
 		if err != nil {
 			return local, wlerrors.Wrap(err, "Failed to create local instance")
 		}
+	} else if err != nil {
+		return local, err
 	} else {
 		ctx.Log().Info().Msgf("Existing local tower found with id [%s] and role [%s]", local.TowerID, local.Role)
 	}

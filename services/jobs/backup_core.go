@@ -2,6 +2,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sync"
@@ -11,10 +12,7 @@ import (
 	"github.com/ethanrous/weblens/models/job"
 	"github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
-	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
-	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
@@ -22,33 +20,23 @@ import (
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
-func init() {
-	startup.RegisterHook(func(ctx context.Context, cp config.Provider) error {
-		local, err := tower_model.GetLocal(ctx)
-		if err != nil || !cp.DoAutomaticBackup || local.Role != tower_model.RoleCore {
-			return err
-		}
-
-		go BackupD(context_mod.ToZ(ctx), cp.BackupInterval)
-
-		return nil
-	})
-}
-
 // BackupD runs the backup daemon that periodically backs up all connected core servers.
-func BackupD(ctx context_mod.Z, interval time.Duration) {
+func BackupD(ctx context_service.AppContext, interval time.Duration) {
 	for {
+		// A restore changes the ID of this tower
+		local, localErr := tower_model.GetLocal(ctx)
+
 		remotes, err := tower_model.GetRemotes(ctx)
-		if err != nil {
-			return
+		if err = cmp.Or(localErr, err); err != nil {
+			ctx.Log().Error().Stack().Err(err).Msg("Failed to read the cores to back up")
 		}
 
 		for _, remote := range remotes {
-			if !remote.IsCore() {
+			if !remote.IsCore() || local.Role != tower_model.RoleCore {
 				continue
 			}
 
-			_, err := BackupOne(ctx, remote)
+			_, err := BackupOne(ctx.WithTowerID(local.TowerID), remote)
 			if err != nil {
 				ctx.Log().Error().Stack().Err(err).Msg("")
 			}

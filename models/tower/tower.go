@@ -181,7 +181,7 @@ func GetLocal(ctx context.Context) (t Instance, err error) {
 
 	err = col.FindOne(ctx, bson.M{"isThisTower": true}).Decode(&tower)
 	if err != nil {
-		return t, wlerrors.WithStack(err)
+		return t, db.WrapError(err, "failed to get the local tower")
 	}
 
 	// Older versions have a role of its own for a tower that backs up others

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ethanrous/weblens/modules/config"
-	"github.com/ethanrous/weblens/modules/startup"
 )
 
 const healthCheckInterval = 30 * time.Second
@@ -30,20 +29,11 @@ func Default() *Client {
 	return client
 }
 
-func init() {
-	startup.RegisterHook(startHealthTicker)
-}
-
-func startHealthTicker(ctx context.Context, _ config.Provider) error {
+// WatchHealth marks an unavailable sidecar as available once it answers again. It returns when ctx ends.
+func WatchHealth(ctx context.Context) {
 	c := Default()
 
-	go healthLoop(ctx, c, healthCheckInterval)
-
-	return nil
-}
-
-func healthLoop(ctx context.Context, c *Client, interval time.Duration) {
-	t := time.NewTicker(interval)
+	t := time.NewTicker(healthCheckInterval)
 	defer t.Stop()
 
 	for {

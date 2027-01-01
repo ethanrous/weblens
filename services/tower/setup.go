@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/ethanrous/weblens/models/auth"
+	"github.com/ethanrous/weblens/models/db"
 	file_model "github.com/ethanrous/weblens/models/file"
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -19,32 +20,6 @@ import (
 
 func init() {
 	startup.RegisterHook(initTower)
-}
-
-func initTower(ctx context.Context, cnf config.Provider) error {
-	appCtx, ok := context_service.FromContext(ctx)
-	if !ok {
-		return context_service.ErrNoContext
-	}
-
-	localTower, err := tower_model.GetLocal(ctx)
-	if err != nil {
-		return err
-	}
-
-	if localTower.Role != tower_model.RoleUninitialized || tower_model.Role(cnf.InitRole) != tower_model.RoleCore {
-		return nil
-	}
-
-	// The setup needs the file tree. If it is not loaded, defer initialization.
-	_, err = appCtx.FileService.GetFileByID(appCtx, file_model.RestoreTreeKey)
-	if err != nil {
-		return startup.ErrDeferStartup
-	}
-
-	params := wlstructs.InitServerParams{Name: "Weblens Core", Username: "admin", Password: "adminadmin1", FullName: "Weblens Admin"}
-
-	return Initialize(ctx, params, cnf)
 }
 
 // Initialize gives an uninitialized tower its name and its owner. A setup that fails leaves no owner, and can run again.
@@ -100,35 +75,69 @@ func Initialize(ctx context.Context, initBody wlstructs.InitServerParams, cnf co
 	return nil
 }
 
+func initTower(ctx context.Context, cnf config.Provider) error {
+	appCtx, ok := context_service.FromContext(ctx)
+	if !ok {
+		return context_service.ErrNoContext
+	}
+
+	localTower, err := tower_model.GetLocal(ctx)
+	if err != nil {
+		return err
+	}
+
+	if localTower.Role != tower_model.RoleUninitialized || tower_model.Role(cnf.InitRole) != tower_model.RoleCore {
+		return nil
+	}
+
+	// A tower that was reset has users, and waits for the setup page
+	users, err := user_model.GetAllUsers(ctx)
+	if err != nil || len(users) != 0 {
+		return err
+	}
+
+	// The setup needs the file tree. If it is not loaded, defer initialization.
+	_, err = appCtx.FileService.GetFileByID(appCtx, file_model.RestoreTreeKey)
+	if err != nil {
+		return startup.ErrDeferStartup
+	}
+
+	params := wlstructs.InitServerParams{Name: "Weblens Core", Username: "admin", Password: "adminadmin1", FullName: "Weblens Admin"}
+
+	return Initialize(ctx, params, cnf)
+}
+
 // createOwner saves the owner in place of any user with the same username, and creates the home folder and the credentials.
 func createOwner(ctx context_service.AppContext, owner *user_model.User, cnf config.Provider) error {
-	err := owner.Delete(ctx)
+	err := ctx.FileService.CreateUserHome(ctx, owner)
 	if err != nil {
 		return err
 	}
 
-	err = ctx.FileService.CreateUserHome(ctx, owner)
-	if err != nil {
-		return err
-	}
+	return db.WithTransaction(ctx, func(ctx context.Context) error {
+		// SaveUser hashes the password in place, and MongoDB can run this function again
+		saved := *owner
 
-	err = user_model.SaveUser(ctx, owner)
-	if err != nil {
-		return err
-	}
+		err := saved.Delete(ctx)
+		if err != nil {
+			return err
+		}
 
-	err = createOwnerCredentials(ctx, owner, cnf)
-	if err != nil {
-		return errors.Join(err, owner.Delete(ctx))
-	}
+		err = user_model.SaveUser(ctx, &saved)
+		if err != nil {
+			return err
+		}
 
-	return nil
+		return createOwnerCredentials(ctx, &saved, cnf)
+	})
 }
 
 // createOwnerCredentials signs in the owner if the setup is an API request, and creates the initial API token if the config asks for it.
 func createOwnerCredentials(ctx context.Context, owner *user_model.User, cnf config.Provider) error {
 	reqCtx, ok := context_service.ReqFromContext(ctx)
 	if ok {
+		// The context of the request does not have the transaction
+		reqCtx.BasicContext = context_service.NewBasicContext(ctx, reqCtx.Log())
 		reqCtx.Requester = owner
 
 		err := access_service.SetSessionToken(reqCtx)
