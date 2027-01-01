@@ -124,3 +124,17 @@ func TestBackUpDocuments_UnreachableCore(t *testing.T) {
 	core := tower_model.Instance{TowerID: "core", Address: "http://127.0.0.1:1"}
 	require.ErrorIs(t, tower.BackUpDocuments(appCtx, core), syscall.ECONNREFUSED)
 }
+
+func TestSendBackup_TargetDoesNotAnswer(t *testing.T) {
+	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	defer stalled.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	appCtx := ctxservice.NewAppContext(ctxservice.NewBasicContext(ctx, wlog.NewZeroLogger()))
+
+	_, err := tower.SendBackup(appCtx, tower_model.Instance{}, tower_model.Instance{Address: stalled.URL}, nil)
+	require.Error(t, err)
+	assert.NoError(t, ctx.Err())
+}
