@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/event"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -32,6 +33,21 @@ type TestDocument struct {
 	Value     int                `bson:"value"`
 	CreatedAt time.Time          `bson:"created_at"`
 	UpdatedAt time.Time          `bson:"updated_at"`
+}
+
+// contextWithDatabase shares the query cache of Z, and has another connection to the database.
+type contextWithDatabase struct {
+	wlcontext.Z
+
+	database *mongo.Database
+}
+
+func (c contextWithDatabase) Value(key any) any {
+	if key == db.DatabaseContextKey {
+		return c.database
+	}
+
+	return c.Z.Value(key)
 }
 
 func TestConnectToMongoWithCancelledContext(t *testing.T) {
@@ -344,19 +360,23 @@ func TestWritesInvalidateCache(t *testing.T) {
 	// The result of a query that runs during a write must not stay in the cache after it
 	setValue(collection, 1)
 
-	slowQuery := func() (found TestDocument) {
-		assert.NoError(t, collection.FindOne(ctx, bson.M{"$where": "sleep(300) || true"}).Decode(&found))
+	writeDuringQuery := &event.CommandMonitor{Succeeded: func(_ context.Context, e *event.CommandSucceededEvent) {
+		if e.CommandName == "find" {
+			setValue(collection, 2)
+		}
+	}}
 
-		return found
-	}
+	client, err := mongo.Connect(ctx, options.Client().ApplyURI(config.GetConfig().MongoDBUri).SetMonitor(writeDuringQuery))
+	require.NoError(t, err)
 
-	var early sync.WaitGroup
+	defer client.Disconnect(ctx) //nolint:errcheck
 
-	early.Go(func() { slowQuery() })
-	time.Sleep(100 * time.Millisecond)
-	setValue(collection, 2)
-	early.Wait()
-	assert.Equal(t, 2, slowQuery().Value)
+	database := client.Database(collection.GetCollection().Database().Name())
+	monitored, err := db.GetCollection[any](contextWithDatabase{wlcontext.ToZ(ctx), database}, testCollectionKey)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, getValue(monitored))
+	assert.Equal(t, 2, getValue(collection))
 
 	// Only the transaction sees its write before the commit, and everybody sees it after the commit
 	err = db.WithTransaction(ctx, func(txCtx context.Context) error {

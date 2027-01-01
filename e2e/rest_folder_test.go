@@ -122,13 +122,14 @@ func TestGetFolderHistory(t *testing.T) {
 	actions, _, err := client.TowersAPI.GetPagedHistoryActions(t.Context()).Execute()
 	require.NoError(t, err)
 
-	doers := map[string]string{}
+	actionsByFile := map[string]openapi.FileActionInfo{}
 	for _, action := range actions {
-		doers[action.GetFileID()] = action.GetDoer()
+		actionsByFile[action.GetFileID()] = action
 	}
 
 	for _, id := range []string{fileIDs[0], folder.GetId()} {
-		assert.Equal(t, "admin", doers[id])
+		action := actionsByFile[id]
+		assert.Equal(t, "admin", action.GetDoer())
 	}
 
 	file, _, err := client.FilesAPI.GetFile(t.Context(), fileIDs[0]).Execute()
@@ -143,11 +144,6 @@ func TestGetFolderHistory(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	beforeDelete := time.Now().UnixMilli()
-
-	// A past view includes the actions of its millisecond
-	time.Sleep(2 * time.Millisecond)
-
 	_, err = client.FilesAPI.MoveFiles(t.Context()).Request(openapi.MoveFilesParams{
 		FileIDs:     fileIDs,
 		NewParentID: openapi.PtrString(userInfo.GetTrashID()),
@@ -157,8 +153,10 @@ func TestGetFolderHistory(t *testing.T) {
 	_, err = client.FilesAPI.DeleteFiles(t.Context()).Request(openapi.FilesListParams{FileIDs: fileIDs}).Execute()
 	require.NoError(t, err)
 
+	uploaded := actionsByFile[fileIDs[1]]
+
 	// A past view has the media of files deleted since, once per media
-	pastHome, _, err := client.FolderAPI.GetFolder(t.Context(), homeID).Timestamp(beforeDelete).Execute()
+	pastHome, _, err := client.FolderAPI.GetFolder(t.Context(), homeID).Timestamp(uploaded.GetTimestamp()).Execute()
 	require.NoError(t, err)
 	require.Len(t, pastHome.GetMedias(), 1)
 	assert.Equal(t, file.GetContentID(), pastHome.GetMedias()[0].GetContentID())
