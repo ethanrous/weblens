@@ -11,8 +11,10 @@ type Decoder[T any] interface {
 
 // queryResult is the raw document that a query found, or the error of the query.
 type queryResult struct {
-	doc bson.Raw
-	err error
+	doc        bson.Raw
+	err        error
+	lastWrite  uint64 // the last write to the collection before the query
+	hasOptions bool
 }
 
 type decoder[T any] struct {

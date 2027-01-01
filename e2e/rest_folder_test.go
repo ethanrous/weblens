@@ -145,6 +145,9 @@ func TestGetFolderHistory(t *testing.T) {
 
 	beforeDelete := time.Now().UnixMilli()
 
+	// A past view includes the actions of its millisecond
+	time.Sleep(2 * time.Millisecond)
+
 	_, err = client.FilesAPI.MoveFiles(t.Context()).Request(openapi.MoveFilesParams{
 		FileIDs:     fileIDs,
 		NewParentID: openapi.PtrString(userInfo.GetTrashID()),

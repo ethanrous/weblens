@@ -3,9 +3,6 @@ package db
 
 import (
 	"context"
-	"fmt"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/ethanrous/weblens/modules/config"
@@ -104,7 +101,7 @@ func (c *ContextualizedCollection[T]) NewSearchIndex(model mongo.SearchIndexMode
 func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any, opts ...*options.InsertOneOptions) (*mongo.InsertOneResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("Insert on collection [%s]", c.collection.Name())
 
-	defer c.clearCache()
+	defer c.clearCache(newDocument)
 
 	return c.collection.InsertOne(c.ctx, document, opts...)
 }
@@ -113,7 +110,7 @@ func (c *ContextualizedCollection[T]) InsertOne(_ context.Context, document any,
 func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []any, opts ...*options.InsertManyOptions) (*mongo.InsertManyResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("Insert many on collection [%s] with %d documents", c.collection.Name(), len(documents))
 
-	defer c.clearCache()
+	defer c.clearCache(newDocument)
 
 	return c.collection.InsertMany(c.ctx, documents, opts...)
 }
@@ -122,7 +119,7 @@ func (c *ContextualizedCollection[T]) InsertMany(_ context.Context, documents []
 func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mongo.WriteModel, opts ...*options.BulkWriteOptions) (*mongo.BulkWriteResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("Bulk write on collection [%s] with %d writes", c.collection.Name(), len(writes))
 
-	defer c.clearCache()
+	defer c.clearCache(anyDocument)
 
 	return c.collection.BulkWrite(c.ctx, writes, opts...)
 }
@@ -131,7 +128,7 @@ func (c *ContextualizedCollection[T]) BulkWrite(_ context.Context, writes []mong
 func (c *ContextualizedCollection[T]) UpdateOne(_ context.Context, filter, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("UpdateOne on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	defer c.clearCache()
+	defer c.clearCache(targetOf(filter))
 
 	res, err := c.collection.UpdateOne(c.ctx, filter, update, opts...)
 	if err != nil {
@@ -149,7 +146,7 @@ func (c *ContextualizedCollection[T]) UpdateOne(_ context.Context, filter, updat
 func (c *ContextualizedCollection[T]) UpdateMany(_ context.Context, filter, update any, opts ...*options.UpdateOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("UpdateMany on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	defer c.clearCache()
+	defer c.clearCache(targetOf(filter))
 
 	res, err := c.collection.UpdateMany(c.ctx, filter, update, opts...)
 	if err != nil {
@@ -163,7 +160,7 @@ func (c *ContextualizedCollection[T]) UpdateMany(_ context.Context, filter, upda
 func (c *ContextualizedCollection[T]) ReplaceOne(_ context.Context, filter, replacement any, opts ...*options.ReplaceOptions) (*mongo.UpdateResult, error) {
 	wlog.FromContext(c.ctx).Trace().Msgf("ReplaceOne on collection [%s] with filter %v", c.collection.Name(), filter)
 
-	defer c.clearCache()
+	defer c.clearCache(targetOf(filter))
 
 	return c.collection.ReplaceOne(c.ctx, filter, replacement, opts...)
 }
@@ -171,9 +168,11 @@ func (c *ContextualizedCollection[T]) ReplaceOne(_ context.Context, filter, repl
 // FindOne finds a single document matching the filter with cache support.
 func (c *ContextualizedCollection[T]) FindOne(_ context.Context, filter any, opts ...*options.FindOneOptions) Decoder[T] {
 	key := c.cacheKey(filter)
+	writes := writeLogOf(c.collection.Name())
+
 	if key != "" {
 		cached, ok := context_mod.ToZ(c.ctx).GetCache(c.collection.Name()).Get(key)
-		if ok {
+		if ok && !writes.isStale(cached.(queryResult)) {
 			wlog.FromContext(c.ctx).Trace().CallerSkipFrame(1).Msgf("Cache hit for collection [%s] with filter %v", c.collection.Name(), filter)
 
 			return &decoder[T]{cached.(queryResult)}
@@ -182,8 +181,10 @@ func (c *ContextualizedCollection[T]) FindOne(_ context.Context, filter any, opt
 
 	wlog.FromContext(c.ctx).Trace().CallerSkipFrame(1).Msgf("FindOne on collection [%s] with filter %v", c.collection.Name(), filter)
 
+	// Read before the query, so that a write during the query makes the result stale
+	lastWrite := writes.lastWrite()
 	doc, err := c.collection.FindOne(c.ctx, filter, opts...).Raw()
-	result := queryResult{doc, err}
+	result := queryResult{doc: doc, err: err, lastWrite: lastWrite, hasOptions: len(opts) > 0}
 
 	if key != "" && (err == nil || wlerrors.Is(err, mongo.ErrNoDocuments)) {
 		context_mod.ToZ(c.ctx).GetCache(c.collection.Name()).Set(key, result)
@@ -222,14 +223,14 @@ func (c *ContextualizedCollection[T]) CountDocuments(_ context.Context, filter a
 
 // DeleteOne deletes a single document matching the filter.
 func (c *ContextualizedCollection[T]) DeleteOne(_ context.Context, filter any, opts ...*options.DeleteOptions) (*mongo.DeleteResult, error) {
-	defer c.clearCache()
+	defer c.clearCache(targetOf(filter))
 
 	return c.collection.DeleteOne(c.ctx, filter, opts...)
 }
 
 // DeleteMany deletes all documents matching the filter.
 func (c *ContextualizedCollection[T]) DeleteMany(_ context.Context, filter any, opts ...*options.DeleteOptions) (*mongo.DeleteResult, error) {
-	defer c.clearCache()
+	defer c.clearCache(targetOf(filter))
 
 	return c.collection.DeleteMany(c.ctx, filter, opts...)
 }
@@ -259,7 +260,7 @@ func (c *ContextualizedCollection[T]) Drop(ctx context.Context) error {
 		ctx = c.ctx
 	}
 
-	defer c.clearCache()
+	defer c.clearCache(anyDocument)
 
 	return c.collection.Drop(ctx)
 }
@@ -299,22 +300,19 @@ func GetCollection[T any](ctx context.Context, collectionName string) (*Contextu
 	return &ContextualizedCollection[T]{ctx, db.Collection(collectionName)}, nil
 }
 
-// generations counts the writes to each collection. The count is part of every cache key, so a write makes all earlier results unreachable.
-var generations sync.Map
+// clearCache makes the cached query results that a write can change stale. It must run after the write, when new queries see its result.
+func (c *ContextualizedCollection[T]) clearCache(target string) {
+	log := writeLogOf(c.collection.Name())
+	log.add(target)
 
-func generation(collectionName string) *atomic.Uint64 {
-	count, _ := generations.LoadOrStore(collectionName, &atomic.Uint64{})
-
-	return count.(*atomic.Uint64)
-}
-
-// clearCache makes all cached query results of the collection unreachable. It must run after the write, when new queries see its result.
-func (c *ContextualizedCollection[T]) clearCache() {
-	generation(c.collection.Name()).Add(1)
+	// Other queries see the writes of a transaction only after its end
+	writes, ok := c.ctx.Value(transactionWritesKey{}).(*[]func())
+	if ok {
+		*writes = append(*writes, func() { log.add(target) })
+	}
 }
 
 // cacheKey returns the cache key for the result of a query, or "" if the result must not be cached.
-// It must run before the query, so that a result from before a write never gets a key from after it.
 func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
 	// A transaction can see its own uncommitted writes, or a state from before other writes
 	if !config.GetConfig().DoCache || hasTransaction(c.ctx) {
@@ -332,7 +330,7 @@ func (c *ContextualizedCollection[T]) cacheKey(filter any) string {
 		return ""
 	}
 
-	return fmt.Sprintf("%d:%s", generation(c.collection.Name()).Load(), filterBytes)
+	return string(filterBytes)
 }
 
 func getDbFromContext(ctx context.Context) (*mongo.Database, error) {
