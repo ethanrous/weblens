@@ -208,6 +208,7 @@ func TestGetPastFileByID(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, path, pastFile.GetPortablePath())
 			assert.Equal(t, tt.wantContentID, pastFile.GetContentID())
+			assert.Equal(t, tt.wantContentID, pastFile.ID())
 		})
 	}
 }

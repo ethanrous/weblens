@@ -62,6 +62,20 @@ func exists(filepath wlfs.Filepath) bool {
 	return true
 }
 
+// stat describes the file or folder at the path, or the target of a symlink.
+func stat(filepath wlfs.Filepath) (os.FileInfo, error) {
+	info, err := os.Stat(filepath.ToAbsolute())
+
+	return info, file_model.PortableError(err, filepath)
+}
+
+// lstat describes the file, folder or symlink at the path.
+func lstat(filepath wlfs.Filepath) (os.FileInfo, error) {
+	info, err := os.Lstat(filepath.ToAbsolute())
+
+	return info, file_model.PortableError(err, filepath)
+}
+
 // isTaken reports whether anything on disk has the name of the path: a file, a folder or a symlink, also a broken one.
 func isTaken(filepath wlfs.Filepath) bool {
 	_, err := os.Lstat(filepath.AsFile().ToAbsolute())

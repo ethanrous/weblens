@@ -229,6 +229,11 @@ func (f *WeblensFileImpl) Size() int64 {
 	return f.size.Load()
 }
 
+// SetSize sets the size of the file in bytes.
+func (f *WeblensFileImpl) SetSize(newSize int64) {
+	f.size.Store(newSize)
+}
+
 // WithLock is a quick way to ensure locks on files are lifted if the function
 // using the file is to panic.
 func (f *WeblensFileImpl) WithLock(fn func() error) error {
