@@ -177,8 +177,7 @@ const usernameSetManually = ref(false)
 
 const showRestore = ref(false)
 const showSetup = computed(() => isBlank.value && !showRestore.value)
-// A restart ends a restore, but the store still has its last state
-const restore = computed(() => (isBlank.value ? undefined : remotesStore.backups.get(TowerRole.RESTORE)))
+const restore = computed(() => remotesStore.backups.get(TowerRole.RESTORE))
 const restoreError = ref('')
 
 const canSubmit = computed(

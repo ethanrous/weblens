@@ -22,13 +22,19 @@ const useWebsocketStore = defineStore('websocket', () => {
     } = useWebSocket(url, {
         autoReconnect: { delay: 3000 },
         // The page closes with the code 1000. Otherwise the session or the restore may have ended, and only a request can tell
-        onDisconnected(_, { code }) {
+        async onDisconnected(_, { code }) {
             if (code === 1000) return
-            if (!userStore.loggedIn) return towerStore.refreshTowerInfo()
 
-            useWeblensAPI()
-                .UsersAPI.getUser()
-                .catch((err: AxiosError) => err.status === 401 && reloadNuxtApp({ force: true }))
+            if (userStore.loggedIn) {
+                useWeblensAPI()
+                    .UsersAPI.getUser()
+                    .catch((err: AxiosError) => err.status === 401 && reloadNuxtApp({ force: true }))
+            } else {
+                await towerStore.refreshTowerInfo()
+            }
+
+            // Only events tell the progress. After a reconnect, the server sends the state of its own backups again.
+            useRemotesStore().backups.clear()
         },
     })
 
@@ -40,8 +46,6 @@ const useWebsocketStore = defineStore('websocket', () => {
     })
 
     watch(status, (newStatus) => {
-        // Without events, the progress stands still. After a reconnect, the server sends the state of its own backups again.
-        if (newStatus === 'CONNECTING') useRemotesStore().backups.clear()
         if (newStatus !== 'OPEN') return
 
         if (hasConnected.value) {
