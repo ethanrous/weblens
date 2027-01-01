@@ -21,3 +21,4 @@ Data types and all MongoDB access. Each package owns its collections and hides t
 - So `users` has only accounts of this server. Backup servers of older versions also saved users of their cores there.
 - `usermodel.SaveUser` inserts a new user and hashes the password. Change an existing user with the `Update...` methods.
 - The usernames `PUBLIC`, `UNKNOWN` and `WEBLENS` stand for requesters without an account. `usermodel.ValidateUser` refuses them for new users.
+- Ask for a permission of a share with `HasPermission`, not with the fields of `Permissions`: edit includes download.

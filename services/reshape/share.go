@@ -60,7 +60,7 @@ func toPermissionInfo(perms share_model.Permissions) wlstructs.PermissionsInfo {
 	return wlstructs.PermissionsInfo{
 		CanView:     perms.CanView,
 		CanEdit:     perms.CanEdit,
-		CanDownload: perms.CanDownload,
+		CanDownload: perms.HasPermission(share_model.SharePermissionDownload),
 		CanDelete:   perms.CanDelete,
 	}
 }
