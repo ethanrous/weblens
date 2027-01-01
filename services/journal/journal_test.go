@@ -98,6 +98,12 @@ func TestGetActionsPage(t *testing.T) {
 			assert.Equal(t, want, wlslices.Map(result, func(a history.FileAction) string { return a.FileID }))
 		})
 	}
+
+	examined := db.DocumentsExamined(ctx, t, history.FileHistoryCollectionKey, func() {
+		_, err := journal.GetActionsPage(ctx, 5, 0)
+		require.NoError(t, err)
+	})
+	assert.Less(t, examined, len(actions))
 }
 
 func TestGetLatestPathByID(t *testing.T) {

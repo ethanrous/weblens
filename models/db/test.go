@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 	"github.com/viccon/sturdyc"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -139,6 +140,37 @@ func SetupTestDBWithCache(t *testing.T, collectionKey string, indexModels ...mon
 	})
 
 	return ctx
+}
+
+// DocumentsExamined returns how many documents of the collection MongoDB reads for the queries of run.
+func DocumentsExamined(ctx context.Context, t *testing.T, collectionKey string, run func()) int {
+	col, err := GetCollection[any](ctx, collectionKey)
+	require.NoError(t, err)
+
+	database := col.GetCollection().Database()
+	profile := database.Collection("system.profile")
+
+	require.NoError(t, profile.Drop(ctx))
+	require.NoError(t, database.RunCommand(ctx, bson.M{"profile": 2}).Err())
+	run()
+	require.NoError(t, database.RunCommand(ctx, bson.M{"profile": 0}).Err())
+
+	cursor, err := profile.Find(ctx, bson.M{"ns": database.Name() + "." + collectionKey})
+	require.NoError(t, err)
+
+	var queries []struct {
+		DocsExamined int `bson:"docsExamined"`
+	}
+
+	require.NoError(t, cursor.All(ctx, &queries))
+	require.NotEmpty(t, queries)
+
+	examined := 0
+	for _, query := range queries {
+		examined += query.DocsExamined
+	}
+
+	return examined
 }
 
 // SetupTestDB creates a test database context with a clean collection and optional indexes.

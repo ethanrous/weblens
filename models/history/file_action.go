@@ -455,9 +455,9 @@ func GetActionsByContentID(ctx context.Context, contentID string) ([]FileAction,
 	return findActions(ctx, bson.M{"contentID": contentID})
 }
 
-// GetActionsPage retrieves a paginated list of FileActions from the database.
+// GetActionsPage retrieves a paginated list of FileActions from the database, in the reverse order in which they were made.
 func GetActionsPage(ctx context.Context, pageSize, pageNum int) ([]FileAction, error) {
-	return findActions(ctx, bson.M{}, options.Find().SetSort(newestFirst).SetSkip(int64(pageSize*pageNum)).SetLimit(int64(pageSize)))
+	return findActions(ctx, bson.M{}, options.Find().SetSort(bson.M{"_id": -1}).SetSkip(int64(pageSize*pageNum)).SetLimit(int64(pageSize)))
 }
 
 // pathPrefixReFilter creates a MongoDB query filter that matches file actions at the given path

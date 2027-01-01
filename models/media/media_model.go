@@ -18,6 +18,7 @@ import (
 var contentIDIndexKey = "contentID_unique_index"
 var ownerIndexKey = "owner_index"
 var fileIDsIndex = "fileIDs_index"
+var createDateIndexKey = "createDate_contentID_index"
 
 // IndexModels defines MongoDB indexes for the media collection.
 // Excludes the vector search index which requires the `search` index method instead.
@@ -33,6 +34,10 @@ var IndexModels = []mongo.IndexModel{
 	{
 		Keys:    bson.D{{Key: "fileIDs", Value: 1}},
 		Options: options.Index().SetName(fileIDsIndex),
+	},
+	{
+		Keys:    uniqueSort("createDate", 1),
+		Options: options.Index().SetName(createDateIndexKey),
 	},
 }
 
