@@ -33,7 +33,6 @@ type MediaInfo struct {
 	Height *int32 `json:"height,omitempty"`
 	// If the media is hidden from the timeline TODO - make this per user
 	Hidden *bool `json:"hidden,omitempty"`
-	Imported *bool `json:"imported,omitempty"`
 	LikedBy []string `json:"likedBy,omitempty"`
 	Location []float32 `json:"location,omitempty"`
 	// Mime-type key of the media
@@ -319,38 +318,6 @@ func (o *MediaInfo) SetHidden(v bool) {
 	o.Hidden = &v
 }
 
-// GetImported returns the Imported field value if set, zero value otherwise.
-func (o *MediaInfo) GetImported() bool {
-	if o == nil || IsNil(o.Imported) {
-		var ret bool
-		return ret
-	}
-	return *o.Imported
-}
-
-// GetImportedOk returns a tuple with the Imported field value if set, nil otherwise
-// and a boolean to check if the value has been set.
-func (o *MediaInfo) GetImportedOk() (*bool, bool) {
-	if o == nil || IsNil(o.Imported) {
-		return nil, false
-	}
-	return o.Imported, true
-}
-
-// HasImported returns a boolean if a field has been set.
-func (o *MediaInfo) HasImported() bool {
-	if o != nil && !IsNil(o.Imported) {
-		return true
-	}
-
-	return false
-}
-
-// SetImported gets a reference to the given bool and assigns it to the Imported field.
-func (o *MediaInfo) SetImported(v bool) {
-	o.Imported = &v
-}
-
 // GetLikedBy returns the LikedBy field value if set, zero value otherwise.
 func (o *MediaInfo) GetLikedBy() []string {
 	if o == nil || IsNil(o.LikedBy) {
@@ -576,9 +543,6 @@ func (o MediaInfo) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.Hidden) {
 		toSerialize["hidden"] = o.Hidden
-	}
-	if !IsNil(o.Imported) {
-		toSerialize["imported"] = o.Imported
 	}
 	if !IsNil(o.LikedBy) {
 		toSerialize["likedBy"] = o.LikedBy

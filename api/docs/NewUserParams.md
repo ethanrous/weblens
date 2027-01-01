@@ -4,7 +4,6 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**Admin** | Pointer to **bool** |  | [optional] 
 **AutoActivate** | Pointer to **bool** |  | [optional] 
 **FullName** | **string** |  | 
 **Password** | **string** |  | 
@@ -28,31 +27,6 @@ will change when the set of required properties is changed
 NewNewUserParamsWithDefaults instantiates a new NewUserParams object
 This constructor will only assign default values to properties that have it defined,
 but it doesn't guarantee that properties required by API are set
-
-### GetAdmin
-
-`func (o *NewUserParams) GetAdmin() bool`
-
-GetAdmin returns the Admin field if non-nil, zero value otherwise.
-
-### GetAdminOk
-
-`func (o *NewUserParams) GetAdminOk() (*bool, bool)`
-
-GetAdminOk returns a tuple with the Admin field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetAdmin
-
-`func (o *NewUserParams) SetAdmin(v bool)`
-
-SetAdmin sets Admin field to given value.
-
-### HasAdmin
-
-`func (o *NewUserParams) HasAdmin() bool`
-
-HasAdmin returns a boolean if a field has been set.
 
 ### GetAutoActivate
 

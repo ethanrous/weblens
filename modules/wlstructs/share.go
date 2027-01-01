@@ -7,7 +7,6 @@ type ShareInfo struct {
 	IsDir        bool                       `json:"isDir"`
 	ShareName    string                     `json:"shareName"`
 	Owner        string                     `json:"owner"`
-	ShareType    string                     `json:"shareType"`
 	Accessors    []UserInfo                 `json:"accessors"`
 	Permissions  map[string]PermissionsInfo `json:"permissions"`
 	Expires      int64                      `json:"expires" swaggertype:"integer" format:"int64"`

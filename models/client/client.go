@@ -47,7 +47,6 @@ type Login struct {
 }
 
 const (
-	subscribeKeyLogKey            = "websocket_subscribe_key"
 	clientIDLogKey                = "client_id"
 	websocketIDLogKey             = "websocket_id"
 	websocketMessageContentLogKey = "websocket_message_content"

@@ -344,31 +344,6 @@ func HideMedia(ctx ctxservice.RequestContext) {
 // AdjustMediaDate adjusts the date metadata for a media item.
 func AdjustMediaDate(ctx ctxservice.RequestContext) {
 	ctx.Status(http.StatusNotImplemented)
-
-	// pack := getServices(r)
-	// log := hlog.FromRequest(r)
-	// body, err := readCtxBody[structs.MediaTimeBody](w, r)
-	// if err != nil {
-	// 	return
-	// }
-	//
-	// anchor := pack.MediaService.Get(body.AnchorID)
-	// if anchor == nil {
-	// 	w.WriteHeader(http.StatusNotFound)
-	// 	return
-	// }
-	// extras := internal.Map(
-	// 	body.MediaIDs, func(mID models.ContentID) *models.Media { return pack.MediaService.Get(body.AnchorID) },
-	// )
-	//
-	// err = pack.MediaService.AdjustMediaDates(anchor, body.NewTime, extras)
-	// if err != nil {
-	// 	log.Error().Stack().Err(err).Msg("")
-	// 	w.WriteHeader(http.StatusBadRequest)
-	// 	return
-	// }
-	// w.WriteHeader(http.StatusOK)
-	_ = ""
 }
 
 // SetMediaLiked godoc

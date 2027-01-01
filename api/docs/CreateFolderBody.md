@@ -4,7 +4,6 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**Children** | Pointer to **[]string** |  | [optional] 
 **NewFolderName** | **string** |  | 
 **ParentFolderID** | **string** |  | 
 
@@ -26,31 +25,6 @@ will change when the set of required properties is changed
 NewCreateFolderBodyWithDefaults instantiates a new CreateFolderBody object
 This constructor will only assign default values to properties that have it defined,
 but it doesn't guarantee that properties required by API are set
-
-### GetChildren
-
-`func (o *CreateFolderBody) GetChildren() []string`
-
-GetChildren returns the Children field if non-nil, zero value otherwise.
-
-### GetChildrenOk
-
-`func (o *CreateFolderBody) GetChildrenOk() (*[]string, bool)`
-
-GetChildrenOk returns a tuple with the Children field if it's non-nil, zero value otherwise
-and a boolean to check if the value has been set.
-
-### SetChildren
-
-`func (o *CreateFolderBody) SetChildren(v []string)`
-
-SetChildren sets Children field to given value.
-
-### HasChildren
-
-`func (o *CreateFolderBody) HasChildren() bool`
-
-HasChildren returns a boolean if a field has been set.
 
 ### GetNewFolderName
 

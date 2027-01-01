@@ -15,7 +15,6 @@ Name | Type | Description | Notes
 **_public** | **boolean** |  | [optional] [default to undefined]
 **shareID** | **string** |  | [optional] [default to undefined]
 **shareName** | **string** |  | [optional] [default to undefined]
-**shareType** | **string** |  | [optional] [default to undefined]
 **timelineOnly** | **boolean** |  | [optional] [default to undefined]
 **updated** | **number** |  | [optional] [default to undefined]
 **wormhole** | **boolean** |  | [optional] [default to undefined]
@@ -36,7 +35,6 @@ const instance: ShareInfo = {
     _public,
     shareID,
     shareName,
-    shareType,
     timelineOnly,
     updated,
     wormhole,

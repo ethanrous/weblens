@@ -235,7 +235,7 @@ func startServices(appCtx context_service.AppContext, cnf config.Provider) (cont
 
 	r.Use(router.Recoverer)
 	r.Mount("/docs", v1.Docs())
-	r.Mount("/", web.UIRoutes(web.NewMemFs(appCtx, cnf)))
+	r.Mount("/", web.UIRoutes(web.NewMemFs(cnf)))
 
 	return appCtx, r, nil
 }

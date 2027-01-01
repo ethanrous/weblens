@@ -56,7 +56,6 @@ export interface Bundle {
     'embed.processing_enabled'?: boolean;
 }
 export interface CreateFolderBody {
-    'children'?: Array<string>;
     'newFolderName': string;
     'parentFolderID': string;
 }
@@ -175,7 +174,6 @@ export interface MediaInfo {
      * If the media is hidden from the timeline TODO - make this per user
      */
     'hidden'?: boolean;
-    'imported'?: boolean;
     'likedBy'?: Array<string>;
     'location'?: Array<number>;
     /**
@@ -238,7 +236,6 @@ export interface NewUploadParams {
     'rootFolderID'?: string;
 }
 export interface NewUserParams {
-    'admin'?: boolean;
     'autoActivate'?: boolean;
     'fullName': string;
     'password': string;
@@ -290,7 +287,6 @@ export interface ShareInfo {
     'public'?: boolean;
     'shareID'?: string;
     'shareName'?: string;
-    'shareType'?: string;
     'timelineOnly'?: boolean;
     'updated'?: number;
     'wormhole'?: boolean;
@@ -370,7 +366,6 @@ export interface TowerInfo {
 }
 export interface UpdateFileParams {
     'newName'?: string;
-    'newParentID'?: string;
 }
 export interface UserInfo {
     'activated': boolean;
@@ -378,7 +373,6 @@ export interface UserInfo {
     'homeID': string;
     'isOnline'?: boolean;
     'permissionLevel': number;
-    'token'?: string;
     'trashID': string;
     'username': string;
 }

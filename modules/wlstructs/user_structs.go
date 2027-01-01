@@ -5,7 +5,6 @@ type NewUserParams struct {
 	FullName     string `json:"fullName" validate:"required"`
 	Username     string `json:"username" validate:"required"`
 	Password     string `json:"password" validate:"required"`
-	Admin        bool   `json:"admin"`
 	AutoActivate bool   `json:"autoActivate"`
 } //	@name	NewUserParams
 
@@ -21,7 +20,6 @@ type UserInfo struct {
 	FullName        string `json:"fullName" validate:"required"`
 	HomeID          string `json:"homeID" validate:"required"`
 	PermissionLevel int    `json:"permissionLevel" validate:"required"`
-	Token           string `json:"token" omitEmpty:"true"`
 	TrashID         string `json:"trashID" validate:"required"`
 	Username        string `json:"username" validate:"required"`
 	IsOnline        bool   `json:"isOnline"`

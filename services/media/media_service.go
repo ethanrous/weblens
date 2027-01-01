@@ -14,18 +14,11 @@ import (
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
 
-type cacheKey string
-
 // ErrMediaNotVideo indicates that the media is not a video.
 var ErrMediaNotVideo = wlerrors.New("media is not a video")
 
-// Cache keys
+// Key of the video streamer cache, and the maximum width and height of cached images in pixels.
 const (
-	CacheIDKey      cacheKey = "cacheID"
-	CacheQualityKey cacheKey = "cacheQuality"
-	CachePageKey    cacheKey = "cachePageNum"
-	CacheMediaKey   cacheKey = "cacheMedia"
-
 	videoStreamerContextKey = "videoStreamerContextKey"
 
 	HighresMaxSize = 2500

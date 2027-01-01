@@ -38,11 +38,6 @@ type NewUploadInfo struct {
 	UploadID string `json:"uploadID"`
 } //	@name	NewUploadInfo
 
-// NewFileInfo represents the response containing a newly created file identifier.
-type NewFileInfo struct {
-	FileID string `json:"fileID"`
-} //	@name	NewFileInfo
-
 // FileIDArrayInfo represents the response containing multiple newly created file identifiers.
 type FileIDArrayInfo struct {
 	FileIDs []string `json:"fileIDs"`

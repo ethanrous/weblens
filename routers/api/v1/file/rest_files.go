@@ -357,30 +357,12 @@ func CreateFolder(ctx context_service.RequestContext, body wlstructs.CreateFolde
 
 	ctx.Log().Trace().Msgf("User [%s] DOES have permission to create a folder in [%s]", ctx.Doer().Username, parentFolder.GetPortablePath())
 
-	// var children []*file_model.WeblensFileImpl
-	// if len(body.Children) != 0 {
-	// 	for _, fileID := range body.Children {
-	// 		child, err := ctx.FileService.GetFileSafe(fileID, u, nil)
-	// 		if err != nil {
-	// 			log.Error().Stack().Err(err).Msg("")
-	// 			ctx.Error(http.StatusBadRequest, errors.New(err.Error()))
-	// 			return
-	// 		}
-	// 		children = append(children, child)
-	// 	}
-	// }
-
 	newDir, err := ctx.FileService.CreateFolder(ctx, parentFolder, body.NewFolderName)
 	if err != nil {
 		ctx.Error(http.StatusInternalServerError, err)
 
 		return
 	}
-
-	// err = ctx.FileService.MoveFiles(children, newDir, "USERS", pack.Caster)
-	// if SafeErrorAndExit(err, w, log) {
-	// 	return
-	// }
 
 	newDirInfo, err := reshape.WeblensFileToFileInfo(&ctx.AppContext, newDir)
 	if err != nil {
@@ -1148,7 +1130,6 @@ func NewUploadTask(ctx context_service.RequestContext, upInfo wlstructs.NewUploa
 		RootFolderID:  upInfo.RootFolderID,
 		ChunkSize:     upInfo.ChunkSize,
 		User:          ctx.Requester, // The user who is starting the upload
-		Share:         ctx.Share,
 	}
 
 	t, err := ctx.TaskService.DispatchJob(ctx, job.UploadFilesTask, meta, nil)

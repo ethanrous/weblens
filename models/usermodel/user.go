@@ -3,7 +3,6 @@ package usermodel
 import (
 	"github.com/ethanrous/weblens/modules/cryptography"
 	"github.com/ethanrous/weblens/modules/websocket"
-	"github.com/ethanrous/weblens/modules/wlerrors"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
@@ -21,9 +20,6 @@ const (
 	UserPermissionOwner
 	UserPermissionSystem
 )
-
-// ErrUserNotFound is returned when a user cannot be found.
-var ErrUserNotFound = wlerrors.New("user not found")
 
 // User represents a user account in the Weblens system with authentication and permission information.
 type User struct {

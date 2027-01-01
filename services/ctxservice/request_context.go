@@ -24,9 +24,6 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// BaseContextKey is the context key for accessing the base context.
-const BaseContextKey = "context"
-
 var _ context_mod.Z = RequestContext{}
 
 type requestContextKey struct{}

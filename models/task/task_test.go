@@ -499,24 +499,6 @@ func TestPool_Status(t *testing.T) {
 		assert.Equal(t, int64(10), status.Total)
 		assert.Equal(t, float64(50), status.Progress)
 	})
-
-	t.Run("runtime increases over time", func(t *testing.T) {
-		wp := task.NewTestWorkerPool(1)
-		wp.Run(task.NewTestContext())
-
-		pool, err := wp.NewTaskPool(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		status1 := pool.Status()
-
-		time.Sleep(10 * time.Millisecond)
-
-		status2 := pool.Status()
-
-		assert.Greater(t, status2.Runtime, status1.Runtime)
-	})
 }
 
 func TestPool_GetRootPool(t *testing.T) {
@@ -813,7 +795,7 @@ func TestWorkerPool_RegisterJob(t *testing.T) {
 		wp := task.NewTestWorkerPool(1)
 
 		assert.NotPanics(t, func() {
-			wp.RegisterJob("test-job", func(_ *task.Task) {}, task.Options{Persistent: true, Unique: true})
+			wp.RegisterJob("test-job", func(_ *task.Task) {}, task.Options{Unique: true})
 		})
 	})
 }

@@ -10,11 +10,6 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// DB is an interface that wraps the mongo.Database type.
-type DB interface {
-	mongo.Database
-}
-
 const maxRetries = 5
 
 // ConnectToMongo establishes a connection to MongoDB with automatic retries and context-aware cleanup.

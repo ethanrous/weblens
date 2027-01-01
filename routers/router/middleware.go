@@ -28,22 +28,6 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// ContextKey defines the type for context keys used in request contexts.
-type ContextKey string
-
-const (
-	// UserContextKey is the context key for storing user information.
-	UserContextKey ContextKey = "user"
-	// ServerKey is the context key for storing server information.
-	ServerKey ContextKey = "server"
-	// AllowPublicKey is the context key for indicating if public access is allowed.
-	AllowPublicKey ContextKey = "allow_public"
-	// ServicesKey is the context key for storing service references.
-	ServicesKey ContextKey = "services"
-	// FuncNameKey is the context key for storing the function name being executed.
-	FuncNameKey ContextKey = "func_name"
-)
-
 // ErrNotAuthenticated indicates that the request lacks valid authentication credentials.
 var ErrNotAuthenticated = wlerrors.New("not authenticated")
 

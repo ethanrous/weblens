@@ -27,11 +27,6 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// WsAuthorize represents the authorization message for websocket connections.
-type WsAuthorize struct {
-	Auth string `json:"auth"`
-}
-
 var upgrader = gorilla.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,

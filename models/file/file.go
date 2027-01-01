@@ -34,9 +34,6 @@ var ErrNilFile = wlerrors.New("file is nil")
 // ErrNoContentID is returned when a file operation requires a content ID but none is present.
 var ErrNoContentID = wlerrors.New("file has no content id")
 
-// ErrFileTreeNotFound is returned when a requested file tree cannot be found.
-var ErrFileTreeNotFound = wlerrors.New("file tree not found")
-
 // ErrDirectoryNotAllowed is returned when a directory is provided but not allowed for the operation.
 var ErrDirectoryNotAllowed = wlerrors.New("directory not allowed")
 

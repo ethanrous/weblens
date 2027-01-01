@@ -9,8 +9,6 @@ import (
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/history"
-	media_model "github.com/ethanrous/weblens/models/media"
-	share_model "github.com/ethanrous/weblens/models/share"
 	"github.com/ethanrous/weblens/models/task"
 	"github.com/ethanrous/weblens/models/tower"
 	user_model "github.com/ethanrous/weblens/models/usermodel"
@@ -23,10 +21,7 @@ import (
 // IndexMeta holds metadata for file scanning tasks.
 type IndexMeta struct {
 	File         *file_model.WeblensFileImpl
-	PartialMedia *media_model.Media
 	ForceReIndex bool
-
-	FileBytes []byte
 }
 
 // MetaString returns a JSON string representation of the scan metadata.
@@ -149,7 +144,6 @@ type UploadFilesMeta struct {
 	BytesReceived map[string]int64
 
 	User         *user_model.User
-	Share        *share_model.FileShare
 	RootFolderID string
 	ChunkSize    int64
 }

@@ -6,7 +6,6 @@ export interface WsMessage<T = any> {
     eventTag: WsEvent
     subscribeKey: string
     sentTime: number
-    constructedTime: number
     taskType?: TaskType
     taskStartTime?: number
     error?: string
@@ -19,27 +18,18 @@ export enum WsEvent {
     ErrorEvent = 'error',
     FileCreatedEvent = 'fileCreated',
     FileDeletedEvent = 'fileDeleted',
-    FileMovedEvent = 'fileMoved',
     FileScanCompleteEvent = 'fileScanComplete',
     FileScanStartedEvent = 'fileScanStarted',
     FileScanFailedEvent = 'fileScanFailedEvent',
     FileScanCancelledEvent = 'fileScanCancelledEvent',
     FileUpdatedEvent = 'fileUpdated',
-    FilesDeletedEvent = 'filesDeleted',
-    FilesMovedEvent = 'filesMoved',
-    FilesUpdatedEvent = 'filesUpdated',
     FolderScanCompleteEvent = 'folderScanComplete',
-    PoolCancelledEvent = 'poolCancelled',
-    PoolCompleteEvent = 'poolComplete',
-    PoolCreatedEvent = 'poolCreated',
     RemoteConnectionChangedEvent = 'remoteConnectionChanged',
     RestoreCompleteEvent = 'restoreComplete',
     RestoreFailedEvent = 'restoreFailed',
     RestoreProgressEvent = 'restoreProgress',
     RestoreStartedEvent = 'restoreStarted',
-    ScanDirectoryProgressEvent = 'scanDirectoryProgress',
     ServerGoingDownEvent = 'goingDown',
-    ShareUpdatedEvent = 'shareUpdated',
     StartupProgressEvent = 'startupProgress',
     TaskCanceledEvent = 'taskCanceled',
     TaskCompleteEvent = 'taskComplete',
