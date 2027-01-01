@@ -27,22 +27,19 @@ func HandleCacheCreation(ctx context_service.AppContext, m *media_model.Media, f
 		return nil, writeImageCaches(ctx, m, img)
 	}
 
-	thumb, err := ctx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
-	if err != nil && !wlerrors.Is(err, file_model.ErrFileAlreadyExists) {
-		return nil, wlerrors.WithStack(err)
-	} else if err == nil {
-		thumbBytes, err = generateVideoThumbnail(file.GetPortablePath().ToAbsolute())
-		if err != nil {
-			return nil, err
-		}
-
-		_, err = thumb.Write(thumbBytes)
-		if err != nil {
-			return nil, err
-		}
+	thumbBytes, err = generateVideoThumbnail(file.GetPortablePath().ToAbsolute())
+	if err != nil {
+		return nil, err
 	}
 
-	return thumbBytes, nil
+	thumb, err := ctx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = thumb.Write(thumbBytes)
+
+	return thumbBytes, err
 }
 
 // writeImageCaches writes the high-res and low-res cache files for a
@@ -82,16 +79,11 @@ func writeImageCaches(ctx context_service.AppContext, m *media_model.Media, img 
 
 	// Create and write thumb cache file
 	thumb, err := ctx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
-	if err != nil && !wlerrors.Is(err, file_model.ErrFileAlreadyExists) {
+	if err != nil {
 		return wlerrors.WithStack(err)
-	} else if err == nil {
-		err = img.WriteWebP(thumb.GetPortablePath().ToAbsolute())
-		if err != nil {
-			return err
-		}
 	}
 
-	return nil
+	return img.WriteWebP(thumb.GetPortablePath().ToAbsolute())
 }
 
 // handleMultiPageCache creates cache files for all pages of a multi-page document (e.g., PDF).
@@ -139,13 +131,13 @@ func handleMultiPageCache(ctx context_service.AppContext, m *media_model.Media, 
 	}
 
 	thumb, err := ctx.FileService.NewCacheFile(m.ID(), string(media_model.LowRes), 0)
-	if err != nil && !wlerrors.Is(err, file_model.ErrFileAlreadyExists) {
+	if err != nil {
 		return nil, wlerrors.WithStack(err)
-	} else if err == nil {
-		err = img.WriteWebP(thumb.GetPortablePath().ToAbsolute())
-		if err != nil {
-			return nil, err
-		}
+	}
+
+	err = img.WriteWebP(thumb.GetPortablePath().ToAbsolute())
+	if err != nil {
+		return nil, err
 	}
 
 	img.Close() //nolint:errcheck
@@ -179,16 +171,11 @@ func handleNewHighRes(ctx context_service.AppContext, m *media_model.Media, img 
 	}
 
 	highres, err := ctx.FileService.NewCacheFile(m.ID(), string(media_model.HighRes), page)
-	if err != nil && !wlerrors.Is(err, file_model.ErrFileAlreadyExists) {
+	if err != nil {
 		return img, err
-	} else if err == nil {
-		err = img.WriteWebP(highres.GetPortablePath().ToAbsolute())
-		if err != nil {
-			return img, err
-		}
 	}
 
-	return img, nil
+	return img, img.WriteWebP(highres.GetPortablePath().ToAbsolute())
 }
 
 // resizeToFit scales img so its largest dimension fits within maxSize, preserving aspect ratio.

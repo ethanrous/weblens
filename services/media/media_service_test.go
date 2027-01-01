@@ -227,6 +227,20 @@ func TestHandleCacheCreation_SingleFrameVideo(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotEmpty(t, thumb)
+
+	// A video that cannot be read leaves no empty thumbnail, so the next scan tries again
+	require.NoError(t, os.WriteFile(clipPath.ToAbsolute(), []byte("not a video"), 0o600))
+
+	_, err = media_service.HandleCacheCreation(
+		appCtx,
+		&media_model.Media{ContentID: "brokencontentid1", MimeType: "video/mp4"},
+		file_model.NewWeblensFile(file_model.NewFileOptions{Path: clipPath}),
+	)
+	require.Error(t, err)
+
+	thumbs, err := os.ReadDir(file_model.ThumbsDirPath.ToAbsolute())
+	require.NoError(t, err)
+	require.Len(t, thumbs, 1)
 }
 
 func TestImportMediaFromFile_VideoWithoutDuration(t *testing.T) {
