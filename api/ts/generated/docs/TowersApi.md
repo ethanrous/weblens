@@ -23,6 +23,7 @@ All URIs are relative to *http://localhost:8080/api/v1*
 |[**restoreCore**](#restorecore) | **POST** /tower/{serverID}/restore | Restore a core from its backup on a new tower|
 |[**saveRestoreContent**](#saverestorecontent) | **PUT** /tower/restore/content/{contentID} | Send a content of the lost tower to the new one|
 |[**saveRestoreDocuments**](#saverestoredocuments) | **PUT** /tower/restore/documents | Last step of the restore process. Send all documents of the lost tower to the new one, which becomes the lost one|
+|[**showRestoreProgress**](#showrestoreprogress) | **PUT** /tower/restore/progress | Show the progress of a restore on the setup page of the new tower|
 |[**startRestore**](#startrestore) | **POST** /tower/restore | Make a blank tower wait for a restore|
 
 # **createRemote**
@@ -974,6 +975,59 @@ No authorization required
 |**401** | Unauthorized |  -  |
 |**409** | Conflict |  -  |
 |**500** | Internal Server Error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **showRestoreProgress**
+> showRestoreProgress(request)
+
+
+### Example
+
+```typescript
+import {
+    TowersApi,
+    Configuration,
+    RestoreProgressParams
+} from './api';
+
+const configuration = new Configuration();
+const apiInstance = new TowersApi(configuration);
+
+let request: RestoreProgressParams; //The progress
+
+const { status, data } = await apiInstance.showRestoreProgress(
+    request
+);
+```
+
+### Parameters
+
+|Name | Type | Description  | Notes|
+|------------- | ------------- | ------------- | -------------|
+| **request** | **RestoreProgressParams**| The progress | |
+
+
+### Return type
+
+void (empty response body)
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: Not defined
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+|**200** | OK |  -  |
+|**400** | Bad Request |  -  |
+|**401** | Unauthorized |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

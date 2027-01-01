@@ -1,3 +1,5 @@
+import { TowersApiFactory } from '@ethanrous/weblens-api'
+import axios from 'axios'
 import { startTestBackend, stopTestBackend } from './backend-manager'
 import { test, expect, adminAPI, createUser, login, DEFAULT_ADMIN_USERNAME } from './fixtures'
 
@@ -215,7 +217,28 @@ test.describe('Settings Page', () => {
             const newPage = await browser.newPage({ baseURL: newServer.baseURL })
             await newPage.goto('/')
             await newPage.getByRole('button', { name: 'Restore from a backup' }).click()
+            await newPage.getByRole('button', { name: 'Back' }).click()
+            await expect(newPage.getByPlaceholder('Server Name')).toBeVisible()
+            await newPage.getByRole('button', { name: 'Restore from a backup' }).click()
+            await newPage.getByRole('button', { name: 'Start restore' }).click()
             const code = await newPage.getByText(/^[A-Z2-7]{26,}$/).textContent()
+
+            // The new server shows the progress that the backup server sends
+            const towers = TowersApiFactory(
+                undefined,
+                `${newServer.baseURL}/api/v1`,
+                axios.create({ headers: { Authorization: `Bearer ${code}` } }),
+            )
+            const progress = { bytesCopied: 1000, bytesTotal: 2000, duration: 1000 }
+            await expect(async () => {
+                await towers.showRestoreProgress(progress)
+                await expect(newPage.getByText('1.0kB of 2.0kB')).toBeVisible({ timeout: 500 })
+            }).toPass()
+            await expect(newPage.getByText(code!)).not.toBeVisible()
+            await towers.showRestoreProgress({ ...progress, error: 'disk full' })
+            await expect(newPage.getByText('disk full')).toBeVisible()
+            await expect(newPage.getByText(code!)).toBeVisible()
+
             await newPage.reload()
             await expect(newPage.getByText('only shown once')).toBeVisible()
 

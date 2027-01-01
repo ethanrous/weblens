@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"time"
 
 	file_model "github.com/ethanrous/weblens/models/file"
 	"github.com/ethanrous/weblens/models/job"
@@ -12,10 +13,12 @@ import (
 	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/startup"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	"github.com/ethanrous/weblens/services/ctxservice"
+	"github.com/ethanrous/weblens/services/notify"
 	tower_service "github.com/ethanrous/weblens/services/tower"
 )
 
@@ -190,6 +193,40 @@ func SaveRestoreContent(ctx ctxservice.RequestContext) {
 	ctx.Status(http.StatusOK)
 }
 
+// ShowRestoreProgress godoc
+//
+//	@ID			ShowRestoreProgress
+//
+//	@Summary	Show the progress of a restore on the setup page of the new tower
+//	@Tags		Towers
+//	@Accept		json
+//
+//	@Security	ApiKeyAuth
+//
+//	@Param		request	body	wlstructs.RestoreProgressParams	true	"The progress"
+//	@Success	200
+//	@Failure	400
+//	@Failure	401
+//	@Router		/tower/restore/progress [put]
+func ShowRestoreProgress(ctx ctxservice.RequestContext, params wlstructs.RestoreProgressParams) {
+	event := websocket_mod.RestoreProgressEvent
+	if params.Error != "" {
+		event = websocket_mod.RestoreFailedEvent
+	}
+
+	// Nobody has a login on this tower, so all clients are setup pages
+	notif := notify.NewSystemNotification(event, websocket_mod.WsData{
+		"totalBytesCopied": params.BytesCopied,
+		"totalBytesToCopy": params.BytesTotal,
+		"error":            params.Error,
+	})
+	// The clock of the backup tower can be different
+	notif.TaskStartTime = time.Now().UnixMilli() - params.Duration
+	ctx.Notify(ctx, notif)
+
+	ctx.Status(http.StatusOK)
+}
+
 // SaveRestoreDocuments godoc
 //
 //	@ID				SaveRestoreDocuments
@@ -229,6 +266,8 @@ func SaveRestoreDocuments(ctx ctxservice.RequestContext, cnf config.Provider) {
 	if err == nil {
 		ctx.AppContext = ctx.WithTowerID(lost.TowerID)
 		err = startup.RunStartups(ctx, cnf)
+		// The setup pages have no login, and look at the tower again when their connection ends
+		_ = ctx.ClientService.DisconnectAll(ctx)
 	}
 
 	if err == nil {

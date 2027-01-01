@@ -4653,6 +4653,34 @@ var TowersApiAxiosParamCreator = function(configuration) {
     },
     /**
      * 
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress: async (request, options = {}) => {
+      assertParamExists("showRestoreProgress", "request", request);
+      const localVarPath = `/tower/restore/progress`;
+      const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+      let baseOptions;
+      if (configuration) {
+        baseOptions = configuration.baseOptions;
+      }
+      const localVarRequestOptions = __spreadValues(__spreadValues({ method: "PUT" }, baseOptions), options);
+      const localVarHeaderParameter = {};
+      const localVarQueryParameter = {};
+      localVarHeaderParameter["Content-Type"] = "application/json";
+      setSearchParams(localVarUrlObj, localVarQueryParameter);
+      let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+      localVarRequestOptions.headers = __spreadValues(__spreadValues(__spreadValues({}, localVarHeaderParameter), headersFromBaseOptions), options.headers);
+      localVarRequestOptions.data = serializeDataIfNeeded(request, localVarRequestOptions, configuration);
+      return {
+        url: toPathString(localVarUrlObj),
+        options: localVarRequestOptions
+      };
+    },
+    /**
+     * 
      * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -4947,6 +4975,20 @@ var TowersApiFp = function(configuration) {
     },
     /**
      * 
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    async showRestoreProgress(request, options) {
+      var _a, _b, _c;
+      const localVarAxiosArgs = await localVarAxiosParamCreator.showRestoreProgress(request, options);
+      const localVarOperationServerIndex = (_a = configuration == null ? void 0 : configuration.serverIndex) != null ? _a : 0;
+      const localVarOperationServerBasePath = (_c = (_b = operationServerMap["TowersApi.showRestoreProgress"]) == null ? void 0 : _b[localVarOperationServerIndex]) == null ? void 0 : _c.url;
+      return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios2, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+    },
+    /**
+     * 
      * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5153,6 +5195,16 @@ var TowersApiFactory = function(configuration, basePath, axios) {
     },
     /**
      * 
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress(request, options) {
+      return localVarFp.showRestoreProgress(request, options).then((request2) => request2(axios, basePath));
+    },
+    /**
+     * 
      * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -5350,6 +5402,16 @@ var TowersApi = class extends BaseAPI {
    */
   saveRestoreDocuments(options) {
     return TowersApiFp(this.configuration).saveRestoreDocuments(options).then((request) => request(this.axios, this.basePath));
+  }
+  /**
+   * 
+   * @summary Show the progress of a restore on the setup page of the new tower
+   * @param {RestoreProgressParams} request The progress
+   * @param {*} [options] Override http request option.
+   * @throws {RequiredError}
+   */
+  showRestoreProgress(request, options) {
+    return TowersApiFp(this.configuration).showRestoreProgress(request, options).then((request2) => request2(this.axios, this.basePath));
   }
   /**
    * 

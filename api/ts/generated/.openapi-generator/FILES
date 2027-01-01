@@ -45,6 +45,7 @@ docs/PermissionsParams.md
 docs/RestoreCoreParams.md
 docs/RestoreFilesBody.md
 docs/RestoreFilesInfo.md
+docs/RestoreProgressParams.md
 docs/SearchResult.md
 docs/ShareApi.md
 docs/ShareInfo.md

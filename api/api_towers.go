@@ -1983,6 +1983,104 @@ func (a *TowersAPIService) SaveRestoreDocumentsExecute(r ApiSaveRestoreDocuments
 	return localVarReturnValue, localVarHTTPResponse, nil
 }
 
+type ApiShowRestoreProgressRequest struct {
+	ctx context.Context
+	ApiService *TowersAPIService
+	request *RestoreProgressParams
+}
+
+// The progress
+func (r ApiShowRestoreProgressRequest) Request(request RestoreProgressParams) ApiShowRestoreProgressRequest {
+	r.request = &request
+	return r
+}
+
+func (r ApiShowRestoreProgressRequest) Execute() (*http.Response, error) {
+	return r.ApiService.ShowRestoreProgressExecute(r)
+}
+
+/*
+ShowRestoreProgress Show the progress of a restore on the setup page of the new tower
+
+ @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
+ @return ApiShowRestoreProgressRequest
+*/
+func (a *TowersAPIService) ShowRestoreProgress(ctx context.Context) ApiShowRestoreProgressRequest {
+	return ApiShowRestoreProgressRequest{
+		ApiService: a,
+		ctx: ctx,
+	}
+}
+
+// Execute executes the request
+func (a *TowersAPIService) ShowRestoreProgressExecute(r ApiShowRestoreProgressRequest) (*http.Response, error) {
+	var (
+		localVarHTTPMethod   = http.MethodPut
+		localVarPostBody     interface{}
+		formFiles            []formFile
+	)
+
+	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "TowersAPIService.ShowRestoreProgress")
+	if err != nil {
+		return nil, &GenericOpenAPIError{error: err.Error()}
+	}
+
+	localVarPath := localBasePath + "/tower/restore/progress"
+
+	localVarHeaderParams := make(map[string]string)
+	localVarQueryParams := url.Values{}
+	localVarFormParams := url.Values{}
+	if r.request == nil {
+		return nil, reportError("request is required and must be specified")
+	}
+
+	// to determine the Content-Type header
+	localVarHTTPContentTypes := []string{"application/json"}
+
+	// set Content-Type header
+	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
+	if localVarHTTPContentType != "" {
+		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
+	}
+
+	// to determine the Accept header
+	localVarHTTPHeaderAccepts := []string{}
+
+	// set Accept header
+	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
+	if localVarHTTPHeaderAccept != "" {
+		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
+	}
+	// body params
+	localVarPostBody = r.request
+	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
+	if err != nil {
+		return nil, err
+	}
+
+	localVarHTTPResponse, err := a.client.callAPI(req)
+	if err != nil || localVarHTTPResponse == nil {
+		return localVarHTTPResponse, err
+	}
+
+	localVarBody, err := io.ReadAll(localVarHTTPResponse.Body)
+	localVarHTTPResponse.Body.Close()
+	localVarHTTPResponse.Body = io.NopCloser(bytes.NewBuffer(localVarBody))
+	if err != nil {
+		return localVarHTTPResponse, err
+	}
+
+	if localVarHTTPResponse.StatusCode >= 300 {
+		newErr := &GenericOpenAPIError{
+			body:  localVarBody,
+			error: localVarHTTPResponse.Status,
+		}
+		return localVarHTTPResponse, newErr
+	}
+
+	return localVarHTTPResponse, nil
+}
+
 type ApiStartRestoreRequest struct {
 	ctx context.Context
 	ApiService *TowersAPIService

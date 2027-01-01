@@ -36,13 +36,14 @@
 </template>
 
 <script setup lang="ts">
-import { useIntervalFn } from '@vueuse/core'
 import { useWeblensAPI } from '~/api/AllApi'
 import Divider from '~/components/atom/Divider.vue'
 import ServerForm from '~/components/molecule/ServerForm.vue'
 import BackupCard from '~/components/organism/BackupCard.vue'
+import useWebsocketStore from '~/stores/websocket'
 
 const remotesStore = useRemotesStore()
+const websocketStore = useWebsocketStore()
 
 const cores = computed(() => remotesStore.remotes.filter((r) => r.role === TowerRole.CORE))
 const backupServers = computed(() => remotesStore.remotes.filter((r) => r.role === TowerRole.BACKUP))
@@ -62,6 +63,12 @@ async function addCore() {
     await remotesStore.refreshRemotes()
 }
 
-// Events are lost while the websocket is closed
-useIntervalFn(remotesStore.refreshRemotes, 5000, { immediateCallback: true })
+// Events tell about every later change, but they are lost while the websocket is closed
+watch(
+    () => websocketStore.status,
+    async (status) => {
+        if (status !== 'CONNECTING') await remotesStore.refreshRemotes()
+    },
+    { immediate: true },
+)
 </script>

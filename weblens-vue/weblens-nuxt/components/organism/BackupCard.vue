@@ -76,22 +76,11 @@
             </div>
         </div>
 
-        <div v-if="running">
-            <div :class="{ 'text-text-secondary mb-2 flex justify-between text-sm': true }">
-                <span v-if="running.bytesCopied === running.bytesTotal">
-                    {{ running === restore ? 'Restoring the server' : 'Looking for changes' }}
-                </span>
-                <span v-else>
-                    {{ humanBytesStr(running.bytesCopied) }} of {{ humanBytesStr(running.bytesTotal) }},
-                    {{ humanBytesStr(bytesPerSecond) }}/s
-                </span>
-                <span>{{ humanDuration(now - running.startTime) }}</span>
-            </div>
-            <ProgressSquare
-                :progress="(running.bytesCopied / running.bytesTotal) * 100"
-                :class="{ 'h-3 w-full': true }"
-            />
-        </div>
+        <BackupProgress
+            v-if="running"
+            :backup="running"
+            :label="running === restore ? 'Restoring the server' : 'Looking for changes'"
+        />
         <span
             v-else-if="isLost && restore?.error && remote.lastBackup < restore.startTime"
             :class="{ 'text-danger wrap-anywhere': true }"
@@ -167,15 +156,15 @@ import {
 } from '@tabler/icons-vue'
 import { useTimestamp } from '@vueuse/core'
 import { useWeblensAPI } from '~/api/AllApi'
-import ProgressSquare from '~/components/atom/ProgressSquare.vue'
 import WeblensButton from '~/components/atom/WeblensButton.vue'
 import WebsocketStatus from '~/components/atom/WebsocketStatus.vue'
+import BackupProgress from '~/components/molecule/BackupProgress.vue'
 import CopyBox from '~/components/molecule/CopyBox.vue'
 import ServerForm from '~/components/molecule/ServerForm.vue'
 import useWebsocketStore from '~/stores/websocket'
 import { PortablePath } from '~/types/portablePath'
 import { WsAction } from '~/types/websocket'
-import { humanBytesStr, humanDuration } from '~/util/humanBytes'
+import { humanBytesStr } from '~/util/humanBytes'
 import { relativeTimeAgo } from '~/util/relativeTime'
 
 const { remote } = defineProps<{ remote: TowerInfo }>()
@@ -195,11 +184,6 @@ const restore = computed(() => (isCore.value ? remotesStore.backups.get(TowerRol
 const running = computed(() =>
     [restore.value, backup.value].find((b) => b && !b.ended && remote.lastBackup < b.startTime),
 )
-
-const bytesPerSecond = computed(() => {
-    if (!running.value) return 0
-    return Math.round((running.value.bytesCopied * 1000) / Math.max(now.value - running.value.startTime, 1000))
-})
 
 const showRestore = ref(false)
 const newAddress = ref('')

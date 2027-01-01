@@ -16,6 +16,7 @@ import (
 	share_model "github.com/ethanrous/weblens/models/share"
 	task_model "github.com/ethanrous/weblens/models/task"
 	tower_model "github.com/ethanrous/weblens/models/tower"
+	user_model "github.com/ethanrous/weblens/models/usermodel"
 	"github.com/ethanrous/weblens/modules/config"
 	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	context_mod "github.com/ethanrous/weblens/modules/wlcontext"
@@ -90,7 +91,7 @@ func Connect(ctx context_service.RequestContext) {
 
 	// Towers authenticate with the token of the owner
 	if ctx.Remote.TowerID != "" && ctx.Requester.IsOwner() {
-		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login))
+		go wsMain(ctx, ctx.ClientService.RemoteConnect(ctx, conn, &ctx.Remote, login), onWebConnect, wsWebClientSwitchboard)
 
 		return
 	}
@@ -102,7 +103,26 @@ func Connect(ctx context_service.RequestContext) {
 		return
 	}
 
-	go wsMain(ctx, client)
+	go wsMain(ctx, client, onWebConnect, wsWebClientSwitchboard)
+}
+
+// ConnectSetupPage connects the setup page of a tower that waits for a restore. It has no login, so its messages are ignored.
+func ConnectSetupPage(ctx context_service.RequestContext) {
+	conn, err := upgrader.Upgrade(ctx.W, ctx.Req, nil)
+	if err != nil {
+		ctx.Log().Error().Err(err).Msg("Failed to upgrade connection to websocket")
+
+		return
+	}
+
+	client, err := ctx.ClientService.ClientConnect(ctx, conn, user_model.GetPublicUser(), client_model.Login{})
+	if err != nil {
+		ctx.Log().Error().Stack().Err(err).Msg("Failed to connect setup page")
+
+		return
+	}
+
+	go wsMain(ctx, client, onSetupConnect, func(context_service.RequestContext, []byte, *client_model.WsClient) error { return nil })
 }
 
 // isLoopback returns true if the host is a loopback address (localhost, 127.0.0.1, ::1).
@@ -116,11 +136,17 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
+// wsMain handles the messages of a client until the connection ends. An error of onConnect ends it at once.
+func wsMain(
+	ctx context_service.RequestContext,
+	c *client_model.WsClient,
+	onConnect func(ctx context_service.RequestContext, c *client_model.WsClient) error,
+	onMessage func(ctx context_service.RequestContext, msgBuf []byte, c *client_model.WsClient) error,
+) {
 	defer wsRecover(ctx, c)
 	defer ctx.ClientService.ClientDisconnect(ctx, c) //nolint:errcheck
 
-	err := onWebConnect(ctx, c)
+	err := onConnect(ctx, c)
 	if err != nil {
 		ctx.Log().Err(err).Msg("Failed to handle web client connect")
 
@@ -140,7 +166,7 @@ func wsMain(ctx context_service.RequestContext, c *client_model.WsClient) {
 			break
 		}
 
-		err = wsWebClientSwitchboard(ctx, buf, c)
+		err = onMessage(ctx, buf, c)
 		if err != nil {
 			c.Error(err)
 		}
@@ -450,6 +476,16 @@ func onWebConnect(ctx context_service.RequestContext, c *client_model.WsClient) 
 	}
 
 	return nil
+}
+
+// onSetupConnect runs after the client is registered, because the end of a restore only disconnects those.
+func onSetupConnect(ctx context_service.RequestContext, _ *client_model.WsClient) error {
+	local, err := tower_model.GetLocal(ctx)
+	if err == nil && local.Role != tower_model.RoleRestore {
+		return wlerrors.New("this tower does not wait for a restore")
+	}
+
+	return err
 }
 
 func wsRecover(ctx context_mod.LoggerContext, c *client_model.WsClient) {

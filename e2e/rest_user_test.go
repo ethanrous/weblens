@@ -42,12 +42,18 @@ func signIn(t *testing.T, cnf config.Provider, username, password string) *opena
 func openSocket(t *testing.T, host string, client *openapi.APIClient) *websocket.Conn {
 	t.Helper()
 
+	return openSocketAt(t, host+"/api/v1/ws", client)
+}
+
+func openSocketAt(t *testing.T, address string, client *openapi.APIClient) *websocket.Conn {
+	t.Helper()
+
 	header := http.Header{}
 	for key, value := range client.GetConfig().DefaultHeader {
 		header.Set(key, value)
 	}
 
-	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://"+host+"/api/v1/ws", header)
+	conn, _, err := websocket.DefaultDialer.DialContext(t.Context(), "ws://"+address, header)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 

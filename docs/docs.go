@@ -3104,6 +3104,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/tower/restore/progress": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Towers"
+                ],
+                "summary": "Show the progress of a restore on the setup page of the new tower",
+                "operationId": "ShowRestoreProgress",
+                "parameters": [
+                    {
+                        "description": "The progress",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RestoreProgressParams"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "400": {
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
         "/tower/tasks": {
             "get": {
                 "security": [
@@ -4758,6 +4797,33 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "newParentID": {
+                    "type": "string"
+                }
+            }
+        },
+        "RestoreProgressParams": {
+            "type": "object",
+            "required": [
+                "bytesCopied",
+                "bytesTotal",
+                "duration"
+            ],
+            "properties": {
+                "bytesCopied": {
+                    "type": "integer",
+                    "format": "int64"
+                },
+                "bytesTotal": {
+                    "type": "integer",
+                    "format": "int64"
+                },
+                "duration": {
+                    "description": "Milliseconds since the start of the restore",
+                    "type": "integer",
+                    "format": "int64"
+                },
+                "error": {
+                    "description": "Why the restore failed, empty while it runs",
                     "type": "string"
                 }
             }

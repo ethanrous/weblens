@@ -9,7 +9,7 @@
         </div>
 
         <form
-            v-if="isBlank"
+            v-if="showSetup"
             id="general-info"
             :class="{
                 'mx-auto flex h-max w-110 min-w-0 flex-col gap-3 overflow-hidden rounded border p-4': true,
@@ -66,7 +66,7 @@
         </form>
 
         <WeblensButton
-            v-if="isBlank"
+            v-if="showSetup"
             :label="loading ? 'Setting up...' : 'Set up server'"
             :square-size="50"
             :disabled="!canSubmit"
@@ -80,11 +80,11 @@
         </WeblensButton>
 
         <WeblensButton
-            v-if="isBlank"
+            v-if="showSetup"
             label="Restore from a backup"
             type="light"
             :selected="false"
-            @click="startRestore"
+            @click="showRestore = true"
         />
 
         <div
@@ -92,20 +92,53 @@
             :class="{ 'flex w-150 flex-col gap-3 rounded border p-4 text-sm': true }"
         >
             <h4>Restore from a backup</h4>
-            <template v-if="towerStore.restoreCode">
-                <ol :class="{ 'flex list-decimal flex-col gap-2 pl-6': true }">
+            <template v-if="restore && !restore.ended">
+                <BackupProgress
+                    :backup="restore"
+                    label="Restoring this server"
+                />
+                <span>When the restore finishes, you'll be redirected to the sign-in page.</span>
+            </template>
+            <template v-else>
+                <ol
+                    v-if="isBlank || towerStore.restoreCode"
+                    :class="{ 'flex list-decimal flex-col gap-2 pl-6': true }"
+                >
                     <li>Keep the old server off, because this one gets its ID and its keys.</li>
                     <li>On the backup server, open Settings > Backups and press "Restore" at the lost server.</li>
-                    <li>Enter the address of this server and this code. It is only shown once.</li>
+                    <li>Enter the address of this server and the code from this page. It is only shown once.</li>
                 </ol>
-                <CopyBox :text="towerStore.restoreCode" />
+                <span v-else>The restore code is only shown once. To get a new one, restart this server.</span>
+                <CopyBox
+                    v-if="towerStore.restoreCode"
+                    :text="towerStore.restoreCode"
+                />
+                <span>When the restore finishes, you'll be redirected to the sign-in page.</span>
+                <div
+                    v-if="isBlank"
+                    :class="{ 'flex justify-end gap-2': true }"
+                >
+                    <WeblensButton
+                        label="Back"
+                        type="outline"
+                        @click="showRestore = false"
+                    />
+                    <WeblensButton
+                        label="Start restore"
+                        @click="startRestore"
+                    />
+                </div>
+                <span v-else>
+                    To give up the restore, restart this server. If it still waits after that, stop it and empty its
+                    database and its data folder.
+                </span>
+                <span
+                    v-if="restoreError"
+                    :class="{ 'text-danger wrap-anywhere': true }"
+                >
+                    {{ restoreError }}
+                </span>
             </template>
-            <span v-else>The restore code is only shown once. To get a new one, restart this server.</span>
-            <span> When the restore finishes, you'll be redirected to the sign-in page.</span>
-            <span>
-                To give up the restore, restart this server. If it still waits after that, stop it and empty its
-                database and its data folder.
-            </span>
         </div>
     </div>
 </template>
@@ -114,11 +147,15 @@
 import Logo from '~/components/atom/Logo.vue'
 import WeblensInput from '~/components/atom/WeblensInput.vue'
 import WeblensButton from '~/components/atom/WeblensButton.vue'
+import BackupProgress from '~/components/molecule/BackupProgress.vue'
 import CopyBox from '~/components/molecule/CopyBox.vue'
 import { IconArrowRight } from '@tabler/icons-vue'
-import { useIntervalFn } from '@vueuse/core'
+import { useWebSocket } from '@vueuse/core'
 import { useWeblensAPI } from '~/api/AllApi'
+import { API_WS_ENDPOINT } from '~/api/ApiEndpoint'
 import useLocationStore from '~/stores/location'
+import { backupFromWsMsg, type Backup } from '~/types/backupTypes'
+import { WsEvent } from '~/types/websocket'
 import { WLError } from '~/types/wlError'
 import type { AxiosError } from 'axios'
 
@@ -140,6 +177,11 @@ const formError = ref('')
 const loading = ref(false)
 
 const usernameSetManually = ref(false)
+
+const showRestore = ref(false)
+const showSetup = computed(() => isBlank.value && !showRestore.value)
+const restore = shallowRef<Backup>()
+const restoreError = ref('')
 
 const canSubmit = computed(
     () =>
@@ -172,19 +214,35 @@ function setUpServer() {
 }
 
 async function startRestore() {
-    formError.value = ''
+    restoreError.value = ''
 
     try {
         towerStore.restoreCode = (await useWeblensAPI().TowersAPI.startRestore()).data
         await towerStore.refreshTowerInfo()
     } catch (err) {
-        formError.value = new WLError(err as AxiosError).message ?? 'Failed to start the restore.'
+        restoreError.value = new WLError(err as AxiosError).message ?? 'Failed to start the restore.'
     }
 }
 
-useIntervalFn(() => {
-    if (!isBlank.value) towerStore.refreshTowerInfo()
-}, 3000)
+// Nobody can sign in before the end of the restore, so this page has its own websocket
+const { open, close } = useWebSocket(`${API_WS_ENDPOINT}/restore`, {
+    immediate: false,
+    autoReconnect: { retries: 3, delay: 1000 },
+    onMessage(_, event) {
+        const msg = JSON.parse(event.data)
+        if (msg.eventTag !== WsEvent.RestoreProgressEvent && msg.eventTag !== WsEvent.RestoreFailedEvent) return
+
+        restore.value = backupFromWsMsg(msg)
+        restoreError.value = restore.value.error ? `The restore failed: ${restore.value.error}` : ''
+    },
+    // The server closes it at the end of the restore, or when it restarts
+    onDisconnected() {
+        restore.value = undefined
+        towerStore.refreshTowerInfo()
+    },
+})
+
+watch(role, () => (role.value === TowerRole.RESTORE ? open() : close()), { immediate: true })
 
 watchEffect(() => {
     if (ownerDisplayName.value.length > 0 && !usernameSetManually.value) {

@@ -377,6 +377,18 @@ interface RestoreFilesBody {
 interface RestoreFilesInfo {
     'newParentID'?: string;
 }
+interface RestoreProgressParams {
+    'bytesCopied': number;
+    'bytesTotal': number;
+    /**
+     * Milliseconds since the start of the restore
+     */
+    'duration': number;
+    /**
+     * Why the restore failed, empty while it runs
+     */
+    'error'?: string;
+}
 interface SearchResult {
     'file'?: FileInfo;
     'matchKind'?: Array<string>;
@@ -2871,6 +2883,14 @@ declare const TowersApiAxiosParamCreator: (configuration?: Configuration) => {
     saveRestoreDocuments: (options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
     /**
      *
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress: (request: RestoreProgressParams, options?: RawAxiosRequestConfig) => Promise<RequestArgs>;
+    /**
+     *
      * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -3033,6 +3053,14 @@ declare const TowersApiFp: (configuration?: Configuration) => {
      * @throws {RequiredError}
      */
     saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<string>>>;
+    /**
+     *
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>>;
     /**
      *
      * @summary Make a blank tower wait for a restore
@@ -3199,6 +3227,14 @@ declare const TowersApiFactory: (configuration?: Configuration, basePath?: strin
     saveRestoreDocuments(options?: RawAxiosRequestConfig): AxiosPromise<Array<string>>;
     /**
      *
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig): AxiosPromise<void>;
+    /**
+     *
      * @summary Make a blank tower wait for a restore
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -3361,6 +3397,14 @@ declare class TowersApi extends BaseAPI {
      * @throws {RequiredError}
      */
     saveRestoreDocuments(options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<string[], any, {}>>;
+    /**
+     *
+     * @summary Show the progress of a restore on the setup page of the new tower
+     * @param {RestoreProgressParams} request The progress
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    showRestoreProgress(request: RestoreProgressParams, options?: RawAxiosRequestConfig): Promise<axios.AxiosResponse<void, any, {}>>;
     /**
      *
      * @summary Make a blank tower wait for a restore
@@ -3801,4 +3845,4 @@ type WLAPI = {
 };
 declare function WeblensAPIFactory(apiEndpoint: string): WLAPI;
 
-export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, DeleteRemoteRoleEnum, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, LaunchBackupRoleEnum, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreCoreParams, type RestoreFilesBody, type RestoreFilesInfo, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };
+export { type APIKeyParams, APIKeysApi, APIKeysApiAxiosParamCreator, APIKeysApiFactory, APIKeysApiFp, type AddUserParams, type BackupChanges, type BackupDocumentsParams, type Bundle, type CreateFolderBody, DeleteRemoteRoleEnum, FeatureFlagsApi, FeatureFlagsApiAxiosParamCreator, FeatureFlagsApiFactory, FeatureFlagsApiFp, type FileActionInfo, type FileCreateTagParams, type FileFileIDsParams, type FileIDArrayInfo, type FileInfo, type FileShareParams, type FileUpdateTagParams, FilesApi, FilesApiAxiosParamCreator, FilesApiFactory, FilesApiFp, type FilesInfo, type FilesListParams, FolderApi, FolderApiAxiosParamCreator, FolderApiFactory, FolderApiFp, type FolderInfo, GetFolderSortOrderEnum, GetFolderSortPropEnum, GetMediaImageQualityEnum, GetMediaSortDirectionEnum, GetMediaSortEnum, type GithubComEthanrousWeblensModelsTagTag, LaunchBackupRoleEnum, type LoginBody, MediaApi, MediaApiAxiosParamCreator, MediaApiFactory, MediaApiFp, type MediaBatchInfo, type MediaIDsParams, type MediaInfo, type MediaTypeInfo, type MediaTypesInfo, type MoveFilesParams, type NewFileParams, type NewFilesParams, type NewServerParams, type NewUploadInfo, type NewUploadParams, type NewUserParams, type PasswordUpdateParams, type PermissionsInfo, type PermissionsParams, type RestoreCoreParams, type RestoreFilesBody, type RestoreFilesInfo, type RestoreProgressParams, SearchFilesSortOrderEnum, SearchFilesSortPropEnum, SearchFilesTagJoinLogicEnum, type SearchResult, ShareApi, ShareApiAxiosParamCreator, ShareApiFactory, ShareApiFp, type ShareInfo, TagsApi, TagsApiAxiosParamCreator, TagsApiFactory, TagsApiFp, type TakeoutInfo, type TaskInfo, type TokenInfo, type TowerHealth, TowerHealthStatusEnum, type TowerInfo, TowersApi, TowersApiAxiosParamCreator, TowersApiFactory, TowersApiFp, type UpdateFileParams, type UserInfo, UsersApi, UsersApiAxiosParamCreator, UsersApiFactory, UsersApiFp, type WLAPI, type WLResponseInfo, WeblensAPIFactory, type WeblensErrorInfo, type WlstructsInitServerParams, type WlstructsSetConfigParam };

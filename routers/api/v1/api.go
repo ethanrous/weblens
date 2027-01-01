@@ -41,6 +41,7 @@ func Routes(cnf config.Provider) *router.Router {
 
 		r.Get("/content", router.RequireRestoreCode, backup_api.GetRestoreContents)
 		r.Put("/content/{contentID}", router.RequireRestoreCode, backup_api.SaveRestoreContent)
+		r.Put("/progress", router.RequireRestoreCode, router.WithBody(backup_api.ShowRestoreProgress))
 
 		// One request after the other, because they write the same data. Only those with the code can wait, and the first one can end the restore during the wait.
 		r.Put("/documents", router.RequireRestoreCode, middleware.ThrottleBacklog(1, 10, time.Hour), router.RequireRestoreCode, func(ctx context_service.RequestContext) {
@@ -53,6 +54,7 @@ func Routes(cnf config.Provider) *router.Router {
 	r.Get("/health", tower_api.GetServerHealthStatus)
 	r.Get("/info", tower_api.GetServerInfo)
 	r.Get("/ws", router.RequireSignIn, websocket.Connect)
+	r.Get("/ws/restore", router.RequirePrivateSetup(cnf.AllowPublicConnectionSetup), websocket.ConnectSetupPage)
 
 	// Media
 	r.Group("/media", func() {

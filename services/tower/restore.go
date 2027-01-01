@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"time"
 
 	api "github.com/ethanrous/weblens/api"
 	backup_model "github.com/ethanrous/weblens/models/backup"
@@ -14,10 +15,14 @@ import (
 	tower_model "github.com/ethanrous/weblens/models/tower"
 	"github.com/ethanrous/weblens/modules/config"
 	"github.com/ethanrous/weblens/modules/set"
+	websocket_mod "github.com/ethanrous/weblens/modules/websocket"
 	"github.com/ethanrous/weblens/modules/wlerrors"
 	"github.com/ethanrous/weblens/modules/wlslices"
 	context_service "github.com/ethanrous/weblens/services/ctxservice"
 )
+
+// progressTimeout is the longest wait for the new tower to take the progress of its restore.
+const progressTimeout = 5 * time.Second
 
 // documentChunk is one of the JSON values in the stream of all documents.
 type documentChunk struct {
@@ -97,6 +102,29 @@ func SendContent(ctx context.Context, core, target tower_model.Instance, content
 	return stream(ctx, target, streamTransport{body: body, size: content.Size()}, func(client *api.APIClient) (*http.Response, error) {
 		return client.TowersAPI.SaveRestoreContent(ctx, contentID).Execute()
 	})
+}
+
+// SendRestoreProgress sends the state of a restore to the new tower, which shows it on its setup page. Nothing else depends on it, so it only logs an error.
+func SendRestoreProgress(ctx context_service.AppContext, target tower_model.Instance, state websocket_mod.WsResponseInfo) {
+	timeout, cancel := context.WithTimeout(ctx, progressTimeout)
+	defer cancel()
+
+	client, err := getAPIClient(timeout, target)
+	if err == nil {
+		params := api.RestoreProgressParams{Duration: state.ConstructedTime - state.TaskStartTime}
+		params.BytesCopied, _ = state.Content["totalBytesCopied"].(int64)
+		params.BytesTotal, _ = state.Content["totalBytesToCopy"].(int64)
+
+		if restoreErr, ok := state.Content["error"].(string); ok {
+			params.Error = &restoreErr
+		}
+
+		_, err = client.TowersAPI.ShowRestoreProgress(timeout).Request(params).Execute()
+	}
+
+	if err != nil {
+		ctx.Log().Debug().Err(err).Msgf("Could not send the progress of a restore to [%s]", target.Address)
+	}
 }
 
 // readDocuments reads all documents in the backup of a core, and writes them to dest.

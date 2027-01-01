@@ -169,6 +169,18 @@ type RestoreCoreParams struct {
 	Code    string `json:"code" validate:"required"`
 } //	@name	RestoreCoreParams
 
+// RestoreProgressParams tells a new tower how far its restore is, for its setup page.
+type RestoreProgressParams struct {
+	BytesCopied int64 `json:"bytesCopied" validate:"required" format:"int64"`
+	BytesTotal  int64 `json:"bytesTotal" validate:"required" format:"int64"`
+
+	// Milliseconds since the start of the restore
+	Duration int64 `json:"duration" validate:"required" format:"int64"`
+
+	// Why the restore failed, empty while it runs
+	Error string `json:"error,omitempty"`
+} //	@name	RestoreProgressParams
+
 // APIKeyParams represents parameters for creating an API key.
 type APIKeyParams struct {
 	Name string `json:"name" validate:"required"`

@@ -14,6 +14,7 @@ The web client: a Vue 3 single page app on Nuxt 3 without SSR. Pinia stores in `
 - `towerInfo` is empty while the server does not answer, and `app.vue` closes the page until it does. State that has to survive this belongs in a store, like `restoreCode`.
 - Many stores hold their data in a `shallowRef`. After a change inside of it, call `triggerRef` or assign a new value.
 - Websocket events are in `types/websocket.ts` and handled in `api/websocketHandlers.ts`. Both sides have to match, see `routers/api/v1/websocket/AGENTS.md`.
+- Do not poll the server. Load once, and load again after an event or when the websocket is open again, see `pages/settings/backups.vue`.
 - Subscribe with `SubToFolder` and `SubToTask`. They also subscribe again after the connection was lost.
 - The "Shared" page and the tag pages are not folders and get no events. Call `refreshPageWithoutFolder` after a change.
 - The remotes store has a server twice if the two servers back up each other: with the role `core` if this server backs it up, and with `backup` if it backs up this server.

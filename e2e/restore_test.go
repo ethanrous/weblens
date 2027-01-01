@@ -35,6 +35,7 @@ import (
 	"github.com/ethanrous/weblens/modules/wlslices"
 	"github.com/ethanrous/weblens/modules/wlstructs"
 	tower_service "github.com/ethanrous/weblens/services/tower"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/bson"
@@ -146,6 +147,7 @@ func TestRestoreCore(t *testing.T) {
 	blankID := blank.ctx.LocalTowerID
 	code := startRestore(t, blank)
 
+	setupPage := openSetupPage(t, blank)
 	conn := openSocket(t, "localhost:"+backupSetup.cnf.Port, signIn(t, backupSetup.cnf, "admin", "adminadmin1"))
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
 	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
@@ -163,6 +165,12 @@ func TestRestoreCore(t *testing.T) {
 			assert.ElementsMatch(t, []string{"USERS:alice/lost", "USERS:alice/damaged", "USERS:alice/unfinished", "USERS:alice/replaced/child", file.UsersRootPath.Child("alice", true).Child("../../outside", false).String()}, msg.Content["missingFiles"])
 		}
 	}
+
+	// The setup page follows the restore too, until its connection ends
+	progress := websocket_mod.WsResponseInfo{}
+	require.NoError(t, setupPage.ReadJSON(&progress))
+	assert.Equal(t, websocket_mod.RestoreProgressEvent, progress.EventTag)
+	requireClosed(t, setupPage)
 
 	// It is the lost tower now, and does not copy anything of the other core before a full comparison
 	for _, document := range wantDocuments[tower.TowerCollectionKey] {
@@ -385,14 +393,19 @@ func TestRestoreIsRefused(t *testing.T) {
 		towers := getAPIClientFromConfig(setup.cnf, code).TowersAPI
 		_, contents, _ := towers.GetRestoreContents(t.Context()).Execute()
 		content, _ := towers.SaveRestoreContent(t.Context(), "content").Execute()
+		progress, _ := towers.ShowRestoreProgress(t.Context()).Request(openapi.RestoreProgressParams{}).Execute()
 		_, documents, _ := towers.SaveRestoreDocuments(t.Context()).Execute()
 
-		for _, resp := range []*http.Response{contents, content, documents} {
+		for _, resp := range []*http.Response{contents, content, progress, documents} {
 			assert.Equal(t, status, resp.StatusCode, resp.Request.URL.Path)
 		}
 	}
 
 	callAll(blank, "", http.StatusUnauthorized)
+
+	// Only a tower that waits for a restore sends events without a login
+	requireClosed(t, openSetupPage(t, blank))
+	requireClosed(t, openSetupPage(t, coreSetup))
 
 	code := startRestore(t, blank)
 	towers := getAPIClientFromConfig(blank.cnf, code).TowersAPI
@@ -465,6 +478,26 @@ func startRestore(t *testing.T, blank setupResult) string {
 	require.NoError(t, err)
 
 	return code
+}
+
+// openSetupPage opens the websocket of the setup page of a tower.
+func openSetupPage(t *testing.T, setup setupResult) *websocket.Conn {
+	t.Helper()
+
+	return openSocketAt(t, "localhost:"+setup.cnf.Port+"/api/v1/ws/restore", getAPIClientFromConfig(setup.cnf, ""))
+}
+
+// requireClosed reads the events that are left, until the tower closes the connection.
+func requireClosed(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+
+	var err error
+	for err == nil {
+		_, _, err = conn.ReadMessage()
+	}
+
+	require.False(t, os.IsTimeout(err), "the connection is still open")
 }
 
 // restoreCore makes a backup tower restore a core, and returns the finished task.
