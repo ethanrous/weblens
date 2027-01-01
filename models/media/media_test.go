@@ -270,6 +270,16 @@ func TestGetPagedMedias(t *testing.T) {
 
 		assert.True(t, hasRaw)
 	})
+
+	t.Run("does not read all media for one page", func(t *testing.T) {
+		for _, direction := range []int{1, -1} {
+			examined := db.DocumentsExamined(ctx, t, media.MediaCollectionKey, func() {
+				_, err := media.GetPagedMedias(ctx, 2, 0, direction, true, allIDs...)
+				require.NoError(t, err)
+			})
+			assert.Less(t, examined, len(allIDs))
+		}
+	})
 }
 
 func TestGetRandomMedias(t *testing.T) {

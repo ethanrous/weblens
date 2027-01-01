@@ -8,6 +8,7 @@ The file history: one `FileAction` for each change of a file. `services/journal`
 - A new file gets its ID and its action from `journal.RecordNewFile`. It makes a `fileRestore` if the context has the original (`journal.WithRestoredFile`), and none on a tower that waits for a restore, because its history has all files already.
 - The actions of one change share the event ID, the time and the user of the `FileEvent` in the context. `db.WithTransaction` adds an event. Outside of a transaction call `WithFileEvent(ctx)` first, or each action gets its own event and no user.
 - Actions of one event have the same timestamp, and their IDs have the order in which they were made. Sort with `newestFirst`, and pass the actions to `SaveActions` in order.
+- `GetActionsPage` sorts by the ID instead, which has an index. Do not add one for the timestamp: MongoDB then uses it for the history of a folder too, and reads the whole history.
 - A move, rename or delete of a folder records one action for each loaded file and folder in it.
 - The newest action on a path decides if a file is there. A move leaves its origin path, and `IsCreateIsh` is also true for a move.
 - Only moves have an origin and a destination path. Read paths with `GetOriginPath` and `GetDestinationPath`, they fall back to `Filepath`.
