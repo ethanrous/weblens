@@ -138,14 +138,10 @@
             label="Start restore"
             @submit="startRestore"
         >
-            <span>If several servers back up {{ remote.name }}, restore it from the one with the newest backup.</span>
-            <span>The server at this address gets the whole copy, with password hashes and keys, so check it.</span>
             <span
-                v-if="/^\s*http:/i.test(newAddress)"
-                :class="{ 'text-danger': true }"
+                >The server at this address will receive all the content of the backup, including password hashes and
+                API keys. Be certain you trust the address you are restoring to.</span
             >
-                Over http, the copy travels unencrypted.
-            </span>
         </ServerForm>
 
         <CopyBox

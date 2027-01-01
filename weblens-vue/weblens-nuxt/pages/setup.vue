@@ -89,9 +89,9 @@
 
         <div
             v-else
-            :class="{ 'flex w-110 flex-col gap-3 rounded border p-4 text-sm': true }"
+            :class="{ 'flex w-150 flex-col gap-3 rounded border p-4 text-sm': true }"
         >
-            <h4>This server waits for a restore</h4>
+            <h4>Restore from a backup</h4>
             <template v-if="towerStore.restoreCode">
                 <ol :class="{ 'flex list-decimal flex-col gap-2 pl-6': true }">
                     <li>Keep the old server off, because this one gets its ID and its keys.</li>
@@ -100,14 +100,11 @@
                 </ol>
                 <CopyBox :text="towerStore.restoreCode" />
             </template>
-            <span v-else>Its code was only shown once.</span>
+            <span v-else>The restore code is only shown once. To get a new one, restart this server.</span>
+            <span> When the restore finishes, you'll be redirected to the sign-in page.</span>
             <span>
-                When the restore is done, this page shows the sign in. If it is interrupted, start it again on the
-                backup server with the same code.
-            </span>
-            <span>
-                To give up the restore or to get a new code, restart this server. If it still waits after that, stop it
-                and empty its database and its data folder.
+                To give up the restore, restart this server. If it still waits after that, stop it and empty its
+                database and its data folder.
             </span>
         </div>
     </div>
