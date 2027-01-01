@@ -398,17 +398,17 @@ func TestRestoreIsRefused(t *testing.T) {
 	}
 
 	// Without a login, a websocket only connects to a tower that waits for a restore
-	dialAll := func(setup setupResult, code string, page, publicPage, backupTower int) {
+	dialAll := func(setup setupResult, code string, isWaiting bool) {
 		t.Helper()
 
 		for _, call := range []struct {
 			token, address string
 			status         int
 		}{
-			{"", "127.0.0.1", page},
-			{"", "203.0.113.7", publicPage},
-			{"Bearer " + code, "127.0.0.1", backupTower},
-			{"Bearer " + code, "203.0.113.7", backupTower},
+			{"", "127.0.0.1", http.StatusSwitchingProtocols},
+			{"", "203.0.113.7", http.StatusForbidden},
+			{"Bearer " + code, "127.0.0.1", http.StatusSwitchingProtocols},
+			{"Bearer " + code, "203.0.113.7", http.StatusSwitchingProtocols},
 			{"Bearer wrong", "127.0.0.1", http.StatusUnauthorized},
 		} {
 			header := http.Header{"X-Forwarded-For": {call.address}}
@@ -416,18 +416,21 @@ func TestRestoreIsRefused(t *testing.T) {
 				header.Set("Authorization", call.token)
 			}
 
+			if !isWaiting {
+				call.status = http.StatusUnauthorized
+			}
+
 			_, resp, _ := websocket.DefaultDialer.DialContext(t.Context(), "ws://localhost:"+setup.cnf.Port+"/api/v1/ws", header)
 			assert.Equal(t, call.status, resp.StatusCode, "%s from %s", call.token, call.address)
 		}
 	}
-	refused, connected := http.StatusUnauthorized, http.StatusSwitchingProtocols
 
 	callAll(blank, "", http.StatusUnauthorized)
-	dialAll(blank, "code", refused, refused, refused)
+	dialAll(blank, "code", false)
 
 	code := startRestore(t, blank)
-	dialAll(blank, code, connected, http.StatusForbidden, connected)
-	dialAll(coreSetup, code, refused, refused, refused)
+	dialAll(blank, code, true)
+	dialAll(coreSetup, code, false)
 	towers := getAPIClientFromConfig(blank.cnf, code).TowersAPI
 
 	callAll(blank, "", http.StatusUnauthorized)
@@ -474,7 +477,7 @@ func TestRestoreIsRefused(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 	require.NoError(t, restoreCore(t, coreSetup, backupSetup, blank, code).ReadError())
-	dialAll(blank, code, refused, refused, refused)
+	dialAll(blank, code, false)
 }
 
 // newBlankTower starts a tower that is not set up. The towers of a test share the restore tree, so it gets a link to the backup of the core.

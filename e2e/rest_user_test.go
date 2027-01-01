@@ -326,11 +326,12 @@ func TestSetUserAdmin(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Empty(t, coreSetup.ctx.ClientService.GetAllClients())
 
-	// A websocket is closed if the user lost their admin status or their session while it connected
+	// A websocket is closed if the user lost their admin status or their session while it connected, or if a restore ended and it has no login
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		websocket_api.Connect(ctxservice.RequestContext{
 			AppContext: coreSetup.ctx, Req: r, ReqCtx: r.Context(), W: w,
-			Requester: &usermodel.User{Username: "adminuser", UserPerms: usermodel.UserPermissionAdmin},
+			Requester:  &usermodel.User{Username: "adminuser", UserPerms: usermodel.UserPermissionAdmin},
+			IsLoggedIn: r.Header.Get("Cookie") != "",
 		})
 	}))
 	t.Cleanup(server.Close)
@@ -339,7 +340,7 @@ func TestSetUserAdmin(t *testing.T) {
 	_, err = signedOut.UsersAPI.LogoutUser(t.Context()).Execute()
 	require.NoError(t, err)
 
-	for _, staleClient := range []*openapi.APIClient{userClient, signedOut} {
+	for _, staleClient := range []*openapi.APIClient{userClient, signedOut, getAPIClientFromConfig(coreSetup.cnf, "")} {
 		conn := openSocket(t, server.Listener.Addr().String(), staleClient)
 		require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 
